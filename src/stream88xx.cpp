@@ -8,6 +8,7 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <ctime>
 
 #include "bulkin88xx.h"
 #include "c2h88xx.h"
@@ -313,6 +314,10 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
           std::memcpy(stamp, d.data + 24 + kPrefix, sizeof stamp);
           if (stamp[0] != seq)
             throw std::runtime_error("trailer seq " + std::to_string(stamp[0]) + " != " + std::to_string(seq));
+          timespec ts;
+          clock_gettime(CLOCK_MONOTONIC, &ts);
+          bi.host_ns = static_cast<int64_t>(ts.tv_sec) * 1000000000 + ts.tv_nsec;
+          bi.due5 = stamp[1], bi.start5 = stamp[2], bi.end5 = stamp[3];
           bi.late_us = static_cast<int32_t>(stamp[2] - stamp[1]) / 5.0;
           bi.ship_us = static_cast<int32_t>(stamp[3] - stamp[2]) / 5.0;
           bi.end_us = static_cast<int32_t>(stamp[3] - stamp[1]) / 5.0;

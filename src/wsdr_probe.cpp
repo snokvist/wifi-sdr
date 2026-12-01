@@ -37,6 +37,17 @@
 //       a slow disk write cannot make the chip miss its deadline (a disk that falls 0.4 s behind ends
 //       the run). --gapped: one bank per round, banks not contiguous; also runs at --rate 0 (80 MS/s).
 //       The printed rms is path A.
+//       With --out also PREFIX.banks (per bank: seq, host CLOCK_MONOTONIC, chip-clock stamps) and a
+//       version-2 PREFIX.json (adapter MAC and port, centre, clocks read side by side at the start;
+//       README "Recording format"). --raw: PREFIX.u64, the LA words as shipped, instead of the .cs16
+//       files (no unpacking on the host; the printed rms is then 0). --duty ON/PERIOD: write only the first ON s of every PERIOD s
+//       (the stream itself stays continuous). --station ID goes into the JSON. --cpu N / --writer-cpu M
+//       pin the USB thread / the writer thread. --repeat N: N runs in this session (each to
+//       PREFIX-rK); --retune-to CH: between runs, retune to CH and back (calibration stability tests).
+//       --bbdump: print bbdump's line first (this bring-up's BB/RF registers).
+//       --start-at NS: wait for this CLOCK_MONOTONIC time before streaming (several adapters together).
+//   wsdr_probe ident --pid 0xb812 [--bus N --port P]
+//       Bring the adapter up and print who it is (efuse MAC, chip) and where (bus, port, link speed).
 //   LA options (ring/snap/latime/stream/tapscan): --rate N --dbg 0xNNN --dma N --igi N --nocca --dfir 20|40|80
 //       (--dfir: vendor RX DFIR for that width; with --bw 80 --dfir 80 --rate 0 the dma-0 tap is a genuine 80 MS/s,
 //       ~76 MHz band; --bw 40 --dfir 40 --rate 1 gives 40 MS/s / ~40 MHz. Note --channel is the PRIMARY 20 MHz
@@ -58,7 +69,9 @@
 #include <cstdio>
 #include <csignal>
 #include <cstring>
+#include <ctime>
 #include <map>
+#include <pthread.h>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -119,6 +132,14 @@ struct Args {
   bool gapped = false;    // stream: one bank per round (banks not contiguous)
   int guard_us = 20;      // stream
   std::string out;        // stream: output prefix
+  bool raw = false;       // stream: PREFIX.u64 (the LA words as shipped) instead of the .cs16 files
+  double duty_on = 0, duty_period = 0; // stream: write only the first duty_on s of every duty_period s
+  std::string station;    // stream: station id, copied into PREFIX.json
+  int cpu = -1, writer_cpu = -1; // stream: pin the USB thread / the writer thread to this CPU
+  int repeat = 1;         // stream: runs in this session (PREFIX-rK each when > 1)
+  int retune_to = 0;      // stream: between runs, tune to this channel and back
+  bool bbdump = false;    // stream: the bbdump JSON line first (the bring-up's BB/RF state, same session)
+  long long start_at_ns = 0; // stream: start the (first) run at this CLOCK_MONOTONIC time (multi-adapter launcher)
   std::string plan;       // tapscan: plan file
   std::string path = "a"; // stream: a, b or ab (b needs --dma 4: both paths in one word)
   int lo = 0, hi = 0xfff; // dbgscan: selector range
@@ -200,6 +221,21 @@ bool parse(int argc, char **argv, Args &a) {
     else if (k == "--guard-us") a.guard_us = static_cast<int>(std::strtol(v(), nullptr, 0));
     else if (k == "--gapped") a.gapped = true;
     else if (k == "--out") a.out = v();
+    else if (k == "--raw") a.raw = true;
+    else if (k == "--repeat") a.repeat = static_cast<int>(num(v()));
+    else if (k == "--bbdump") a.bbdump = true;
+    else if (k == "--start-at") a.start_at_ns = std::strtoll(v(), nullptr, 0);
+    else if (k == "--retune-to") a.retune_to = static_cast<int>(num(v()));
+    else if (k == "--station") a.station = v();
+    else if (k == "--cpu") a.cpu = static_cast<int>(num(v()));
+    else if (k == "--writer-cpu") a.writer_cpu = static_cast<int>(num(v()));
+    else if (k == "--duty") {
+      std::string sv = v();
+      const size_t sl = sv.find('/');
+      a.duty_on = std::strtod(sv.c_str(), nullptr);
+      a.duty_period = sl == std::string::npos ? 0 : std::strtod(sv.c_str() + sl + 1, nullptr);
+      if (!(a.duty_on > 0) || !(a.duty_period >= a.duty_on)) { std::fprintf(stderr, "--duty needs ON/PERIOD seconds\n"); return false; }
+    }
     else { std::fprintf(stderr, "unknown arg %s\n", k.c_str()); return false; }
   }
   return a.open.pid != 0;
@@ -925,6 +961,79 @@ int cmd_bbdump(Session &s, const Args &a) {
   return 0;
 }
 
+int64_t clock_ns(clockid_t id) {
+  timespec t;
+  clock_gettime(id, &t);
+  return static_cast<int64_t>(t.tv_sec) * 1000000000 + t.tv_nsec;
+}
+
+void pin_thread(int cpu) {
+  if (cpu < 0)
+    return;
+  cpu_set_t set;
+  CPU_ZERO(&set);
+  CPU_SET(cpu, &set);
+  if (const int rc = pthread_setaffinity_np(pthread_self(), sizeof set, &set))
+    std::fprintf(stderr, "cannot pin a thread to CPU %d: %s\n", cpu, std::strerror(rc));
+}
+
+// Who the adapter is and where it is plugged in. The efuse MAC is the unit's identity: the USB
+// serial is not (both bench units report "123456"), and bus/port change with the socket.
+std::string ident_json(Session &s) {
+  std::string mac;
+  uint8_t m[6];
+  if (s.radio() && s.radio()->GetPermanentMacAddress(m)) {
+    char b[18];
+    std::snprintf(b, sizeof b, "%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2], m[3], m[4], m[5]);
+    mac = b;
+  }
+  libusb_device *dev = libusb_get_device(s.handle());
+  libusb_device_descriptor dd{};
+  libusb_get_device_descriptor(dev, &dd);
+  uint8_t ports[8];
+  const int np = libusb_get_port_numbers(dev, ports, sizeof ports);
+  std::string port;
+  for (int i = 0; i < np; i++)
+    port += (i ? "." : "") + std::to_string(ports[i]);
+  int mbps = 0;
+  switch (libusb_get_device_speed(dev)) {
+  case LIBUSB_SPEED_FULL: mbps = 12; break;
+  case LIBUSB_SPEED_HIGH: mbps = 480; break;
+  case LIBUSB_SPEED_SUPER: mbps = 5000; break;
+  case LIBUSB_SPEED_SUPER_PLUS: mbps = 10000; break;
+  default: break;
+  }
+  char b[256];
+  std::snprintf(b, sizeof b,
+                "{\"mac\":\"%s\",\"chip\":\"%s\",\"vid\":\"0x%04x\",\"pid\":\"0x%04x\",\"rtl_pid\":\"0x%04x\","
+                "\"bus\":%d,\"port\":\"%s\",\"speed_mbps\":%d}",
+                mac.c_str(), s.chip().c_str(), dd.idVendor, dd.idProduct, realtek_pid(dd.idVendor, dd.idProduct),
+                libusb_get_bus_number(dev), port.c_str(), mbps);
+  return b;
+}
+
+// The RF centre the LA is tuned to: the primary channel, moved up by half the width at 40/80 MHz
+// (ChannelOffset 1, which wsdr_probe always uses: centre ch+2 / ch+6).
+double centre_hz(int ch, int bw) {
+  double f = ch == 14 ? 2484e6 : ch < 14 ? (2407.0 + 5 * ch) * 1e6 : (5000.0 + 5 * ch) * 1e6;
+  return f + (bw == 40 ? 10e6 : bw == 80 ? 30e6 : 0);
+}
+
+// PREFIX.banks: one record per bank written (README "Recording format")
+struct BankRec {
+  uint64_t seq;     // bank number in the stream (0 = the first bank after the arm)
+  int64_t host_ns;  // CLOCK_MONOTONIC when its trailer was reaped
+  uint32_t due5, start5, end5; // chip clock (REG 0x568 x 5, mod 2^32), BankInfo
+  int16_t igi;      // fixed gain of the bank, -1 AGC / mixed
+  uint8_t stale, pad;
+};
+static_assert(sizeof(BankRec) == 32);
+
+int cmd_ident(Session &s) {
+  std::printf("{\"ev\":\"ident\",\"adapter\":%s}\n", ident_json(s).c_str());
+  return 0;
+}
+
 int cmd_stream(Session &s, const Args &a) {
   StreamCfg c;
   c.la = a.la;
@@ -948,17 +1057,35 @@ int cmd_stream(Session &s, const Args &a) {
   const bool want_b = a.path != "a";
   if (want_b && c.la.dma_type != 4 && c.la.dma_type != 5) // other formats carry no path B in [47:24]
     throw std::runtime_error("--path b|ab needs --dma 4 or 5 (path B in bits [47:24])");
-  // the file for the first path written (A, or B alone), and PREFIX-b.cs16 for B with --path ab
-  FILE *f = nullptr, *fb = nullptr;
-  if (!a.out.empty() && !(f = std::fopen((a.out + ".cs16").c_str(), "wb"))) {
-    std::fprintf(stderr, "stream: cannot open %s.cs16\n", a.out.c_str());
-    return 1;
+  if (a.raw && a.out.empty())
+    throw std::runtime_error("--raw needs --out");
+  if (a.duty_on > 0 && a.gapped)
+    throw std::runtime_error("--duty is for continuous streams");
+  // the file for the first path written (A, or B alone), and PREFIX-b.cs16 for B with --path ab;
+  // --raw: PREFIX.u64 alone (every path in the word). PREFIX.banks: the per-bank sidecar.
+  FILE *f = nullptr, *fb = nullptr, *fm = nullptr;
+  const auto open_out = [&](FILE *&fp, const std::string &suffix) {
+    if (!(fp = std::fopen((a.out + suffix).c_str(), "wb")))
+      throw std::runtime_error("cannot open " + a.out + suffix);
+  };
+  struct Close {
+    FILE *&f, *&fb, *&fm;
+    ~Close() {
+      for (FILE *p : {f, fb, fm})
+        if (p)
+          std::fclose(p);
+    }
+  } close_files{f, fb, fm};
+  if (!a.out.empty()) {
+    open_out(f, a.raw ? ".u64" : ".cs16");
+    if (!a.raw && a.path == "ab")
+      open_out(fb, "-b.cs16");
+    open_out(fm, ".banks");
   }
-  if (!a.out.empty() && a.path == "ab" && !(fb = std::fopen((a.out + "-b.cs16").c_str(), "wb"))) {
-    std::fprintf(stderr, "stream: cannot open %s-b.cs16\n", a.out.c_str());
-    std::fclose(f);
-    return 1;
-  }
+  // write the first duty_on s of every duty_period s (counted in banks from the arm)
+  const uint64_t duty_on = a.duty_on > 0 ? std::max<uint64_t>(1, static_cast<uint64_t>(a.duty_on * st.fs() / Stream8822b::kBankSamples + 0.5)) : 0;
+  const uint64_t duty_period = a.duty_on > 0 ? std::max<uint64_t>(duty_on, static_cast<uint64_t>(a.duty_period * st.fs() / Stream8822b::kBankSamples + 0.5)) : 0;
+  std::atomic<uint64_t> written{0};
   std::signal(SIGINT, [](int) { g_stop = true; });
   // The USB callback only copies each bank into a ring of preallocated buffers; a writer thread
   // unpacks and writes them. A file write can sleep for a long time (the kernel throttles a process
@@ -975,6 +1102,7 @@ int cmd_stream(Session &s, const Args &a) {
   double e2 = 0;
   std::atomic<bool> wrote{true};
   std::thread writer([&] {
+    pin_thread(a.writer_cpu);
     std::vector<int16_t> iq(2 * Stream8822b::kBankSamples), iqb(want_b ? 2 * Stream8822b::kBankSamples : 0);
     for (uint64_t k = 0;; k++) {
       uint64_t p;
@@ -985,8 +1113,9 @@ int cmd_stream(Session &s, const Args &a) {
       }
       const uint8_t *bank = ring.data() + (k % kRing) * kB;
       const BankInfo &bi = infos[k % kRing];
+      const bool keep = !duty_on || bi.seq % duty_period < duty_on;
       double acc = 0;
-      for (size_t i = 0; i < Stream8822b::kBankSamples; i++) {
+      for (size_t i = 0; i < Stream8822b::kBankSamples && !a.raw; i++) {
         uint64_t w;
         std::memcpy(&w, bank + 8 * i, 8);
         if (want_b) { // path B: the same 12+12 layout, 24 bits up
@@ -1000,9 +1129,15 @@ int cmd_stream(Session &s, const Args &a) {
       }
       e2 += acc;
       const std::vector<int16_t> &first = a.path == "b" ? iqb : iq;
-      if (wrote && ((f && std::fwrite(first.data(), 2, first.size(), f) != first.size()) ||
-                    (fb && std::fwrite(iqb.data(), 2, iqb.size(), fb) != iqb.size())))
+      const BankRec rec{bi.seq, bi.host_ns, bi.due5, bi.start5, bi.end5, static_cast<int16_t>(bi.igi),
+                        static_cast<uint8_t>(bi.stale ? 1 : 0), 0};
+      if (keep && wrote &&
+          ((f && (a.raw ? std::fwrite(bank, 1, kB, f) != kB : std::fwrite(first.data(), 2, first.size(), f) != first.size())) ||
+           (fb && std::fwrite(iqb.data(), 2, iqb.size(), fb) != iqb.size()) ||
+           (fm && std::fwrite(&rec, sizeof rec, 1, fm) != 1)))
         wrote = false; // (the callback sees it and ends the run)
+      if (keep)
+        written.fetch_add(1, std::memory_order_relaxed);
       if ((k + 1) % every == 0) {
         std::printf("{\"ev\":\"stream.tick\",\"banks\":%llu,\"seq\":%u,\"rms\":%.1f,\"late_us\":%.1f,"
                     "\"ship_us\":%.1f,\"end_us\":%.1f,\"stale\":%d,\"queued\":%llu}\n",
@@ -1032,6 +1167,24 @@ int cmd_stream(Session &s, const Args &a) {
   int ph = 0, want_igi = 0;
   uint32_t xfers = 0;
   uint64_t hop_bank = 0;
+  if (a.start_at_ns > 0) { // several recorders start together (tools/doa_record.py)
+    const int64_t wait = a.start_at_ns - clock_ns(CLOCK_MONOTONIC);
+    if (wait > 0)
+      std::this_thread::sleep_for(std::chrono::nanoseconds(wait));
+    else
+      std::fprintf(stderr, "stream: --start-at passed %.1f ms ago (bring-up took longer)\n", -wait / 1e6);
+  }
+  // The clocks side by side, read just before the stream starts: host monotonic and wall time, the
+  // chip's REG 0x568 (us, the clock the per-bank stamps count in) and its TSF (REG 0x560, us; what
+  // devourer's TSF sync aligns across stations). EP0 reads, ~0.1-0.2 ms each: mono_before/after bound them.
+  const int64_t sync_mono0 = clock_ns(CLOCK_MONOTONIC), sync_real = clock_ns(CLOCK_REALTIME);
+  const uint32_t sync_568 = s.reg().r32(0x0568), sync_tsf_lo = s.reg().r32(0x0560), sync_tsf_hi = s.reg().r32(0x0564);
+  const int64_t sync_mono1 = clock_ns(CLOCK_MONOTONIC);
+  // RX IQK applied per path (0xc94 / 0xe94 bits [11:10]; devourer clears them when that path's RX IQK
+  // fails). MEASURED (FINDINGS "A/B calibration across bring-ups"): with path B's cleared, B leads A by
+  // ~143 ns more than with both applied, so the A/B calibration depends on it.
+  const uint32_t iqk_c94 = s.reg().r32(0x0C94), iqk_e94 = s.reg().r32(0x0E94);
+  pin_thread(a.cpu);
   const StreamStats ss = st.run(
       [&](const uint8_t *bank, const BankInfo &bi) {
         if (a.hop_igi >= 0 && a.hop_mode == 7) { // as 6, but step 1 reads the wanted value from the table
@@ -1143,10 +1296,6 @@ int cmd_stream(Session &s, const Args &a) {
                  static_cast<unsigned long long>(kRing));
   if (!wrote)
     std::fprintf(stderr, "stream: writing %s failed\n", a.out.c_str());
-  if (f)
-    std::fclose(f);
-  if (fb)
-    std::fclose(fb);
   const double secs = ss.banks * Stream8822b::kBankSamples / st.fs();
   const bool ok = wrote && !overflow && ss.error.empty() && ss.stale == 0 && ss.pattern_bad == 0 &&
                   (a.gapped ? ss.banks > 0 : ss.banks >= want);
@@ -1165,11 +1314,30 @@ int cmd_stream(Session &s, const Args &a) {
   std::printf("%s\n", summary);
   if (!a.out.empty())
     if (FILE *j = std::fopen((a.out + ".json").c_str(), "w")) {
-      std::fprintf(j, "{\"format\":\"cs16\",\"layout\":\"int16 I,Q interleaved, 12-bit LA value << 4\","
+      // version 1 keys first (format .. result), then version 2's (README "Recording format")
+      std::fprintf(j, "{\"format\":\"%s\",\"layout\":\"%s\","
                       "\"sample_rate\":%.0f,\"chip\":\"RTL8822B\",\"path\":\"%s\",\"dma\":%d,\"channel\":%d,"
-                      "\"igi\":%d,\"result\":%s}\n",
-                   st.fs(), a.path == "a" ? "A" : a.path == "b" ? "B" : "A (+B in -b.cs16)", c.la.dma_type,
-                   a.open.channel, a.la.igi, summary);
+                      "\"igi\":%d,\"result\":%s,",
+                   a.raw ? "u64" : "cs16",
+                   a.raw ? "LA words as shipped, little-endian u64: path A I/Q bits [11:0]/[23:12], path B (dma 4/5) [35:24]/[47:36], 12-bit signed"
+                         : "int16 I,Q interleaved, 12-bit LA value << 4",
+                   st.fs(), a.raw ? (want_b ? "AB" : "A") : a.path == "a" ? "A" : a.path == "b" ? "B" : "A (+B in -b.cs16)",
+                   c.la.dma_type, a.open.channel, a.la.igi, summary);
+      std::fprintf(j, "\"format_version\":2,\"station\":\"%s\",\"adapter\":%s,\"centre_hz\":%.0f,\"bw_mhz\":%d,"
+                      "\"dfir\":%d,\"gain\":\"%s\",\"bank_samples\":%zu,\"period5\":%u,\"guard5\":%d,"
+                      "\"banks_written\":%llu,\"duty\":[%.3f,%.3f],\"files\":{\"iq\":\"%s\",\"b\":\"%s\",\"banks\":\"%s\"},"
+                      "\"clock_sync\":{\"mono_ns_before\":%lld,\"mono_ns_after\":%lld,\"realtime_ns\":%lld,"
+                      "\"freerun_us\":%u,\"tsf_us\":%llu},"
+                      "\"rx_iqk\":{\"c94\":\"0x%08x\",\"e94\":\"0x%08x\",\"a_applied\":%d,\"b_applied\":%d}}\n",
+                   a.station.c_str(), ident_json(s).c_str(), centre_hz(a.open.channel, a.open.bw), a.open.bw, c.la.dfir,
+                   a.la.igi >= 0 ? "fixed" : "agc", Stream8822b::kBankSamples, 512u << c.la.rate_sel, c.guard_us * 5,
+                   static_cast<unsigned long long>(written.load()), a.duty_on, a.duty_period,
+                   (a.out.substr(a.out.rfind('/') + 1) + (a.raw ? ".u64" : ".cs16")).c_str(),
+                   fb ? (a.out.substr(a.out.rfind('/') + 1) + "-b.cs16").c_str() : "",
+                   (a.out.substr(a.out.rfind('/') + 1) + ".banks").c_str(),
+                   static_cast<long long>(sync_mono0), static_cast<long long>(sync_mono1), static_cast<long long>(sync_real),
+                   sync_568, static_cast<unsigned long long>(sync_tsf_hi) << 32 | sync_tsf_lo, iqk_c94, iqk_e94,
+                   (iqk_c94 >> 10) & 3 ? 1 : 0, (iqk_e94 >> 10) & 3 ? 1 : 0);
       std::fclose(j);
     }
   std::printf("{\"ev\":\"stream.done\",\"alive\":%d}\n", s.reg().alive() ? 1 : 0);
@@ -1188,7 +1356,7 @@ int main(int argc, char **argv) {
   }
   auto logger = std::make_shared<Logger>();
   Session s(logger);
-  if (a.cmd == "stream" || a.cmd == "stallfix" || a.cmd == "bandswitch" || a.cmd == "bbdump")
+  if (a.cmd == "stream" || a.cmd == "ident" || a.cmd == "stallfix" || a.cmd == "bandswitch" || a.cmd == "bbdump")
     a.open.thermal_track = false; // no host register traffic while streaming
   if ((a.cmd == "bandswitch" || a.cmd == "bbdump") && a.open.bw != 20) {
     std::fprintf(stderr, "%s: 20 MHz only (it retunes at 20 MHz)\n", a.cmd.c_str());
@@ -1217,8 +1385,32 @@ int main(int argc, char **argv) {
   if (a.cmd == "regs")
     return cmd_regs(s, a);
   try {
-    if (a.cmd == "stream")
+    if (a.cmd == "stream" && a.bbdump) {
+      Args ad = a;
+      ad.to = 0;
+      cmd_bbdump(s, ad);
+    }
+    if (a.cmd == "stream" && a.repeat <= 1)
       return cmd_stream(s, a);
+    if (a.cmd == "stream") { // N runs in one session; between them optionally a retune away and back
+      int rc = 0;
+      for (int k = 0; k < a.repeat && !g_stop; k++) {
+        if (k && a.retune_to) {
+          s.tune(a.retune_to, a.open.bw);
+          s.tune(a.open.channel, a.open.bw);
+          std::printf("{\"ev\":\"stream.retuned\",\"run\":%d,\"via\":%d}\n", k, a.retune_to);
+        }
+        Args ak = a;
+        if (k)
+          ak.start_at_ns = 0;
+        if (!a.out.empty())
+          ak.out = a.out + "-r" + std::to_string(k);
+        rc |= cmd_stream(s, ak);
+      }
+      return rc;
+    }
+    if (a.cmd == "ident")
+      return cmd_ident(s);
     if (a.cmd == "stallfix")
       return cmd_stallfix(s, a);
     if (a.cmd == "bandswitch")

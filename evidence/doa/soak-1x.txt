@@ -1,0 +1,22 @@
+# Step 1 soaks, 8812BU 40:a5:ef:51:56:61 on bus 8 (xHCI 67:00.4, 1022:15c1), USB 3, 2026-12-01
+# 40 MS/s BW40 DFIR40 dma4 --path ab, ch 36 (centre 5190 MHz). CPU: per thread mean/peak % of one core (tools/thread_cpu.py).
+## base60: 60 s, no --out (writer unpacks, no file), unpinned
+{"ev":"stream","ok":1,"synthetic":0,"rate_sel":1,"fs":40000000,"channel":36,"banks":292969,"samples":2400002048,"stream_s":60.000,"wall_s":60.039,"mbps_wire":319.79,"strays":0,"start_retries":0,"stale":0,"pattern_bad":0,"late_max_us":0.8,"ship_max_us":179.0,"end_max_us":179.8,"budget_us":184.8,"rms":31.1,"error":""}
+{"pid": 1411428, "seconds": 61.0, "threads": [{"tid": 1411428, "name": "wsdr_probe", "mean_pct": 25.7, "peak_pct": 29.0, "last_cpu": 2}, {"tid": 1411430, "name": "libusb_event", "mean_pct": 0.0, "peak_pct": 0.0, "last_cpu": 10}, {"tid": 1411567, "name": "wsdr_probe", "mean_pct": 6.9, "peak_pct": 8.0, "last_cpu": 5}]}
+writer queue max (banks): 3
+## shm25: 25 s, both paths .cs16 to /dev/shm (8 GB), unpinned
+{"ev":"stream","ok":1,"synthetic":0,"rate_sel":1,"fs":40000000,"channel":36,"banks":122070,"samples":999997440,"stream_s":25.000,"wall_s":25.038,"mbps_wire":319.51,"strays":0,"start_retries":0,"stale":0,"pattern_bad":0,"late_max_us":0.8,"ship_max_us":179.0,"end_max_us":179.8,"budget_us":184.8,"rms":28.9,"error":""}
+{"pid": 1412878, "seconds": 26.0, "threads": [{"tid": 1412878, "name": "wsdr_probe", "mean_pct": 25.7, "peak_pct": 28.0, "last_cpu": 7}, {"tid": 1412880, "name": "libusb_event", "mean_pct": 0.0, "peak_pct": 0.0, "last_cpu": 6}, {"tid": 1413014, "name": "wsdr_probe", "mean_pct": 17.6, "peak_pct": 21.0, "last_cpu": 5}]}
+writer queue max (banks): 2
+## pinA: 60 s, --duty 10/20 .cs16 to /dev/shm, --cpu 2 --writer-cpu 3
+{"ev":"stream","ok":1,"synthetic":0,"rate_sel":1,"fs":40000000,"channel":36,"banks":292969,"samples":2400002048,"stream_s":60.000,"wall_s":60.039,"mbps_wire":319.79,"strays":0,"start_retries":0,"stale":0,"pattern_bad":0,"late_max_us":0.8,"ship_max_us":179.0,"end_max_us":179.8,"budget_us":184.8,"rms":30.1,"error":""}
+{"pid": 1423152, "seconds": 61.0, "threads": [{"tid": 1423152, "name": "wsdr_probe", "mean_pct": 25.5, "peak_pct": 28.0, "last_cpu": 2}, {"tid": 1423154, "name": "libusb_event", "mean_pct": 0.0, "peak_pct": 0.0, "last_cpu": 3}, {"tid": 1423291, "name": "wsdr_probe", "mean_pct": 13.9, "peak_pct": 21.0, "last_cpu": 3}]}
+writer queue max (banks): 2
+## rawA: 60 s, --duty 10/20 --raw .u64 to /dev/shm, --cpu 2 --writer-cpu 3
+{"ev":"stream","ok":1,"synthetic":0,"rate_sel":1,"fs":40000000,"channel":36,"banks":292969,"samples":2400002048,"stream_s":60.000,"wall_s":60.040,"mbps_wire":319.79,"strays":0,"start_retries":0,"stale":0,"pattern_bad":0,"late_max_us":0.8,"ship_max_us":179.0,"end_max_us":179.8,"budget_us":184.8,"rms":0.0,"error":""}
+{"pid": 1426424, "seconds": 61.0, "threads": [{"tid": 1426424, "name": "wsdr_probe", "mean_pct": 25.1, "peak_pct": 27.0, "last_cpu": 2}, {"tid": 1426426, "name": "libusb_event", "mean_pct": 0.0, "peak_pct": 0.0, "last_cpu": 6}, {"tid": 1426429, "name": "wsdr_probe", "mean_pct": 7.6, "peak_pct": 16.0, "last_cpu": 3}]}
+writer queue max (banks): 2
+## share: 60 s, --duty 10/20 .cs16, USB thread and writer on the same core (--cpu 2 --writer-cpu 2)
+{"ev":"stream","ok":1,"synthetic":0,"rate_sel":1,"fs":40000000,"channel":36,"banks":292969,"samples":2400002048,"stream_s":60.000,"wall_s":60.040,"mbps_wire":319.79,"strays":0,"start_retries":0,"stale":0,"pattern_bad":0,"late_max_us":0.8,"ship_max_us":180.0,"end_max_us":180.2,"budget_us":184.8,"rms":31.1,"error":""}
+{"pid": 1427429, "seconds": 61.0, "threads": [{"tid": 1427429, "name": "wsdr_probe", "mean_pct": 24.7, "peak_pct": 27.0, "last_cpu": 2}, {"tid": 1427431, "name": "libusb_event", "mean_pct": 0.0, "peak_pct": 0.0, "last_cpu": 4}, {"tid": 1427449, "name": "wsdr_probe", "mean_pct": 12.7, "peak_pct": 21.0, "last_cpu": 2}]}
+writer queue max (banks): 3

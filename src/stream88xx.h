@@ -48,6 +48,11 @@ struct BankInfo {
   bool pattern_bad = false; // synthetic: payload differs from the fill pattern
   int igi = -1;            // fixed gain the bank was captured at, both paths (-1: chip AGC, or a live
                            // gain change may be part-way through the bank)
+  // The trailer's chip-clock stamps (REG 0x568 in fifths of a us, mod 2^32): due5 is when the ADC
+  // finishes the bank plus the guard, so its first sample is at due5 - period5 - guard5 (continuous
+  // mode; the ADC clock does not drift against REG 0x568). start5/end5: shipping start and end.
+  uint32_t due5 = 0, start5 = 0, end5 = 0;
+  int64_t host_ns = 0;     // CLOCK_MONOTONIC when the trailer was reaped (after the USB completion)
 };
 
 struct StreamStats {

@@ -59,7 +59,9 @@ packet receivers or as a `txdemo` test source. Of the Jaguar1 parts only the RTL
   gap between the UNII-2 groups (see FINDINGS). The residual (≤ 2.5 MHz) is shifted out digitally.
 - **Two paths on both adapters:** paths A and B come from the same LA word (the 8812BU streams LA
   dma_type 4 for that, at no extra USB cost). B leads A by ~146 ns on the 8812BU and ~370–400 ns on
-  the 8812CU, which the stream does not compensate. On the 8812BU the paths are coherent at 40 MS/s,
+  the 8812CU, which the stream does not compensate. (2026-12-01: on the 8812BU that 146 ns is the
+  state where path B's RX IQK failed; with it applied, B and A line up within 2 ns: FINDINGS
+  "A/B calibration across bring-ups".) On the 8812BU the paths are coherent at 40 MS/s,
   at 20 MS/s at 20 MHz width (the 40 MHz width it now uses there: not measured yet), and gapped at 40
   and 80 MS/s; its lower rates select samples without a
   filter, so there A and B are two separate receivers.
@@ -81,7 +83,8 @@ TX is out of scope. The chips have no arbitrary-IQ transmit path (see `notes/tx-
   channels (paths A and B) on both adapters.
 - **`wsdr_tcp`**: an rtl_tcp server for the 8812BU on USB 2. It resamples to any client rate.
 - **Recorders**: `wsdr_probe stream --out` (8812BU) and `wsdr_cu stream --out` (8812CU) write
-  `PREFIX.cs16` (int16 I,Q, 12-bit << 4) plus `PREFIX.json`.
+  `PREFIX.cs16` (int16 I,Q, 12-bit << 4) plus `PREFIX.json`; the 8812BU's also per-bank timestamps and
+  its identity ("Recording format").
 - **`wsdrcore` library / `wsdr::Receiver`** ([src/receiver.h](src/receiver.h)): the app-facing API. It
   opens, tunes, streams, restarts on faults and hands each bank to a sink.
   [wsdr-studio](https://github.com/snokvist/wsdr-studio), the desktop app, consumes it as a CMake
@@ -165,6 +168,46 @@ options: [src/wsdr_probe.cpp](src/wsdr_probe.cpp), [src/wsdr_cu.cpp](src/wsdr_cu
 
 Live views: `tools/cu_live.py` shows the 8812CU's A/B spectrum, waterfall and coherence via SoapySDR.
 `tools/soapy_check.py` is a headless check of the Soapy module.
+
+## Recording format
+
+`wsdr_probe stream --out PREFIX` (8812BU) writes:
+
+| File | Contents |
+|---|---|
+| `PREFIX.cs16` | path A (or B with `--path b`): int16 I, Q interleaved, the 12-bit LA value << 4 |
+| `PREFIX-b.cs16` | path B with `--path ab` |
+| `PREFIX.u64` | with `--raw`, instead of the `.cs16` files: the LA words as shipped, little-endian u64; path A I/Q in bits [11:0]/[23:12], path B (dma 4/5) [35:24]/[47:36], 12-bit signed. No unpacking while recording (the writer thread's CPU halves) |
+| `PREFIX.banks` | one 32-byte record per bank written (8192 samples): `u64 seq` (bank number since the arm), `i64 host_ns` (CLOCK_MONOTONIC when its trailer was reaped), `u32 due5, start5, end5` (the chip's REG 0x568 clock in fifths of a µs, mod 2^32, as the on-chip streamer stamped the bank), `i16 igi` (the bank's fixed gain, -1 AGC or mid-change), `u8 stale`, `u8 pad` |
+| `PREFIX.json` | the run: version-1 keys (`format`, `layout`, `sample_rate`, `chip`, `path`, `dma`, `channel`, `igi`, `result`) and, from `format_version` 2, `station`, `adapter` (`mac`: the efuse MAC, the unit's identity; `bus`, `port`, `speed_mbps`, the USB ids), `centre_hz`, `bw_mhz`, `dfir`, `gain`, `bank_samples`, `period5`, `guard5`, `banks_written`, `duty`, `files`, `clock_sync` (host monotonic before/after, wall clock, the chip's REG 0x568 and TSF read side by side before the stream) and `rx_iqk` (each path's RX IQK apply bits: they decide the A/B delay) |
+
+Time of a sample: bank *k*'s first sample is at chip time `(due5 - period5 - guard5) / 5` µs (continuous
+mode; the ADC clock does not drift against REG 0x568). `tools/wsdr_rec.py` reads every version, unwraps
+the chip clock and maps it to host CLOCK_MONOTONIC (a line fitted to the lower envelope of the trailer
+arrivals: **measured** 18.9 ppm between this unit's chip clock and the host, and the fit puts the
+start-of-run clock read within 19 µs of where it was) and to wall time. `--duty ON/PERIOD` writes the
+first ON seconds of every PERIOD (the stream stays continuous; `.banks` keeps the bank numbers), and
+`--station ID` tags the run.
+
+## Direction finding (one station)
+
+Each 8812BU's paths A and B share an LO and are coherent at 40 MS/s: one adapter is a two-element
+interferometer, several with baselines at different angles a station. Experimental; the measured
+state and its limits are in FINDINGS "Direction finding".
+
+```sh
+sudo tools/host_check.sh --ident --json host.json        # controllers, CPU, usbfs, adapters by efuse MAC
+cp tools/doa_station.example.toml station.toml            # adapters by MAC, antenna positions, channel
+sudo tools/doa_record.py station.toml --seconds 10        # all adapters together -> OUT/RUN.manifest.json
+python3 tools/doa_bearing.py --run /dev/shm/doa/RUN.manifest.json --out bearings.jsonl
+python3 tools/bu_doa.py PREFIX --geometry station.toml    # one adapter: angle per frame
+python3 tools/bu_cal.py measure PREFIX --cfo 30:60 --cal cal.json   # calibrate from a reference source
+python3 tools/doa_selftest.py                             # the math on synthetic plane waves
+```
+
+The A/B calibration changes at every bring-up (FINDINGS), so a station needs a reference emitter at a
+known azimuth in its recordings (`[reference]` in the station config: `bu_doa.py` then calibrates
+each recording from it) or a calibration made in the same session.
 
 ## Using the library
 
