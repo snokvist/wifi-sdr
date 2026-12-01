@@ -566,6 +566,12 @@ series. Tools: `tools/bu_doa.py`, `tools/bu_cal.py`, `tools/doa_bearing.py` (REA
   (2.4 GHz) and back, twice, ≤0.1°. Frame-to-frame scatter 0.08–0.35°. Once (1 of 19 bring-ups) the phase
   wandered with 14.5° scatter during the first 3 s after the bring-up; that session's later runs were
   back to 0.1°.
+- **Drift over 30 min holds (measured, `evidence/doa/drift-30min.jsonl`):** one bring-up streaming
+  1830 s without a fault (`--duty 0.5/30`, 61 segments; worst bank 180.6 µs of 184.8), the 8812CU
+  beaconing throughout: 60 of 61 segments at 98.5–99.1° (std 0.09°, trend +0.4° per 10 min), delay
+  −1.5 ns throughout. One segment (t = 1170 s) held 10 frames in the beacon's CFO window instead of 5,
+  with 35° scatter: another transmitter in the window (hypothesis), not drift. Not a cold start: the
+  adapter had been streaming on and off for an hour (NEEDS N9).
 - **What this means:** a station must calibrate after every bring-up (a reference emitter at a known
   azimuth that is on during the recordings: `[reference]` in the station config makes `bu_doa.py`
   calibrate each recording from it), or keep the adapters up. Stage 2's noise-source switch does the
