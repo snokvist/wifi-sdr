@@ -35,9 +35,11 @@ class Recording:
         bp = os.path.join(d, files["b"]) if files.get("b") else prefix + "-b.cs16"
         self.b_path = None if self.raw else (bp if os.path.exists(bp) else None)
         self.has_b = self.raw and m.get("dma") in (4, 5) or self.b_path is not None
-        self.n = os.path.getsize(self.iq_path) // (8 if self.raw else 4)
         banks = prefix + ".banks"
         self.banks = np.fromfile(banks, dtype=BANK_DTYPE) if os.path.exists(banks) else None
+        # the samples on disk (a recording kept for its timing only may have no IQ file)
+        self.n = (os.path.getsize(self.iq_path) // (8 if self.raw else 4) if os.path.exists(self.iq_path)
+                  else (len(self.banks) * self.bank_samples if self.banks is not None else 0))
         self._fit = None
 
     @property

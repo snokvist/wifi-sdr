@@ -362,3 +362,23 @@ Evidence: `evidence/phase0/doctor-8812bu-ch{6,1}.{jsonl,stderr}`, `evidence/phas
   sat 5 dB low, and `wsdr_probe bbdump` (native vs retuned register diff) pointed at RF18's 5G band
   bits. devourer (OpenIPC/devourer#612) re-applies both on a band change; the four
   combinations then agree within 0.4 dB. FINDINGS "The band of the bring-up".
+
+## 2026-12-01 — direction finding, stage 1: one station (8812BU 40:a5:ef:51:56:61)
+- Task: a passive DF station from 8812BUs, each a two-element interferometer (notes/doa.md). Only one
+  8812BU is attached (plus the 8812CU, used as the reference emitter: devourer `txdemo`, ch 36, 10
+  legacy frames/s, ~1 m).
+- Host check (`tools/host_check.sh`): the USB serial is "123456" on both bench units, so the efuse MAC
+  (`wsdr_probe ident`) is the identity. Soaks at 40 MS/s both paths: 60 s, 0 faults in five variants
+  (no output, tmpfs, duty-cycled .cs16, --raw, one core); 60 s does not fit tmpfs (19 GB), hence --duty.
+- Recorder: per-bank sidecar from the chip-clock stamps the trailer already carried (no new USB
+  traffic), JSON v2, --raw/--duty/--station/--cpu/--repeat/--retune-to/--bbdump/--start-at.
+- The A/B delay of ambient frames clustered per transmitter at 0 and +200 ns (cyclic shift), and the
+  8812CU's beacons at -1 ns, not the 146 ns in FINDINGS. Then the stability series against the
+  8812CU: the first separate process came up at 143 ns. 19 bring-ups: four states (delay -1.5/143 ns,
+  set by path B's RX IQK apply bits in 0x0e94, x a hidden 180 deg phase flip); within a bring-up the
+  phase holds to ~0.15 deg across stream restarts and retunes (also 2.4 GHz and back).
+- My slips: a --duty soak filled tmpfs (my cleanup missed the -b.cs16 files: the recorder stopped with
+  "writing failed", as it should); the first stability series ran without the beacon (txdemo's log file
+  was root-owned from an earlier attempt); redone.
+- The self-test caught a wrong score in the first bu_doa.py: |sum| over subcarriers cannot see the
+  angle of a two-element array (the steering only turns the sum's phase); Re(sum) does.

@@ -1,0 +1,36 @@
+# A/B calibration of 8812BU 40:a5:ef:51:56:61 against one fixed source: the 8812CU's txdemo beacons (ch 36, legacy 6M, 10/s,
+# ~1 m, nothing moved), recorded at ch 36 / 40 MHz / 40 MS/s dma 4. tau: the A/B delay fit (median over the frames, + = B leads A);
+# phi0: the A/B phase after removing tau (lower 20 MHz half); std: frame-to-frame scatter of phi0. tools/bu_cal.py compare.
+# Each 'process' is a full bring-up (wsdr_probe: USB reset, firmware, MAC/BB/RF init, IQK, channel).
+## within one bring-up: --repeat (stream restart) and --retune-to (36 -> X -> 36 between runs); 3 s each, 30 frames
+  open1    tau +143.25 ns  phi0   +92.23 deg  std 0.35 deg  frames 30
+  open2    tau +143.25 ns  phi0   +92.14 deg  std 0.32 deg  frames 30
+  open3    tau   -1.50 ns  phi0   +98.63 deg  std 0.16 deg  frames 30
+  rep-r0   tau   -1.50 ns  phi0   +98.62 deg  std 0.10 deg  frames 30
+  rep-r1   tau   -1.50 ns  phi0   +98.76 deg  std 0.12 deg  frames 30
+  rep-r2   tau   -1.50 ns  phi0   +98.71 deg  std 0.08 deg  frames 30
+  r149-r0  tau   -1.50 ns  phi0   -81.39 deg  std 0.10 deg  frames 30
+  r149-r1  tau   -1.50 ns  phi0   -81.24 deg  std 0.10 deg  frames 30
+  r149-r2  tau   -1.50 ns  phi0   -81.23 deg  std 0.12 deg  frames 30
+  r1-r0    tau   -1.50 ns  phi0  +111.53 deg  std 14.52 deg  frames 30
+  r1-r1    tau   -1.50 ns  phi0   +98.60 deg  std 0.10 deg  frames 30
+  r1-r2    tau   -1.50 ns  phi0   +98.70 deg  std 0.13 deg  frames 30
+##   open1..3: three processes; rep-r0..r2: one process, stream restarted; r149-r0..r2: one process, retuned to ch 149 and back
+##   between runs; r1-r0..r2: one process, retuned to ch 1 (2.4 GHz) and back between runs
+## twelve more bring-ups, each with its BB/RF registers dumped in the same session first (--bbdump); 2 s each, 20 frames
+  bu01  tau   -1.50 ns  phi0   -81.49 deg  std 0.11 deg  0xc94 01000501  0xe94 01000501
+  bu02  tau +143.00 ns  phi0   -86.65 deg  std 0.30 deg  0xc94 01000501  0xe94 01000101
+  bu03  tau   -1.50 ns  phi0   +98.66 deg  std 0.11 deg  0xc94 01000501  0xe94 01000501
+  bu04  tau   -1.50 ns  phi0   -81.32 deg  std 0.14 deg  0xc94 01000501  0xe94 01000501
+  bu05  tau   -1.50 ns  phi0   -81.44 deg  std 0.12 deg  0xc94 01000501  0xe94 01000501
+  bu06  tau   -1.50 ns  phi0   +98.56 deg  std 0.10 deg  0xc94 01000501  0xe94 01000501
+  bu07  tau +143.00 ns  phi0   -86.56 deg  std 0.29 deg  0xc94 01000501  0xe94 01000101
+  bu08  tau   -1.50 ns  phi0   -81.38 deg  std 0.08 deg  0xc94 01000501  0xe94 01000501
+  bu09  tau   -1.50 ns  phi0   -81.35 deg  std 0.09 deg  0xc94 01000501  0xe94 01000501
+  bu10  tau   -1.50 ns  phi0   +98.70 deg  std 0.10 deg  0xc94 01000501  0xe94 01000501
+  bu11  tau   -1.50 ns  phi0   -81.24 deg  std 0.13 deg  0xc94 01000501  0xe94 01000501
+  bu12  tau   -1.50 ns  phi0   +98.63 deg  std 0.12 deg  0xc94 01000501  0xe94 01000501
+## the calibration recording tx1 (an earlier process): tau -1.50 ns, phi0 -81.26 deg, std 0.14 deg, 100 frames
+## Of 39 BB/RF registers that differ between the 12 dumps, only 0x0e94 separates the delay states (0x01000501: -1.5 ns,
+## 0x01000101: 143 ns; bits [11:10] = path B's RX IQK apply, which devourer clears when that path's RXIQK fails,
+## Halrf8822b.cpp one_shot); none separates the 180 deg phase states.

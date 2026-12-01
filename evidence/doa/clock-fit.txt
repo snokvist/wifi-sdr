@@ -1,0 +1,4 @@
+# chip clock (REG 0x568, from the per-bank trailer stamps) vs host CLOCK_MONOTONIC, 8812BU 40:a5:ef:51:56:61, 40 MS/s, 2026-12-01
+# fit: host arrival time against the chip time each trailer was shipped (end5), lower envelope (tools/wsdr_rec.py host_fit)
+tx1: 48828 banks, chip step between banks [204.8] us (8192 samples / 40 MS/s = 204.8), chip vs host +19.27 ppm, arrival latency above the envelope p50 27.0 us p99 51.9 us, fit at the start-of-run clock read minus that read's midpoint -16.9 us (the read itself spans 106 us)
+r0: 48828 banks, chip step between banks [204.8] us (8192 samples / 40 MS/s = 204.8), chip vs host +19.03 ppm, arrival latency above the envelope p50 26.9 us p99 49.8 us, fit at the start-of-run clock read minus that read's midpoint -16.7 us (the read itself spans 104 us)

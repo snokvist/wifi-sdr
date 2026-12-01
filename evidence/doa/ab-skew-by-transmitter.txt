@@ -1,0 +1,16 @@
+# Per-frame A/B delay fit (the delay that best flattens R = H_A conj(H_B) over the 52 L-LTF subcarriers; + = B leads A),
+# 8812BU 40:a5:ef:51:56:61, ch 36 at 40 MHz (centre 5190), 40 MS/s dma 4, frames with fit quality > 0.8, grouped by CFO
+# (one CFO cluster = one transmitter). tools/bu_cal.py frames gives the same per frame.
+## r0: 10 s, ambient traffic only (2026-12-01 15:14)
+  half -10 MHz, CFO 70..86 kHz (ambient X): 413 frames, level 47 dB, delay median +203.0 ns, IQR +203.0..+204.0 ns
+  half -10 MHz, CFO 86..100 kHz (ambient Y (strongest)): 225 frames, level 64 dB, delay median +6.0 ns, IQR +6.0..+6.0 ns
+  half +10 MHz, CFO 70..86 kHz (ambient X): 153 frames, level 45 dB, delay median +198.0 ns, IQR +197.0..+199.0 ns
+  half +10 MHz, CFO 86..100 kHz (ambient Y (strongest)): 19 frames, level 62 dB, delay median -2.0 ns, IQR -2.0..-2.0 ns
+## tx1: 10 s, ambient + the 8812CU's txdemo beacons (ch 36, legacy 6M, ~1 m) (15:12)
+  half -10 MHz, CFO 30..60 kHz (8812CU beacon): 100 frames, level 76 dB, delay median -1.0 ns, IQR -1.0..-1.0 ns
+  half -10 MHz, CFO 70..86 kHz (ambient X): 382 frames, level 48 dB, delay median +203.0 ns, IQR +203.0..+204.0 ns
+  half -10 MHz, CFO 86..100 kHz (ambient Y (strongest)): 198 frames, level 65 dB, delay median +6.0 ns, IQR +6.0..+6.0 ns
+  half +10 MHz, CFO 70..86 kHz (ambient X): 130 frames, level 46 dB, delay median +198.0 ns, IQR +198.0..+199.0 ns
+  half +10 MHz, CFO 86..100 kHz (ambient Y (strongest)): 16 frames, level 62 dB, delay median -2.0 ns, IQR -2.0..-2.0 ns
+# Cross-check, tools/bu_ab_delay.py (its sign: + = B lags) on r0's first 3 s: -10 MHz 151 frames, median -202.0 ns (141 at -200, 10 at 0);
+# +10 MHz 46 frames, median -197.5 ns.

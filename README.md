@@ -184,8 +184,8 @@ Live views: `tools/cu_live.py` shows the 8812CU's A/B spectrum, waterfall and co
 Time of a sample: bank *k*'s first sample is at chip time `(due5 - period5 - guard5) / 5` µs (continuous
 mode; the ADC clock does not drift against REG 0x568). `tools/wsdr_rec.py` reads every version, unwraps
 the chip clock and maps it to host CLOCK_MONOTONIC (a line fitted to the lower envelope of the trailer
-arrivals: **measured** 18.9 ppm between this unit's chip clock and the host, and the fit puts the
-start-of-run clock read within 19 µs of where it was) and to wall time. `--duty ON/PERIOD` writes the
+arrivals: **measured** +19.0 to +19.3 ppm between this unit's chip clock and the host, and the fit puts
+the start-of-run clock read within 17 µs of where it was, `evidence/doa/clock-fit.txt`) and to wall time. `--duty ON/PERIOD` writes the
 first ON seconds of every PERIOD (the stream stays continuous; `.banks` keeps the bank numbers), and
 `--station ID` tags the run.
 

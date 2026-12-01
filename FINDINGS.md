@@ -414,7 +414,9 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   **gapped**: 3 s, 9701 banks, 0 stale, 212 MB/s; each 102.4 µs bank is whole and ships in ~182 µs,
   so ~33 % of the time is captured. 20 MS/s at BW20: 3 s streamed, L-LTFs A 177 / B 127, 123 on both.
   Streaming at 20/10/5/2.5 MS/s and gapped at 40 MS/s: clean, 0 stale.
-- **Path B leads path A by ~146 ns** (5.9 samples at 40 MS/s), from L-LTF channel estimates on frames
+- **Path B leads path A by ~146 ns** (2026-12-01: only when path B's RX IQK failed at bring-up; with
+  it applied the paths line up within 2 ns, and ambient frames also carry their transmitter's cyclic
+  shift: "Direction finding" below) (5.9 samples at 40 MS/s), from L-LTF channel estimates on frames
   found on both paths: −148 ns (ch 36 half, 82 frames) and −144 ns (ch 40 half, 24 frames), IQR about
   ±1 ns across transmitters. Delay B by that before combining (the 8822C needs ~370–400 ns).
 - **Coherent where the filter sets the band.** Frame coherence median (p10) against noise stretches of
@@ -514,6 +516,61 @@ One unit (T4U v3, 2357:0115), USB 3, CCA off, ch 130 / 40 MHz. Levels are the no
   windows across a step, as without one.
 - Open: the 8822C (its stream still restarts), gapped mode (restarts), steps over 6 dB under a signal.
 - `wsdr_probe stream --igi-hop N --hop-ms MS --hop-mode 0..7` is the experiment (7 = the method above).
+
+### Direction finding: one 8812BU as an interferometer (2026-12-01)
+One unit (`40:a5:ef:51:56:61`, "AC1200 Techkey", bus 8 = xHCI 67:00.4 `1022:15c1`, USB 3), ch 36 at 40 MHz
+(centre 5190 MHz), 40 MS/s, dma 4, both paths. Reference source: the bench 8812CU running devourer
+`txdemo` (legacy 6 Mb/s test frames, 10/s, ch 36, default power) about 1 m away; nothing moved during a
+series. Tools: `tools/bu_doa.py`, `tools/bu_cal.py`, `tools/doa_bearing.py` (README "Direction finding").
+- **Recording at 40 MS/s, both paths (measured, `evidence/doa/soak-1x.txt`):** 60 s, 0 faults in every
+  run: no output; 25 s to tmpfs (8 GB); 60 s with `--duty 10/20` as .cs16, as `--raw` and with the USB
+  thread and the writer on one core. Chip deadline: worst bank shipped 179.8 µs after due (180.2 with
+  one core) against a 184.8 µs budget, the same as before these changes. CPU (one core = 100 %): USB
+  thread 24–26 %, writer 14 % unpacking to .cs16, 8 % with `--raw`; the writer's queue never held more
+  than 3 banks. 60 s at 320 MB/s is 19 GB, more than this host's 14 GB tmpfs and far more than a 4 GB
+  SBC's: long runs use `--duty`. Not measured: a weak CPU (J4125 class), two adapters at once.
+- **Timestamps (measured, `evidence/doa/clock-fit.txt`):** every bank's trailer already carried the
+  chip-clock stamps (REG 0x568 ×5) of the on-chip streamer; they are now kept (`PREFIX.banks`) with the
+  host CLOCK_MONOTONIC at reaping. Banks step exactly 204.8 µs of chip time. The chip clock runs
+  +19.0/+19.3 ppm against the host's (two runs), close to this unit's CFO against ambient APs (~15 ppm,
+  §2); host arrivals sit 27 µs (p50) / 50 µs (p99) above their lower envelope, and the envelope fit
+  places the start-of-run clock read within 17 µs of where it was. So a sample's host time is known to
+  a few tens of µs, its chip time to the sample (the arm is within ~1 µs of REG 0x568, `stream8822b.S`).
+- **The A/B delay of ambient frames is the transmitter's, not ours (measured,
+  `evidence/doa/ab-skew-by-transmitter.txt`).** Fitting a pure delay to R = H_A conj(H_B) per frame,
+  each transmitter (a CFO cluster) gives one tight value, but not the same one: in one recording 413
+  frames of one AP at +203 ns (IQR 1 ns), 225 of another at +6 ns, and the 8812CU's beacons at −1 ns.
+  200 ns is the cyclic shift 802.11n/ac puts on a second transmit antenna's legacy preamble; when A and
+  B hear a multi-antenna transmitter's antennas in different mixes, R carries it. **So the "B leads A by
+  ~146 ns" above (§ "8822B dual-path tap") is not a constant of the chip** (see the next point: it is
+  one of its two states), and an A/B calibration must come from a known source, never from traffic.
+- **The A/B calibration across bring-ups (measured, `evidence/doa/calibration-bringups.txt`): four
+  states.** 19 bring-ups against the fixed 8812CU beacon:
+
+  | Delay (B leads A) | Phase after it | Bring-ups | 0x0e94 |
+  |---|---|---|---|
+  | −1.5 ns | +98.6° | 7 | 0x01000501 |
+  | −1.5 ns | −81.4° (+180°) | 8 | 0x01000501 |
+  | +143 ns | +92.2° | 2 | 0x01000101 |
+  | +143 ns | −86.6° (+180°) | 2 | 0x01000101 |
+
+  The delay state is path B's **RX IQK apply** bits, BB 0x0e94 [11:10]: devourer clears them when path
+  B's RX IQK fails (`Halrf8822b.cpp` one_shot), and without that compensation path B arrives 145 ns
+  early. Of the 39 BB/RF registers that differ between 12 dumped bring-ups, 0x0e94 alone predicts it (12
+  of 12); `wsdr_probe stream` now records both paths' bits (`rx_iqk` in the JSON). **The 180° flip is
+  hidden state:** no BB or RF register read predicts it, and it comes ~50/50 (15 of 19 bring-ups were in
+  the −1.5 ns state: 7 and 8). A 180° step is the signature of a divide-by-2 in one path's LO chain that
+  can start in either phase (hypothesis).
+- **Within one bring-up the calibration holds (measured, same file):** three stream restarts in one
+  session moved the phase by ≤0.15°; a retune to ch 149 and back, twice, ≤0.15°; a retune to ch 1
+  (2.4 GHz) and back, twice, ≤0.1°. Frame-to-frame scatter 0.08–0.35°. Once (1 of 19 bring-ups) the phase
+  wandered with 14.5° scatter during the first 3 s after the bring-up; that session's later runs were
+  back to 0.1°.
+- **What this means:** a station must calibrate after every bring-up (a reference emitter at a known
+  azimuth that is on during the recordings: `[reference]` in the station config makes `bu_doa.py`
+  calibrate each recording from it), or keep the adapters up. Stage 2's noise-source switch does the
+  same without an emitter. A one-time calibration file serves only within its own state: the IQK bits
+  are known per recording, the 180° state is not.
 
 ### Unknowns (Phase 2 exit list)
 1. Does dbg port 0x8fc = 0 give a live bus on *our* unit? devourer reports dbg_port 0 as dead and uses
