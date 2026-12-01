@@ -62,7 +62,10 @@ Newest at the bottom. Resolved entries are marked, never deleted.
 - **Best setup:** two identical vertical dipoles (RP-SMA), feed points **2.0–2.3 cm apart** at
   5 GHz (≤ 0.4 λ; at λ/2 = 2.9 cm the two endfire directions alias, see `tools/doa_selftest.py`).
 - **Unblocks:** step 7 (validation) and absolute angles. Everything else proceeds with relative angles.
-- **Status:** OPEN
+- **Status:** PARTLY ANSWERED 2026-12-01: dual-band swivel antennas (each can turn 180°), **30 mm**
+  apart. 30 mm is 0.52 λ at 5190 MHz: fine near broadside, the endfire edges (|θ| > ~70°) alias. Still
+  open: set both to the same orientation (vertical, parallel) for the tests, and which one is path A
+  (point 4).
 
 ### N7 — 2026-12-01 — DoA: a second (and third) 8812BU
 - **Need:** one or more further RTL8812BU adapters (any OEM alias: Archer T3U/T3U Plus/T4U v3) with
@@ -74,7 +77,7 @@ Newest at the bottom. Resolved entries are marked, never deleted.
 - **Mounting for an L:** adapter 1's antennas along one line, adapter 2's at 90° to it, both pairs
   vertical, in the same horizontal plane, ≥ 5 cm between the pairs; measure the feed-point positions
   (x, y in mm from one corner) into the station config (`tools/doa_station.example.toml`).
-- **Status:** OPEN
+- **Status:** OPEN (2026-12-01: none to hand yet)
 
 ### N8 — 2026-12-01 — DoA validation: move the test emitter to known angles
 - **Need:** with N6 answered, the 8812CU (bus 5) as the emitter on a USB extension cable (or a phone

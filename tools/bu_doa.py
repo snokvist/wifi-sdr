@@ -299,7 +299,10 @@ def analyse(rec, geom=None, cal=None, seconds=None, bursts=False, chunk_s=0.25, 
         cal_src = "file (the 180 deg state of this bring-up is not verified)" if entry else None
     if tau is None:
         # uncalibrated: the RX IQK state predicts the delay (measured: -1.5 ns applied, 143 ns not)
-        tau = entry["tau_ns"] * 1e-9 if entry else (143e-9 if iqk_b_applied(rec) == 0 else TAU_DEFAULT)
+        iq = rec.meta.get("rx_iqk", {})
+        tau = (entry["tau_ns"] * 1e-9 if entry else
+               -0.5e-9 if iq.get("a_applied") == 0 and iq.get("b_applied") == 0 else  # --skip-iqk (measured)
+               143e-9 if iq.get("b_applied") == 0 else TAU_DEFAULT)
     if entry:
         print(f"calibration: {cal_src}, tau {tau*1e9:.1f} ns" + (f", {entry['frames']} reference frames" if "frames" in entry else ""),
               file=sys.stderr)

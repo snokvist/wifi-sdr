@@ -109,7 +109,7 @@ def cmd_frames(a):
     rec = Recording(a.prefix)
     for smp, off, f_bb, R, w, cfo, lvl in frames(rec, a.seconds):
         tau, q = fit_tau(R, w, f_bb)
-        print(json.dumps({"sample": int(smp), "half_mhz": off / 1e6, "cfo_khz": round(cfo / 1e3, 2), "level_db": round(lvl, 1),
+        print(json.dumps({"sample": int(smp), "half_mhz": off / 1e6, "cfo_khz": round(float(cfo) / 1e3, 2), "level_db": round(float(lvl), 1),
                           "tau_ns": round(tau * 1e9, 1), "fit": round(float(q), 3),
                           "phase_deg": round(math.degrees(np.angle((w * R * np.exp(2j * np.pi * f_bb * tau)).sum())), 1)}))
 

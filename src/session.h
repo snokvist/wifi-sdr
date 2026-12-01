@@ -61,6 +61,8 @@ struct OpenOpts {
   int offset = 1;     // devourer ChannelOffset at 40/80 MHz (where the centre sits from the primary; 1: above)
   bool reset = true;  // libusb_reset_device before claim (devourer default)
   bool thermal_track = true; // devourer's ~2 s RF thermal tick; off for timing-critical probes
+  bool skip_iqk = false;      // no IQ calibration at bring-up (devourer tuning.skip_iqk): neither path's RX IQK
+                              // compensation is applied, so the A/B delay does not depend on whether it passed
   int sys_fd = -1;    // >= 0: an already-open usbfs fd (Android UsbDeviceConnection.getFileDescriptor()),
                       // wrapped with libusb_wrap_sys_device instead of scanning the bus (bus/port unused; the
                       // device must still match vid/pid; no USB reset, whatever `reset` says). The caller keeps the

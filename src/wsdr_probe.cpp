@@ -46,6 +46,7 @@
 //       PREFIX-rK); --retune-to CH: between runs, retune to CH and back (calibration stability tests).
 //       --bbdump: print bbdump's line first (this bring-up's BB/RF registers).
 //       --start-at NS: wait for this CLOCK_MONOTONIC time before streaming (several adapters together).
+//       --skip-iqk (any command): no IQ calibration at bring-up (fixed A/B delay; FINDINGS "Direction finding").
 //   wsdr_probe ident --pid 0xb812 [--bus N --port P]
 //       Bring the adapter up and print who it is (efuse MAC, chip) and where (bus, port, link speed).
 //   LA options (ring/snap/latime/stream/tapscan): --rate N --dbg 0xNNN --dma N --igi N --nocca --dfir 20|40|80
@@ -165,6 +166,7 @@ bool parse(int argc, char **argv, Args &a) {
     else if (k == "--bw") a.open.bw = static_cast<int>(num(v()));
     else if (k == "--no-reset") a.open.reset = false;
     else if (k == "--no-thermal") a.open.thermal_track = false;
+    else if (k == "--skip-iqk") a.open.skip_iqk = true;
     else if (k == "--rate") { a.la.rate_sel = static_cast<int>(num(v())); a.rate_given = true; }
     else if (k == "--dbg") a.la.dbg_port = static_cast<uint32_t>(num(v()));
     else if (k == "--dma") a.la.dma_type = static_cast<int>(num(v()));

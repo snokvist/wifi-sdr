@@ -19,6 +19,9 @@ out_dir = "/dev/shm/doa"     # tmpfs: 320 MB/s per adapter at 40 MS/s both paths
 raw = true                   # PREFIX.u64 (no unpacking while recording); false: .cs16 per path
 # duty = "1/10"              # write 1 s of every 10 s (the stream itself stays continuous)
 # igi = 0x30                 # fixed gain (IGI) on every adapter; unset: the chip's AGC
+skip_iqk = true              # no IQ calibration at bring-up: the A/B delay is then always ~0 (measured
+                             # 7 of 7) instead of 143 ns whenever path B's IQK fails (~1 in 5, more with
+                             # a strong signal on the channel); no image-rejection cost measured
 start_delay_s = 12           # all recorders start streaming together this long after launch
 
 # A reference emitter at a known azimuth that is on during every recording (your own AP's beacons, or a
@@ -46,7 +49,9 @@ start_delay_s = 12           # all recorders start streaming together this long 
 mac = "40:a5:ef:51:56:61"
 label = "bu1"
 ant_a = [0.0, 0.0, 0.0]
-ant_b = [0.0, 0.028, 0.0]    # baseline along y
+ant_b = [0.0, 0.030, 0.0]    # baseline along y: the bench unit's two swivel antennas are 30 mm apart
+                             # (0.52 lambda at 5190 MHz: the endfire edges, |theta| > ~70 deg, alias);
+                             # set both to the same orientation (vertical, parallel)
 # cpu = 2                    # optional: pin its USB thread / writer (default: spread over the cores)
 # writer_cpu = 3
 

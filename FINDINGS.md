@@ -561,6 +561,13 @@ series. Tools: `tools/bu_doa.py`, `tools/bu_cal.py`, `tools/doa_bearing.py` (REA
   hidden state:** no BB or RF register read predicts it, and it comes ~50/50 (15 of 19 bring-ups were in
   the −1.5 ns state: 7 and 8). A 180° step is the signature of a divide-by-2 in one path's LO chain that
   can start in either phase (hypothesis).
+- **Without IQK the delay state goes away (measured, `evidence/doa/skip-iqk.txt`):** `--skip-iqk`
+  (devourer `tuning.skip_iqk`): 7 of 7 bring-ups at −0.5 ns, phase +99.8° (3) or −80.1° (4). So the
+  180° flip is not IQK's: it happens without it. Path B's IQK failed in 2 of 3 further bring-ups with
+  the beacon transmitting during them (4 of 19 before, mostly also with it on): interference during
+  the calibration is a candidate cause (hypothesis). A crude image-rejection check (the beacon's mirror
+  bins during its frames) showed no difference: path A ~−20 dB and path B −10 to −14 dB with IQK
+  applied, failed on B, or skipped. The station config now skips IQK by default.
 - **Within one bring-up the calibration holds (measured, same file):** three stream restarts in one
   session moved the phase by ≤0.15°; a retune to ch 149 and back, twice, ≤0.15°; a retune to ch 1
   (2.4 GHz) and back, twice, ≤0.1°. Frame-to-frame scatter 0.08–0.35°. Once (1 of 19 bring-ups) the phase

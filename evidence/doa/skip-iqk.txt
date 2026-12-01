@@ -1,0 +1,43 @@
+# 8812BU 40:a5:ef:51:56:61, ch 36 / 40 MHz / 40 MS/s, the 8812CU beacon fixed at ~1 m (as calibration-bringups.txt), 2026-12-01 ~17:00.
+# --skip-iqk (devourer tuning.skip_iqk): 8 bring-ups, 0xc94/0xe94 = 0x01000100 (neither path's RX IQK applied) in all;
+# sk1 caught 1 beacon frame (excluded). tools/bu_cal.py compare --half -10:
+  sk2  tau -0.50 ns  phi0 +99.79 deg  std 0.11 deg  frames 20
+  sk3  tau -0.50 ns  phi0 -80.08 deg  std 0.12 deg  frames 20
+  sk4  tau -0.50 ns  phi0 -80.15 deg  std 0.07 deg  frames 20
+  sk5  tau -0.50 ns  phi0 -80.00 deg  std 0.09 deg  frames 20
+  sk6  tau -0.50 ns  phi0 -80.12 deg  std 0.08 deg  frames 20
+  sk7  tau -0.50 ns  phi0 +99.85 deg  std 0.13 deg  frames 20
+  sk8  tau -0.50 ns  phi0 +99.87 deg  std 0.12 deg  frames 20
+# Image of the beacon (lower half) in the mirror bins during its frames, median over bins (the script is at the end of this file; crude:
+# the upper half also carries ambient traffic). rx_iqk applied A,B:
+  iq1 1 1 A: image/signal median -19.9 dB; B: image/signal median -9.6 dB
+  iq2 1 0 A: image/signal median -20.7 dB; B: image/signal median -11.8 dB
+  iq3 1 0 A: image/signal median -20.7 dB; B: image/signal median -12.4 dB
+  sk2 0 0 A: image/signal median -20.1 dB; B: image/signal median -13.6 dB
+  sk3 0 0 A: image/signal median -21.3 dB; B: image/signal median -14.1 dB
+  sk4 0 0 A: image/signal median -19.6 dB; B: image/signal median -11.1 dB
+# --- the image script ---
+# import sys; sys.path.insert(0,'tools')
+# import numpy as np
+# from wsdr_rec import Recording
+# import bu_doa as D
+# for p in sys.argv[1:]:
+#     r=Recording(p); a,b=r.iq(0,int(2*40e6))
+#     out=[]
+#     for name,x in (("A",a),("B",b)):
+#         x=x-x.mean()
+#         # beacon windows: the strongest 1 us blocks (the 8812CU at 76 dB dominates the lower half)
+#         blk=x[:len(x)//64*64].reshape(-1,64)
+#         S=np.fft.fftshift(np.fft.fft(blk*np.hanning(64),axis=1),axes=1)
+#         f=np.fft.fftshift(np.fft.fftfreq(64,1/40e6))
+#         lo=(f<-2e6)&(f>-18e6); hi=(f>2e6)&(f<18e6)
+#         pl=(np.abs(S[:,lo])**2).sum(1); ph=(np.abs(S[:,hi])**2).sum(1)
+#         sel=pl>np.percentile(pl,99.5)   # beacon blocks
+#         # image: the mirror bins of the strongest lower-half bins in those blocks
+#         Sl=(np.abs(S[sel])**2).mean(0)
+#         ratio=[]
+#         for k in np.flatnonzero(lo):
+#             m=np.argmin(np.abs(f+f[k]))
+#             ratio.append(Sl[m]/Sl[k])
+#         out.append(f"{name}: image/signal median {10*np.log10(np.median(ratio)):.1f} dB")
+#     print(p.split('/')[-1], r.meta['rx_iqk']['a_applied'], r.meta['rx_iqk']['b_applied'], "; ".join(out))

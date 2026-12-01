@@ -107,6 +107,8 @@ def main():
             cmd.append("--raw")
         if cap.get("duty"):
             cmd += ["--duty", cap["duty"]]
+        if cap.get("skip_iqk"):
+            cmd.append("--skip-iqk")
         if "igi" in cap:
             cmd += ["--igi", str(cap["igi"]), "--nocca"]
         if x["speed_mbps"] < 5000:
