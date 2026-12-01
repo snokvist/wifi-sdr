@@ -155,12 +155,17 @@ def main():
         files = []
         for ad in man["adapters"]:
             out = ad["prefix"] + ".doa.jsonl"
-            if not os.path.exists(out):
+            if not os.path.exists(out) or os.path.getsize(out) == 0:
                 cmd = [sys.executable, os.path.join(HERE, "bu_doa.py"), ad["prefix"], "--emit-r", "--out", out,
                        "--geometry", os.path.join(os.path.dirname(a.run), man["run_id"] + ".station.toml")]
                 if a.cal:
                     cmd += ["--cal", a.cal]
-                subprocess.run(cmd, check=True)
+                try:
+                    subprocess.run(cmd, check=True)
+                except subprocess.CalledProcessError:
+                    if os.path.exists(out):
+                        os.remove(out)  # no half-written analysis left to be reused
+                    raise
             files.append(out)
             if a.xcorr:
                 from wsdr_rec import Recording

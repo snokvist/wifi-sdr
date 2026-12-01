@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-10-25 12:45 CET_
+_Last updated: 2026-12-01 16:30 CET (direction finding section); the rest 2026-10-25_
 
 **Current phase:** **Phase 3 done** (2026-10-25): continuous streaming at **20 MS/s for 60 s** and
 **40 MS/s for 60 s** with zero faults over USB3, once the 8812BU is on the right port (xHCI
@@ -22,6 +22,19 @@ Clients that send 5 GHz as a wrapped u32 (gr-osmosdr with "No limits", custom to
 **Better: SoapySDR** (true 5 GHz, 16-bit samples): `cmake -S . -B build-soapy -DWSDR_SOAPY=ON && cmake
 --build build-soapy -j --target wsdrSupport`, then `SOAPY_SDR_PLUGIN_PATH=$PWD/build-soapy gqrx` with device
 `soapy=0,driver=wsdr` (or SDR++'s SoapySDR source). Non-root access: `tools/70-wsdr.rules` (not installed).
+
+## Direction finding, stage 1 (2026-12-01, branch `doa-station`)
+One station of N 8812BUs, each a two-element interferometer (notes/doa.md; README "Direction
+finding"; FINDINGS "Direction finding").
+- **Done (steps 0–6) and measured on one 8812BU:** host check; 40 MS/s two-path soaks, 0 faults;
+  per-bank chip/host timestamps and identity in every recording; the launcher; per-packet angles
+  (L-LTF and bursts); calibration; fusion over any geometry; synthetic self-test. The A/B calibration
+  holds within a bring-up (≤0.15° across restarts and retunes, 0.09° std over 30 min) but lands in one
+  of four states per bring-up (path B's RX IQK: delay −1.5 or +143 ns; a hidden 180° flip), so each
+  recording calibrates itself from a reference emitter.
+- **Blocked on hardware (NEEDS N6–N9):** the antenna spacing and which is path A (absolute angles), the
+  emitter at known angles (step 7 validation, target ≤10° rms), real power cycles, a second 8812BU
+  (an L: 360° without the front/back mirror; N concurrent adapters untested).
 
 ## Hardware
 

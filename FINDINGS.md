@@ -572,6 +572,14 @@ series. Tools: `tools/bu_doa.py`, `tools/bu_cal.py`, `tools/doa_bearing.py` (REA
   −1.5 ns throughout. One segment (t = 1170 s) held 10 frames in the beacon's CFO window instead of 5,
   with 35° scatter: another transmitter in the window (hypothesis), not drift. Not a cold start: the
   adapter had been streaming on and off for an hour (NEEDS N9).
+- **End to end (measured, `evidence/doa/e2e-summary.txt`):** `doa_record.py` (one adapter; it raised
+  usbfs_memory_mb from 4 and restored it) then `doa_bearing.py --run`: 511 packets in 5 s, each
+  recording calibrated from the 8812CU's frames in it. Relative angles only (placeholder spacing and
+  reference azimuth: NEEDS N6/N8). The strongest AP: +10.0° (IQR ±0.3°, quality 0.93); a multi-antenna
+  AP whose frames carry the cyclic shift: −63° with IQR ±2.5° and quality 0.37. The same transmitters
+  read +33.7° and +31° in the upper 20 MHz half, which the ch 36 reference does not cover: the A/B
+  phase differs between the halves, so a calibration holds only over the bins its reference occupied
+  (`bu_doa.py` now marks frames outside them uncalibrated).
 - **What this means:** a station must calibrate after every bring-up (a reference emitter at a known
   azimuth that is on during the recordings: `[reference]` in the station config makes `bu_doa.py`
   calibrate each recording from it), or keep the adapters up. Stage 2's noise-source switch does the

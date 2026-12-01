@@ -311,6 +311,12 @@ def analyse(rec, geom=None, cal=None, seconds=None, bursts=False, chunk_s=0.25, 
         r = record(rec, have_time, f["sample"], station, mac, f["sub"], f["kind"], u, cands, q, ph, f["snr"], f["cfo"],
                    f["level"], entry, d)
         r["cal"] = cal_src
+        bins = (entry or {}).get("bins_hz") or []
+        if bins and (f["f_bb"].min() < min(bins) - 1e6 or f["f_bb"].max() > max(bins) + 1e6):
+            # MEASURED: the A/B phase differs between the two 20 MHz halves (the same transmitter read
+            # +10.0 and +33.7 deg with the lower half's table extended), so no table reaches past its band
+            r["cal"] = f"{cal_src}, but this band is outside it"
+            r["uncalibrated"] = True
         if "dur_us" in f:
             r["dur_us"], r["bins"] = f["dur_us"], len(f["f_bb"])
         if emit_r:  # calibrated R per bin for doa_bearing.py: [f_bb Hz, re, im, weight]
@@ -326,16 +332,16 @@ def record(rec, have_time, smp, station, mac, off, kind, u, cands, q, ph, snr, c
         r["chip_us"] = round(float(rec.chip_us(smp)), 3)
         r["t_mono_ns"] = int(rec.host_ns(smp))
         r["t_wall_ns"] = int(rec.wall_ns(smp))
-    r["phase_deg"] = round(ph, 2)
+    r["phase_deg"] = round(float(ph), 2)
     if u is not None:
         r["u"] = round(u, 4)
         r["theta_deg"] = round(math.degrees(math.asin(max(-1, min(1, u)))), 2)
         r["candidates_deg"] = [round(math.degrees(math.asin(max(-1, min(1, x)))), 2) for x in cands]
         r["ambiguous"] = len(cands) > 1
-    r["quality"] = round(q, 3)
+    r["quality"] = round(float(q), 3)
     r["snr_db"] = round(float(snr), 1)
     if cfo is not None:
-        r["cfo_khz"] = round(cfo / 1e3, 2)
+        r["cfo_khz"] = round(float(cfo) / 1e3, 2)
     r["level_db"] = round(float(lvl), 1)
     r["uncalibrated"] = entry is None
     return r

@@ -1,0 +1,193 @@
+{
+ "format": "wsdr-doa-run",
+ "version": 1,
+ "run_id": "e2e",
+ "station": {
+  "id": "bench",
+  "heading_deg": 0.0
+ },
+ "capture": {
+  "probe": "build/wsdr_probe",
+  "channel": 36,
+  "bw": 40,
+  "seconds": 10,
+  "out_dir": "/dev/shm/doa",
+  "raw": true,
+  "start_delay_s": 12
+ },
+ "seconds": 5.0,
+ "launched": "2026-12-01T16:10:30.756",
+ "start_at_mono_ns": 82386465414984,
+ "usbfs_memory_mb": {
+  "before": 4,
+  "during": 16
+ },
+ "host": {
+  "host": "snokvist-NucBox-M6-Ultra",
+  "date": "2026-12-01T16:10:30+01:00",
+  "kernel": "7.0.0-44-generic",
+  "cpu": {
+   "model": "AMD Ryzen 5 7640HS w/ Radeon 760M Graphics",
+   "cores": 12,
+   "simd": "sse2 ssse3 sse4_1 sse4_2 avx avx2 fma avx512f avx512bw"
+  },
+  "ram_mib": 28350,
+  "shm_free_kib": 14482076,
+  "usbfs_memory_mb": "16",
+  "controllers": [
+   {
+    "pci": "0000:65:00.3",
+    "kind": "xHCI",
+    "id": "1022:15b9",
+    "buses": "1 2",
+    "note": "BAD: wedges large C2H transfers (measured)"
+   },
+   {
+    "pci": "0000:65:00.4",
+    "kind": "xHCI",
+    "id": "1022:15ba",
+    "buses": "3 4",
+    "note": "not soaked by this repo: run a 60 s 40 MS/s soak before trusting it"
+   },
+   {
+    "pci": "0000:67:00.3",
+    "kind": "xHCI",
+    "id": "1022:15c0",
+    "buses": "5 6",
+    "note": "ok at 40 MS/s; RX-DMA stalls ~1 per 25-90 s on its SuperSpeed port (measured)"
+   },
+   {
+    "pci": "0000:67:00.4",
+    "kind": "xHCI",
+    "id": "1022:15c1",
+    "buses": "7 8",
+    "note": "ok at 40 MS/s, 0 stalls in 240 s (measured)"
+   },
+   {
+    "pci": "0000:67:00.5",
+    "kind": "USB4",
+    "id": "1022:1668",
+    "buses": "",
+    "note": "not soaked by this repo: run a 60 s 40 MS/s soak before trusting it"
+   }
+  ],
+  "adapters": [
+   {
+    "name": "RTL8812CU",
+    "usb_id": "0bda:c812",
+    "bus": 5,
+    "port": "1",
+    "devnum": 5,
+    "speed_mbps": 480,
+    "controller": "0000:67:00.3",
+    "controller_id": "1022:15c0",
+    "behind_hub": 0,
+    "serial": "123456",
+    "driver": "usbfs",
+    "mac": "40:a5:ef:2f:22:9b"
+   },
+   {
+    "name": "RTL8812BU",
+    "usb_id": "0bda:b812",
+    "bus": 8,
+    "port": "1",
+    "devnum": 2,
+    "speed_mbps": 5000,
+    "controller": "0000:67:00.4",
+    "controller_id": "1022:15c1",
+    "behind_hub": 0,
+    "serial": "123456",
+    "driver": "",
+    "mac": "40:a5:ef:51:56:61"
+   }
+  ],
+  "warnings": [
+   "5-1 (RTL8812CU) is at 480M: 40 MS/s needs USB 3 (an 8812BU switches with wsdr_usbmode --to 3; the bench 8812CU's efuse forbids it)"
+  ]
+ },
+ "config_file": "/tmp/claude-1000/-home-snokvist-wsdr-studio/cfd55b50-3cbd-48a0-bc59-89d6613180fa/scratchpad/doarun/station.toml",
+ "config": {
+  "station": {
+   "id": "bench",
+   "heading_deg": 0.0
+  },
+  "capture": {
+   "probe": "build/wsdr_probe",
+   "channel": 36,
+   "bw": 40,
+   "seconds": 10,
+   "out_dir": "/dev/shm/doa",
+   "raw": true,
+   "start_delay_s": 12
+  },
+  "adapter": [
+   {
+    "mac": "40:a5:ef:51:56:61",
+    "label": "bu1",
+    "ant_a": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "ant_b": [
+     0.0,
+     0.028,
+     0.0
+    ]
+   }
+  ],
+  "reference": {
+   "label": "cu-beacon",
+   "cfo_khz": [
+    30,
+    60
+   ],
+   "level_min_db": 70,
+   "azimuth_deg": 0.0
+  }
+ },
+ "adapters": [
+  {
+   "label": "bu1",
+   "mac": "40:a5:ef:51:56:61",
+   "usb": {
+    "usb_id": "0bda:b812",
+    "pid": 47122,
+    "bus": 8,
+    "port": "1",
+    "devnum": 2,
+    "speed_mbps": 5000,
+    "mac": "40:a5:ef:51:56:61"
+   },
+   "prefix": "/dev/shm/doa/e2e-bu1",
+   "cpu": 1,
+   "writer_cpu": 2,
+   "rc": 0,
+   "summary": {
+    "ev": "stream",
+    "ok": 1,
+    "synthetic": 0,
+    "rate_sel": 1,
+    "fs": 40000000,
+    "channel": 36,
+    "banks": 24414,
+    "samples": 199999488,
+    "stream_s": 5.0,
+    "wall_s": 5.039,
+    "mbps_wire": 317.54,
+    "strays": 0,
+    "start_retries": 0,
+    "stale": 0,
+    "pattern_bad": 0,
+    "late_max_us": 0.8,
+    "ship_max_us": 179.0,
+    "end_max_us": 179.8,
+    "budget_us": 184.8,
+    "rms": 0.0,
+    "error": ""
+   },
+   "ok": true,
+   "cmd": "/tmp/claude-1000/-home-snokvist-wsdr-studio/cfd55b50-3cbd-48a0-bc59-89d6613180fa/scratchpad/doa/build/wsdr_probe stream --pid 0xb812 --bus 8 --port 1 --channel 36 --bw 40 --rate 1 --dfir 40 --dma 4 --path ab --seconds 5.0 --station bench --out /dev/shm/doa/e2e-bu1 --cpu 1 --writer-cpu 2 --raw --start-at 82386465414984"
+  }
+ ]
+}

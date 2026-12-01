@@ -1,0 +1,49 @@
+# A direction-finding station: what tools/doa_record.py records and what bu_doa.py / doa_bearing.py
+# need to turn the recordings into bearings. Copy and edit.
+
+[station]
+id = "bench"                 # goes into every recording's JSON and every bearing record
+# Where the station is and which way its frame points (stage 3: several stations, triangulation).
+# The station frame: x forward (the reference direction, azimuth 0), y to the left, z up; azimuths are
+# counter-clockwise from x seen from above. heading_deg is the compass bearing of x.
+# lat = 59.0
+# lon = 18.0
+heading_deg = 0.0
+
+[capture]
+probe = "build/wsdr_probe"   # relative to the repo root, or absolute
+channel = 36                 # primary 20 MHz channel; at bw 40 the centre is ch+2 (5190 MHz here)
+bw = 40
+seconds = 10
+out_dir = "/dev/shm/doa"     # tmpfs: 320 MB/s per adapter at 40 MS/s both paths
+raw = true                   # PREFIX.u64 (no unpacking while recording); false: .cs16 per path
+# duty = "1/10"              # write 1 s of every 10 s (the stream itself stays continuous)
+# igi = 0x30                 # fixed gain (IGI) on every adapter; unset: the chip's AGC
+start_delay_s = 12           # all recorders start streaming together this long after launch
+
+# One [[adapter]] per 8812BU, identified by its efuse MAC (tools/host_check.sh --ident lists them).
+# ant_a / ant_b: the phase centres of its path A and path B antennas in the station frame, metres.
+# Their distance d should be <= lambda/2 (2.9 cm at 5180 MHz, 6.1 cm at 2450 MHz), or the angle is
+# ambiguous (bu_doa.py lists every candidate; the fusion picks the one consistent across adapters).
+# For an L or a cross, d <= ~0.4 lambda (2.3 cm at 5.2 GHz): at exactly lambda/2 the two endfire
+# directions of a baseline give the same phase (+-pi), and the L cannot tell them apart
+# (tools/doa_selftest.py).
+[[adapter]]
+mac = "40:a5:ef:51:56:61"
+label = "bu1"
+ant_a = [0.0, 0.0, 0.0]
+ant_b = [0.0, 0.028, 0.0]    # baseline along y
+# cpu = 2                    # optional: pin its USB thread / writer (default: spread over the cores)
+# writer_cpu = 3
+
+# [[adapter]]
+# mac = "xx:xx:xx:xx:xx:xx"
+# label = "bu2"
+# ant_a = [0.05, 0.0, 0.0]
+# ant_b = [0.078, 0.0, 0.0]  # baseline along x: with bu1 an L, which resolves front from back
+
+[reference]
+label = "cu-beacon"
+cfo_khz = [30, 60]
+level_min_db = 70
+azimuth_deg = 0.0   # placeholder: the CU's true azimuth is not measured yet (NEEDS N6/N8)

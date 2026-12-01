@@ -1,6 +1,20 @@
-# Handover — 2026-10-25 (end of the long Claude session)
+# Handover — 2026-10-25 (end of the long Claude session); DoA section 2026-12-01
 
 Read this first, then STATUS.md, REPORT.md and FINDINGS.md §4. LOG.md has the chronology.
+
+## Direction finding (2026-12-01) — start here for the DoA work
+- Branch `doa-station`. Read notes/doa.md (design, stage-2 list), FINDINGS "Direction finding"
+  (measured), README "Recording format" / "Direction finding" (how to run), NEEDS N6–N9 (what the
+  human has to do).
+- Bench: 8812BU `40:a5:ef:51:56:61` on bus 8 (xHCI 67:00.4, USB 3; the "AC1200 Techkey"); the 8812CU
+  `40:a5:ef:2f:22:9b` (bus 5, USB 2) is the reference emitter: `sudo env DEVOURER_PID=0xc812
+  DEVOURER_CHANNEL=36 DEVOURER_TX_INTERVAL_MS=100 DEVOURER_TX_FRAMES=N ~/dev/snokvist/devourer/build/txdemo`
+  (legacy 6M test frames, 10/s; its CFO as the BU hears it: 30–60 kHz). Take the 8812cu lock for it.
+- Next: with N6 (spacing, which antenna is A) set the station config and run N8 (emitter at known
+  angles, 10 s per spot, `doa_record.py` + `doa_bearing.py --run`), then the error distribution and
+  plots into FINDINGS. With N7, run two adapters concurrently (soak + pairing with `--xcorr`).
+- Analysis is slow (~10 s of CPU per 1 s of 40 MS/s recording, both halves): use `--half` in
+  bu_cal.py, `--seconds` in bu_doa.py.
 
 ## Where things stand
 - **8812BU (RTL8822B), done and working:**

@@ -31,6 +31,8 @@ start_delay_s = 12           # all recorders start streaming together this long 
 #                            # an [[adapter]] may override it with ref_cfo_khz (crystals differ)
 # level_min_db = 70
 # azimuth_deg = 0.0          # station frame
+# The calibration covers only the bins the reference occupies: a 20 MHz reference calibrates one half
+# of a 40 MHz capture (measured: the halves' A/B phases differ). Use a 40 MHz reference, or one per half.
 # elevation_deg = 0.0
 
 # One [[adapter]] per 8812BU, identified by its efuse MAC (tools/host_check.sh --ident lists them).
