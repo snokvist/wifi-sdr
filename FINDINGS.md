@@ -621,6 +621,22 @@ Two cheap tests of radar-like use (notes/doa.md "One adapter"), same unit and ch
     Same-adapter CW Doppler is plausible; the walk test (NEEDS N10) decides it. It gives speed and,
     with no second receive path, no angle, and no range (a tone has no bandwidth).
 
+- **Bistatic CW tone, 8812CU transmits, 8812BU records (measured, `evidence/doa/cw-bistatic.txt`):**
+  the CU's tone at RF gain 0 on ch 36 (5180 MHz) lands 9.95 MHz below the BU's 40 MHz centre, away
+  from DC, 95 dB over the floor per 153 Hz, both paths, no clipping, the BU's own AGC; no register
+  tricks. It drifts −6 kHz in 10 s (two crystals; the CU warming up).
+  - On one path the two radios' independent LOs spoil the tone near the carrier: −27 dBc per 0.1 Hz
+    at 2–10 Hz, −53 at 10–100 Hz (the same-adapter tone: −82 and −95), the tone's phase wandering
+    265° about a smooth fit in 10 s. Single-path bistatic Doppler is limited by that.
+  - The A/B ratio of the tone cancels both LOs: −84 dBc at 2–10 Hz, −99 at 10–100 Hz, −105 at
+    100–1000 Hz, phase 0.75° std and −0.5° drift over 10 s, amplitude 0.25 %: as quiet as the
+    same-adapter tone, with both paths receiving. A moving reflector's echo modulates that ratio
+    unless it arrives from the direct path's direction (hypothesis), and its two paths give it an
+    angle (hypothesis).
+  - Cost: with the CU on the same desk the tone sets the AGC (tone at half full scale), and ambient
+    frames sink (burst contrast 5.9 dB against 39 dB without a tone): passive sensing and the tone
+    exclude each other at this distance.
+
 ### Unknowns (Phase 2 exit list)
 1. Does dbg port 0x8fc = 0 give a live bus on *our* unit? devourer reports dbg_port 0 as dead and uses
    0x880 (`docs/la-capture.md`). Conflicting; test both. **Resolved (8822B):** both are live.

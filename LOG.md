@@ -391,3 +391,8 @@ Evidence: `evidence/phase0/doctor-8812bu-ch{6,1}.{jsonl,stderr}`, `evidence/phas
   0.2 Hz bin: Doppler plausible. Passive: the strongest AP's A/B ratio holds 1.6 deg per frame;
   the multi-antenna AP's moves 65 deg per frame by itself. Nobody moved: floors only (NEEDS N10).
 - My slip again: tmpfs filled with test captures before a 5 s run ("writing failed"); cleared, redone.
+- Bistatic tone (user's suggestion): 8812CU CW gain 0 on ch 36, BU records. Strong and clean on both
+  paths; one path's near-carrier floor is 30 dB worse than the same-adapter tone (two crystals), the
+  A/B ratio as quiet as the same-adapter tone. My first attempt started the tone after the recording
+  had ended (my wait loop never matched); redone tone-first. I stopped txdemo with pkill -x, not by
+  PID: the next run sends SIGINT to the PID.

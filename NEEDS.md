@@ -110,5 +110,7 @@ Newest at the bottom. Resolved entries are marked, never deleted.
   floors with nobody moving. This decides whether the passive A/B ratio sees breathing and slow
   motion, and whether the same-adapter tone shows Doppler lines.
 - **Note:** the tone part transmits a bare carrier on ch 36 at the lowest RF gain, ~30 s at a time
-  (the user approved this test on 2026-12-02).
+  (the user approved this test on 2026-12-02), from the BU itself (same-adapter) and from the 8812CU
+  (bistatic: its A/B ratio is the quieter Doppler channel, FINDINGS). Each walk segment is then done
+  three times (passive, same-adapter tone, CU tone), or once each if time is short.
 - **Status:** OPEN

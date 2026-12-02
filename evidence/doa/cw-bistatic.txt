@@ -1,0 +1,21 @@
+# Bistatic CW tone: the 8812CU (8822C, USB 2, bus 5 port 1) radiates devourer's MP single tone at RF gain 0 on ch 36 / 20 MHz
+# (5180 MHz; devourer txdemo DEVOURER_CW_TONE=1 DEVOURER_CW_TONE_GAIN=0, idle-hold, SIGINT); the 8812BU 40:a5:ef:51:56:61
+# records ch 36 / 40 MHz (centre 5190 MHz), 40 MS/s, dma 4 raw, --skip-iqk, the chip's AGC, 10 s with the tone on throughout.
+# Both on the desk, nobody in the room, 2026-12-02. Tone on air ~12 s (this run) plus ~12 s of a first attempt that missed the
+# recording (it started after the recording ended). Units: 12-bit ADC. Analysis: mix the tone down with its fitted frequency,
+# 100 us block means (10 kS/s), floors per 0.1 Hz bin relative to the tone.
+tone -9945.63 -> -9951.69 kHz over 9.8 s; quadratic fit residual 18.7 Hz
+clipped samples 0; tone |A| 1074 |B| 1129 units; under the tone (B, tone removed, first 0.25 s): rms 33.8, burst p99.9/p50 5.9 dB
+direct tone A: phase about a 5th-order fit std 265.4 deg
+  direct tone, slow phase removed: per 0.1 Hz bin, dBc: 2-10 Hz -27, 10-100 Hz -53, 100-1000 Hz -83, 1-5 kHz -96
+  A, tracked over 20 ms: per 0.1 Hz bin, dBc: 2-10 Hz -60, 10-100 Hz -55, 100-1000 Hz -83, 1-5 kHz -96
+A/B ratio: |B/A| 1.051, phase -94.1 deg; over 10.0 s phase std 0.754 deg, drift -0.49 deg, amplitude std 0.25 %
+  A/B ratio, cubic drift removed: per 0.1 Hz bin, dBc: 2-10 Hz -84, 10-100 Hz -99, 100-1000 Hz -105, 1-5 kHz -107
+strongest lines (A, 2.0-8.6 s, 153 Hz bins, dB over median):   bi2    -9947.2 kHz  95.5 dB
+strongest lines (A, 2.0-8.6 s, 153 Hz bins, dB over median):   bi2   -10369.3 kHz  62.5 dB
+strongest lines (A, 2.0-8.6 s, 153 Hz bins, dB over median):   bi2    +9947.2 kHz  55.2 dB
+strongest lines (A, 2.0-8.6 s, 153 Hz bins, dB over median):   bi2       +0.0 kHz  54.1 dB
+strongest lines (A, 2.0-8.6 s, 153 Hz bins, dB over median):   bi2   -10791.2 kHz  46.0 dB
+strongest lines (A, 2.0-8.6 s, 153 Hz bins, dB over median):   bi2    -9545.0 kHz  44.0 dB
+strongest lines (A, 2.0-8.6 s, 153 Hz bins, dB over median):   bi2    +9525.3 kHz  43.6 dB
+strongest lines (A, 2.0-8.6 s, 153 Hz bins, dB over median):   bi2   -19894.6 kHz  43.6 dB
