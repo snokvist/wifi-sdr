@@ -1,0 +1,5 @@
+# Passive sensing baseline: 20 s of ambient traffic, ch 36 / 40 MHz, 40 MS/s, --skip-iqk, lower 20 MHz half, nobody moving
+# (the user away), 2026-12-02. Per frame: R_k = H_A conj(H_B) on the 52 L-LTF bins (tools/bu_cal.py frames), grouped by
+# transmitter (CFO). Per-frame phase: of the mean of R/|R| against the transmitter's 20 s mean; coherence: |mean of R/|R|| per bin.
+AP Y (strongest; one tight delay, FINDINGS): CFO 84..96 kHz, 760 frames (38/s), level 66 dB; per-frame phase std 1.56 deg, frame-to-frame 1.98 deg; per-bin std 4.6 deg; coherence 0.997
+AP X (multi-antenna, cyclic-shift frames): CFO 72..84 kHz, 877 frames (44/s), level 46 dB; per-frame phase std 65.39 deg, frame-to-frame 74.12 deg; per-bin std 62.3 deg; coherence 0.637

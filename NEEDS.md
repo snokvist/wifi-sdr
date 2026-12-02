@@ -101,3 +101,14 @@ Newest at the bottom. Resolved entries are marked, never deleted.
 - **Note:** after a replug the 8812BU comes back at USB 2; I switch it to USB 3 with
   `build/wsdr_usbmode` (no replug needed).
 - **Status:** OPEN
+
+### N10 — 2026-12-02 — Sensing: a walk test (motion at known places)
+- **Need:** ~3 minutes in the room with the 8812BU, at a time you tell me: (1) 30 s sitting still
+  ~1.5 m in front of it, breathing normally; (2) 30 s walking slowly to and from it (1–3 m); (3) 30 s
+  out of the room. Tell me when each starts.
+- **Why:** both sensing tests (FINDINGS "Sensing with one 8812BU") so far only measured noise
+  floors with nobody moving. This decides whether the passive A/B ratio sees breathing and slow
+  motion, and whether the same-adapter tone shows Doppler lines.
+- **Note:** the tone part transmits a bare carrier on ch 36 at the lowest RF gain, ~30 s at a time
+  (the user approved this test on 2026-12-02).
+- **Status:** OPEN

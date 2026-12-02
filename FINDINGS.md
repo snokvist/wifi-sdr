@@ -593,6 +593,34 @@ series. Tools: `tools/bu_doa.py`, `tools/bu_cal.py`, `tools/doa_bearing.py` (REA
   same without an emitter. A one-time calibration file serves only within its own state: the IQK bits
   are known per recording, the 180° state is not.
 
+### Sensing with one 8812BU: passive and same-adapter tone (2026-12-02)
+Two cheap tests of radar-like use (notes/doa.md "One adapter"), same unit and channel as above (ch 36 / 40 MHz,
+40 MS/s). Nobody moved during either (the operator was away): these are noise floors, not detections.
+- **Passive, ambient traffic (measured, `evidence/doa/passive-baseline.txt`):** per frame the A/B ratio
+  R = H_A conj(H_B) on the L-LTF bins, 20 s, per transmitter. The strongest AP (38 frames/s, 66 dB):
+  per-frame phase std 1.56° about its 20 s mean, per-bin coherence 0.997: a stable illuminator, so
+  motion that turns an echo by tens of degrees should show (hypothesis; breathing moves an echo ~60°
+  at 5 GHz). The multi-antenna AP (44 frames/s): 65° per frame, coherence 0.64. Its frames' R
+  changes with the transmitter's own antenna mix (the cyclic shift above), so it is no use as an
+  illuminator unless frames are sorted by type. 38–44 frames/s sample Doppler up to ~20 Hz: breathing
+  and slow motion, not walking (~35 Hz per m/s).
+- **Same-adapter CW tone (measured, `evidence/doa/cw-same-adapter.txt`):** devourer's MP single
+  tone (`StartCwTone`) on path A, path B recording, in one session (`wsdr_probe stream --cw-tone`).
+  - `StartCwTone` clears 0x808[29:28] (OFDM/CCK blocks), which stops the LA ring (9764 of 9766 banks
+    stale); with 0x808[29] set again the ring runs (0 stale) and path A reads a constant: it transmits.
+  - The 3 cm coupling overloads path B under the chip's AGC (a fixed −1058 on I, rms ≤ 0.4) at tone
+    gain 0–8, and fixed gain on both paths (`--igi --nocca`) stops the tone. Path B's IGI alone
+    (0xE50) after the tone starts works: B is overloaded up to 0x38; from 0x48 up it holds the tone
+    (943 units at 0x48, 179 at 0x50) but ambient frames sink into its floor (burst contrast 2 dB
+    against 39 dB with the tone off).
+  - Near the tone, where a moving reflector's Doppler would be, the floor is low: per 0.2 Hz bin,
+    after removing the tone's slow amplitude drift (~4 % in 5 s: TX warm-up), −82 dBc at 2–10 Hz,
+    −95 at 10–100 Hz, −105 at 100–1000 Hz (IGI 0x48), and the tone's phase holds to 0.6° about a
+    line over 5 s. A person at 2 m returns roughly −50 dBc against a 3 cm coupling of ~−20 dB
+    (radar equation, σ = 1 m²: hypothesis), so a Doppler line would stand ~45 dB above that floor.
+    Same-adapter CW Doppler is plausible; the walk test (NEEDS N10) decides it. It gives speed and,
+    with no second receive path, no angle, and no range (a tone has no bandwidth).
+
 ### Unknowns (Phase 2 exit list)
 1. Does dbg port 0x8fc = 0 give a live bus on *our* unit? devourer reports dbg_port 0 as dead and uses
    0x880 (`docs/la-capture.md`). Conflicting; test both. **Resolved (8822B):** both are live.

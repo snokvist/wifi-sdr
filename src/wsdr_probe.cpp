@@ -44,6 +44,8 @@
 //       (the stream itself stays continuous). --station ID goes into the JSON. --cpu N / --writer-cpu M
 //       pin the USB thread / the writer thread. --repeat N: N runs in this session (each to
 //       PREFIX-rK); --retune-to CH: between runs, retune to CH and back (calibration stability tests).
+//       --cw-tone G (experiment, with --repeat): devourer's MP single tone on path A at RF gain G during
+//       runs 1, 3, ... (TX: an unmodulated carrier at the tuned centre).
 //       --bbdump: print bbdump's line first (this bring-up's BB/RF registers).
 //       --start-at NS: wait for this CLOCK_MONOTONIC time before streaming (several adapters together).
 //       --skip-iqk (any command): no IQ calibration at bring-up (fixed A/B delay; FINDINGS "Direction finding").
@@ -87,6 +89,7 @@
 #include "marker8822b.h"
 #include "session.h"
 #include "stream88xx.h"
+#include "jaguar2/RtlJaguar2Device.h"
 
 #include <libusb.h>
 
@@ -139,6 +142,9 @@ struct Args {
   int cpu = -1, writer_cpu = -1; // stream: pin the USB thread / the writer thread to this CPU
   int repeat = 1;         // stream: runs in this session (PREFIX-rK each when > 1)
   int retune_to = 0;      // stream: between runs, tune to this channel and back
+  int cw_tone = -1;       // stream (experiment): devourer's CW single tone (path A TX) at this RF gain 0..31
+                          // during the odd-numbered runs of --repeat
+  int cw_bb808 = -1;      // stream (experiment): with --cw-tone, then set 0x808[29:28] to this (StartCwTone clears both)
   bool bbdump = false;    // stream: the bbdump JSON line first (the bring-up's BB/RF state, same session)
   long long start_at_ns = 0; // stream: start the (first) run at this CLOCK_MONOTONIC time (multi-adapter launcher)
   std::string plan;       // tapscan: plan file
@@ -226,6 +232,8 @@ bool parse(int argc, char **argv, Args &a) {
     else if (k == "--raw") a.raw = true;
     else if (k == "--repeat") a.repeat = static_cast<int>(num(v()));
     else if (k == "--bbdump") a.bbdump = true;
+    else if (k == "--cw-tone") a.cw_tone = static_cast<int>(num(v()));
+    else if (k == "--cw-bb808") a.cw_bb808 = static_cast<int>(num(v()));
     else if (k == "--start-at") a.start_at_ns = std::strtoll(v(), nullptr, 0);
     else if (k == "--retune-to") a.retune_to = static_cast<int>(num(v()));
     else if (k == "--station") a.station = v();
@@ -1407,7 +1415,28 @@ int main(int argc, char **argv) {
           ak.start_at_ns = 0;
         if (!a.out.empty())
           ak.out = a.out + "-r" + std::to_string(k);
-        rc |= cmd_stream(s, ak);
+        auto *j2 = a.cw_tone >= 0 ? dynamic_cast<RtlJaguar2Device *>(s.radio()) : nullptr;
+        if (a.cw_tone >= 0 && !j2)
+          throw std::runtime_error("--cw-tone: 8822B only");
+        const bool tone = j2 && k % 2 == 1;
+        if (tone) {
+          j2->StartCwTone(static_cast<uint8_t>(a.cw_tone & 0x1f));
+          if (a.cw_bb808 >= 0)
+            s.reg().m32(0x0808, 0x30000000, static_cast<uint32_t>(a.cw_bb808 & 3) << 28);
+          for (const auto &[ad, v] : a.sets) // --set ADDR=VAL: 32-bit writes once the tone is on
+            s.reg().w32(ad, v);
+        }
+        std::printf("{\"ev\":\"stream.run\",\"run\":%d,\"cw_tone\":%d}\n", k, tone ? a.cw_tone : -1);
+        std::fflush(stdout);
+        try {
+          rc |= cmd_stream(s, ak);
+        } catch (...) {
+          if (tone)
+            j2->StopCwTone();
+          throw;
+        }
+        if (tone)
+          j2->StopCwTone();
       }
       return rc;
     }

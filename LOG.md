@@ -382,3 +382,12 @@ Evidence: `evidence/phase0/doctor-8812bu-ch{6,1}.{jsonl,stderr}`, `evidence/phas
   was root-owned from an earlier attempt); redone.
 - The self-test caught a wrong score in the first bu_doa.py: |sum| over subcarriers cannot see the
   angle of a two-element array (the steering only turns the sum's phase); Re(sum) does.
+
+## 2026-12-02 — one-adapter sensing: passive baseline, same-adapter tone
+- User approved two cheap tests (and a rotation test later). Same-adapter tone: `wsdr_probe stream
+  --cw-tone` (devourer StartCwTone on path A between runs). StartCwTone's 0x808 write stops the LA
+  ring; with 0x808[29] back on, path B records. B is overloaded by the 3 cm coupling under AGC and
+  deaf to frames at the gains where it is not, but the floor near the tone is −82 to −105 dBc per
+  0.2 Hz bin: Doppler plausible. Passive: the strongest AP's A/B ratio holds 1.6 deg per frame;
+  the multi-antenna AP's moves 65 deg per frame by itself. Nobody moved: floors only (NEEDS N10).
+- My slip again: tmpfs filled with test captures before a 5 s run ("writing failed"); cleared, redone.

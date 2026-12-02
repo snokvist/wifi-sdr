@@ -92,3 +92,18 @@ stations needs a common time: the TSF (devourer's TSF sync) is read with REG 0x5
 recording (`clock_sync` in the JSON), so a packet's chip time converts to TSF; the residual of that
 single read pair is ~100 us (one EP0 read each), so a better TSF/REG 0x568 pairing (both read by the
 on-chip program, or the TSF latched at a bank boundary) is the next step for µs-level TDOA.
+
+## One adapter (2026-12-02)
+
+What a single 8812BU can add without a second unit, roughly by value:
+- **Rotation:** on a turntable the A/B phase traces phi0 + k d cos(alpha - beta) over the rotation
+  angle beta; the fit gives the bearing over 360 deg, elevation from the amplitude, and phi0, which
+  absorbs the per-bring-up calibration (including the 180 deg flip). No reference emitter. Needs a
+  persistent emitter while it turns. Planned follow-up.
+- **An RF switch on path B** (SP4T, path A the fixed reference): a coherent 5-element array on one
+  adapter; the switch timing must be marked in the recording (the stage-2 marker problem).
+- **Directional antennas:** the A/B amplitude ratio resolves front/back.
+- **Range by ACK timing** to devices that ACK a unicast frame (802.11 hardware ACK after SIFS),
+  "Polite WiFi"/Wi-Peep: needs TX, own devices only.
+- **Sensing:** see FINDINGS "Sensing with one 8812BU" (passive A/B-ratio baseline, same-adapter CW
+  tone feasibility). A tone gives Doppler only; range needs bandwidth (3.75 m at 40 MHz).

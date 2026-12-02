@@ -1,0 +1,20 @@
+# Same-adapter CW tone: path A transmits devourer's MP single tone (StartCwTone), path B records. 8812BU 40:a5:ef:51:56:61,
+# ch 36 / 40 MHz (tone at the 5190 MHz centre), 40 MS/s dma 4 raw, 2026-12-02. Each run pair in one session: run 0 tone off (AGC),
+# run 1 tone on. wsdr_probe stream --repeat 2 --cw-tone G [--cw-bb808 V] [--set 0x0E50=IGI]. B mean / rms in 12-bit units.
+## StartCwTone alone (0x808[29:28] = 0): run 1 9764 of 9766 banks stale: the LA ring stops (the OFDM block feeds it).
+## --cw-bb808 2 or 3 (OFDM block back on): 0 stale. Path A then reads a constant (-79-75j, rms 0): it is transmitting.
+## path B with the chip's AGC (tone gain 0 / 2 / 8): mean -1058-590j rms 57 / -1058-1050j rms 0.4 / -1058-1048j rms 0.3: overloaded, deaf.
+## --igi/--nocca (both paths' fixed gain via the LA config): the tone does not run (path A receives, rms 36-594).
+## path B fixed gain alone (--set 0x0E50), tone gain 0, 1 s:
+  IGI 0x30, 0x38: B -1058-1058j / -1058-1048j, rms 0: overloaded
+  IGI 0x40: B mean 1055+480j, high-passed rms 4.6, burst contrast p99.9/p50 8.3 dB
+  IGI 0x48: B mean -929-239j, rms 3.7, burst contrast 2.5 dB
+  IGI 0x50: B mean 193+11j, rms 2.1, burst contrast 2.1 dB
+  IGI 0x58: B mean 5+8j (the no-tone DC offset), rms 2.0, 2.1 dB
+  tone off (run 0, AGC): rms 4.2-4.4, burst contrast p99.9/p50 39.0-39.7 dB (ambient frames)
+## Near the tone, 5 s, tone gain 0, B at IGI 0x48 / 0x50: decimated to 100 us blocks, a cubic drift removed (TX warm-up:
+## the tone's amplitude moves ~4 % over 5 s); floor per 0.2 Hz bin relative to the tone:
+  IGI 0x48: tone 943 units; residual rms -46 dBc; 2-10 Hz -82, 10-100 Hz -95, 100-1000 Hz -105, 1-5 kHz -111 dBc
+  IGI 0x50: tone 179 units; residual rms -46 dBc; 2-10 Hz -77, 10-100 Hz -88, 100-1000 Hz -99, 1-5 kHz -105 dBc
+  tone phase over 5 s: 0x48 drift -7.2 deg, std 0.59 deg about a line; 0x50 +0.9 deg, 0.08 deg
+## Nobody moved during these runs; no echo was identified. Total tone time ~25 s, RF gain 0-8 (of 31), ch 36 (non-DFS).
