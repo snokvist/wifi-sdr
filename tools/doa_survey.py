@@ -54,10 +54,10 @@ def cmd_record(a):
     runs = len(chans) * a.cycles
     out_dir = a.out_dir or cap.get("out_dir", "/dev/shm/doa")
     os.makedirs(out_dir, exist_ok=True)
-    need = runs * a.dwell * FS * 8
+    need = runs * a.dwell * FS * 6.25  # pk48's worst case (12 bits per field + the widths); ~2.9 typical
     free = shutil.disk_usage(out_dir).free
     if need > 0.9 * free:
-        raise SystemExit(f"{need/1e9:.1f} GB of raw IQ, {free/1e9:.1f} GB free in {out_dir}: fewer channels, a shorter dwell, "
+        raise SystemExit(f"{need/1e9:.1f} GB of raw IQ at most, {free/1e9:.1f} GB free in {out_dir}: fewer channels, a shorter dwell, "
                          "or analyse with --delete-raw between surveys")
     if os.geteuid() != 0:
         raise SystemExit("run as root (USB access)")
@@ -187,7 +187,7 @@ def cmd_analyze(a):
         print(f"{os.path.basename(p)}: {blk} MHz, {blocks[-1]['ltf']} Wi-Fi frames, {blocks[-1]['bursts']} bursts",
               file=sys.stderr)
         if a.delete_raw:
-            for ext in (".u64", ".cs16", "-b.cs16"):
+            for ext in (".pk48", ".u64", ".cs16", "-b.cs16"):
                 if os.path.exists(p + ext):
                     os.remove(p + ext)
     with open(base + ".detections.jsonl", "w") as f:

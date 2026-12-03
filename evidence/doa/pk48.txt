@@ -1,0 +1,25 @@
+pk48: lossless packing of --raw recordings (src/pk48.h), 2026-12-03
+Unit 40:a5:ef:51:56:61, ch 36, --bw 40 --rate 1 --dfir 40 --dma 4 --path ab --skip-iqk, passive (no TX), AMD Ryzen 5 7640HS, tmpfs.
+
+Survey of a 3 s --raw-u64 recording (959971328 B, 119996416 words):
+  bits [63:48]: zero in every word
+  per field: rms A I/Q 23.5/24.9, B I/Q 15.8/16.6; order-0 entropy 3.86-4.06 bits; of the sample-to-sample
+    difference 4.19-4.38 bits (prediction does not help: mostly receiver noise)
+  ratio against the u64 words: 48-bit packing 1.33x; zstd -1 -T4 2.51x (1090 MB/s in), -3 -T4 2.75x
+    (736 MB/s); 32-sample blocks at their own bit width 2.82x (estimate), Rice per 256 2.81x (estimate)
+  signal >6 dB over the median 2 us energy: 1.6 % of the time (1.9 % with 8 us margins), the same at >10 dB
+
+pk48 on a second 3 s --raw-u64 recording (14648 banks):
+  {"ev":"pack","ok":1,"banks":14648,"bytes_in":959971328,"bytes_out":340440372,"ratio":2.820,"s":0.519,"in_mbps":1851}
+  {"ev":"unpack","ok":1,"banks":14648,"bytes_in":340440372,"bytes_out":959971328,"ratio":2.820,"s":0.679,"in_mbps":501}
+  cmp original vs unpacked: identical
+  wsdr_rec.py: the words of the whole file equal the .u64's (C++ decoder via build/libpk48.so: 0.44 s for
+    3 s of IQ; numpy fallback 6.3 s); Recording.iq() equal on 4 ranges incl. bank edges
+  bu_doa.py --bursts on the .u64 and on the .pk48 copy: 3167 records each, output files byte-identical;
+    21.3 s vs 21.7 s, peak RSS 1.18 vs 1.52 GB
+
+Live --raw (pk48 in the writer thread):
+  20 s: ok, 97656 banks, stale 0, end_max_us 179.8 of a 184.8 budget, writer queue at most 2 banks;
+    2262221728 B against 6.40 GB of words: 2.829x
+  12 s, per-thread CPU over 5 s mid-run (one core = 100 %): USB thread 23.2 %, writer 18.2 %
+    (FINDINGS 2026-12-01: writer 8 % writing the words, 14 % unpacking to .cs16); 2.831x

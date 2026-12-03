@@ -528,7 +528,10 @@ series. Tools: `tools/bu_doa.py`, `tools/bu_cal.py`, `tools/doa_bearing.py` (REA
   one core) against a 184.8 µs budget, the same as before these changes. CPU (one core = 100 %): USB
   thread 24–26 %, writer 14 % unpacking to .cs16, 8 % with `--raw`; the writer's queue never held more
   than 3 banks. 60 s at 320 MB/s is 19 GB, more than this host's 14 GB tmpfs and far more than a 4 GB
-  SBC's: long runs use `--duty`. Not measured: a weak CPU (J4125 class), two adapters at once.
+  SBC's: long runs use `--duty`. **Since 2026-12-03 `--raw` packs losslessly (pk48, measured,
+  `evidence/doa/pk48.txt`):** 2.83x smaller (60 s: ~6.8 GB), writer 18 % of a core, no stale bank in
+  20 s; bits [63:48] were zero in every word, the four fields carry ~4 bits of order-0 entropy each
+  (mostly noise: zstd -1 reaches 2.5x, sample-to-sample prediction does not help). Not measured: a weak CPU (J4125 class), two adapters at once.
 - **Timestamps (measured, `evidence/doa/clock-fit.txt`):** every bank's trailer already carried the
   chip-clock stamps (REG 0x568 ×5) of the on-chip streamer; they are now kept (`PREFIX.banks`) with the
   host CLOCK_MONOTONIC at reaping. Banks step exactly 204.8 µs of chip time. The chip clock runs

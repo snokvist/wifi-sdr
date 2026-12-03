@@ -39,8 +39,9 @@
 //       The printed rms is path A.
 //       With --out also PREFIX.banks (per bank: seq, host CLOCK_MONOTONIC, chip-clock stamps) and a
 //       version-2 PREFIX.json (adapter MAC and port, centre, clocks read side by side at the start;
-//       README "Recording format"). --raw: PREFIX.u64, the LA words as shipped, instead of the .cs16
-//       files (no unpacking on the host; the printed rms is then 0). --duty ON/PERIOD: write only the first ON s of every PERIOD s
+//       README "Recording format"). --raw: PREFIX.pk48, the LA words packed losslessly (src/pk48.h),
+//       instead of the .cs16 files; --raw-u64: PREFIX.u64, the words as shipped (the printed rms is 0
+//       with either). --duty ON/PERIOD: write only the first ON s of every PERIOD s
 //       (the stream itself stays continuous). --station ID goes into the JSON. --cpu N / --writer-cpu M
 //       pin the USB thread / the writer thread. --repeat N: N runs in this session (each to
 //       PREFIX-rK); --retune-to CH: between runs, retune to CH and back (calibration stability tests);
@@ -51,6 +52,8 @@
 //       --bbdump: print bbdump's line first (this bring-up's BB/RF registers).
 //       --start-at NS: wait for this CLOCK_MONOTONIC time before streaming (several adapters together).
 //       --skip-iqk (any command): no IQ calibration at bring-up (fixed A/B delay; FINDINGS "Direction finding").
+//   wsdr_probe pack IN.u64 OUT.pk48 | unpack IN.pk48 OUT.u64
+//       Convert between the two raw formats (no adapter); unpack checks every bank.
 //   wsdr_probe ident --pid 0xb812 [--bus N --port P]
 //       Bring the adapter up and print who it is (efuse MAC, chip) and where (bus, port, link speed).
 //   LA options (ring/snap/latime/stream/tapscan): --rate N --dbg 0xNNN --dma N --igi N --nocca --dfir 20|40|80
@@ -89,6 +92,7 @@
 #include "latime8822b.h"
 #include "logger.h"
 #include "marker8822b.h"
+#include "pk48.h"
 #include "session.h"
 #include "stream88xx.h"
 #include "jaguar2/RtlJaguar2Device.h"
@@ -138,7 +142,8 @@ struct Args {
   bool gapped = false;    // stream: one bank per round (banks not contiguous)
   int guard_us = 20;      // stream
   std::string out;        // stream: output prefix
-  bool raw = false;       // stream: PREFIX.u64 (the LA words as shipped) instead of the .cs16 files
+  bool raw = false;       // stream: PREFIX.pk48 (the LA words, packed losslessly) instead of the .cs16 files
+  bool raw_u64 = false;   // stream --raw-u64: PREFIX.u64, the words unpacked
   double duty_on = 0, duty_period = 0; // stream: write only the first duty_on s of every duty_period s
   std::string station;    // stream: station id, copied into PREFIX.json
   int cpu = -1, writer_cpu = -1; // stream: pin the USB thread / the writer thread to this CPU
@@ -233,6 +238,7 @@ bool parse(int argc, char **argv, Args &a) {
     else if (k == "--gapped") a.gapped = true;
     else if (k == "--out") a.out = v();
     else if (k == "--raw") a.raw = true;
+    else if (k == "--raw-u64") a.raw = a.raw_u64 = true;
     else if (k == "--repeat") a.repeat = static_cast<int>(num(v()));
     else if (k == "--bbdump") a.bbdump = true;
     else if (k == "--cw-tone") a.cw_tone = static_cast<int>(num(v()));
@@ -1084,8 +1090,11 @@ int cmd_stream(Session &s, const Args &a) {
   if (a.duty_on > 0 && a.gapped)
     throw std::runtime_error("--duty is for continuous streams");
   // the file for the first path written (A, or B alone), and PREFIX-b.cs16 for B with --path ab;
-  // --raw: PREFIX.u64 alone (every path in the word). PREFIX.banks: the per-bank sidecar.
+  // --raw: PREFIX.pk48 alone (every path in the word; --raw-u64: PREFIX.u64). PREFIX.banks: the per-bank sidecar.
   FILE *f = nullptr, *fb = nullptr, *fm = nullptr;
+  const char *iq_ext = !a.raw ? ".cs16" : a.raw_u64 ? ".u64" : ".pk48";
+  const bool pack = a.raw && !a.raw_u64;
+  std::atomic<uint64_t> iq_bytes{0};
   const auto open_out = [&](FILE *&fp, const std::string &suffix) {
     if (!(fp = std::fopen((a.out + suffix).c_str(), "wb")))
       throw std::runtime_error("cannot open " + a.out + suffix);
@@ -1099,7 +1108,7 @@ int cmd_stream(Session &s, const Args &a) {
     }
   } close_files{f, fb, fm};
   if (!a.out.empty()) {
-    open_out(f, a.raw ? ".u64" : ".cs16");
+    open_out(f, iq_ext);
     if (!a.raw && a.path == "ab")
       open_out(fb, "-b.cs16");
     open_out(fm, ".banks");
@@ -1126,6 +1135,8 @@ int cmd_stream(Session &s, const Args &a) {
   std::thread writer([&] {
     pin_thread(a.writer_cpu);
     std::vector<int16_t> iq(2 * Stream8822b::kBankSamples), iqb(want_b ? 2 * Stream8822b::kBankSamples : 0);
+    pk48::Encoder enc;
+    std::vector<uint8_t> pk(pack ? pk48::max_bytes(Stream8822b::kBankSamples) : 0);
     for (uint64_t k = 0;; k++) {
       uint64_t p;
       while ((p = put.load(std::memory_order_acquire)) == k) { // (polled: a wait could miss the end)
@@ -1151,15 +1162,20 @@ int cmd_stream(Session &s, const Args &a) {
       }
       e2 += acc;
       const std::vector<int16_t> &first = a.path == "b" ? iqb : iq;
+      size_t nout = a.raw ? kB : 2 * first.size();
+      if (keep && pack)
+        nout = enc.encode(bank, Stream8822b::kBankSamples, pk.data());
       const BankRec rec{bi.seq, bi.host_ns, bi.due5, bi.start5, bi.end5, static_cast<int16_t>(bi.igi),
                         static_cast<uint8_t>(bi.stale ? 1 : 0), 0};
       if (keep && wrote &&
-          ((f && (a.raw ? std::fwrite(bank, 1, kB, f) != kB : std::fwrite(first.data(), 2, first.size(), f) != first.size())) ||
+          ((f && std::fwrite(pack ? pk.data() : a.raw ? bank : static_cast<const void *>(first.data()), 1, nout, f) != nout) ||
            (fb && std::fwrite(iqb.data(), 2, iqb.size(), fb) != iqb.size()) ||
            (fm && std::fwrite(&rec, sizeof rec, 1, fm) != 1)))
         wrote = false; // (the callback sees it and ends the run)
-      if (keep)
+      if (keep) {
         written.fetch_add(1, std::memory_order_relaxed);
+        iq_bytes.fetch_add(f ? nout : 0, std::memory_order_relaxed);
+      }
       if ((k + 1) % every == 0) {
         std::printf("{\"ev\":\"stream.tick\",\"banks\":%llu,\"seq\":%u,\"rms\":%.1f,\"late_us\":%.1f,"
                     "\"ship_us\":%.1f,\"end_us\":%.1f,\"stale\":%d,\"queued\":%llu}\n",
@@ -1340,21 +1356,22 @@ int cmd_stream(Session &s, const Args &a) {
       std::fprintf(j, "{\"format\":\"%s\",\"layout\":\"%s\","
                       "\"sample_rate\":%.0f,\"chip\":\"RTL8822B\",\"path\":\"%s\",\"dma\":%d,\"channel\":%d,"
                       "\"igi\":%d,\"result\":%s,",
-                   a.raw ? "u64" : "cs16",
-                   a.raw ? "LA words as shipped, little-endian u64: path A I/Q bits [11:0]/[23:12], path B (dma 4/5) [35:24]/[47:36], 12-bit signed"
+                   !a.raw ? "cs16" : a.raw_u64 ? "u64" : "pk48",
+                   pack ? "LA words packed losslessly (README Recording format, src/pk48.h); unpacked: little-endian u64, path A I/Q bits [11:0]/[23:12], path B (dma 4/5) [35:24]/[47:36], 12-bit signed"
+                   : a.raw ? "LA words as shipped, little-endian u64: path A I/Q bits [11:0]/[23:12], path B (dma 4/5) [35:24]/[47:36], 12-bit signed"
                          : "int16 I,Q interleaved, 12-bit LA value << 4",
                    st.fs(), a.raw ? (want_b ? "AB" : "A") : a.path == "a" ? "A" : a.path == "b" ? "B" : "A (+B in -b.cs16)",
                    c.la.dma_type, a.open.channel, a.la.igi, summary);
       std::fprintf(j, "\"format_version\":2,\"station\":\"%s\",\"adapter\":%s,\"centre_hz\":%.0f,\"bw_mhz\":%d,"
                       "\"dfir\":%d,\"gain\":\"%s\",\"bank_samples\":%zu,\"period5\":%u,\"guard5\":%d,"
-                      "\"banks_written\":%llu,\"duty\":[%.3f,%.3f],\"files\":{\"iq\":\"%s\",\"b\":\"%s\",\"banks\":\"%s\"},"
+                      "\"banks_written\":%llu,\"iq_bytes\":%llu,\"duty\":[%.3f,%.3f],\"files\":{\"iq\":\"%s\",\"b\":\"%s\",\"banks\":\"%s\"},"
                       "\"clock_sync\":{\"mono_ns_before\":%lld,\"mono_ns_after\":%lld,\"realtime_ns\":%lld,"
                       "\"freerun_us\":%u,\"tsf_us\":%llu},"
                       "\"rx_iqk\":{\"c94\":\"0x%08x\",\"e94\":\"0x%08x\",\"a_applied\":%d,\"b_applied\":%d}}\n",
                    a.station.c_str(), ident_json(s).c_str(), centre_hz(a.open.channel, a.open.bw), a.open.bw, c.la.dfir,
                    a.la.igi >= 0 ? "fixed" : "agc", Stream8822b::kBankSamples, 512u << c.la.rate_sel, c.guard_us * 5,
-                   static_cast<unsigned long long>(written.load()), a.duty_on, a.duty_period,
-                   (a.out.substr(a.out.rfind('/') + 1) + (a.raw ? ".u64" : ".cs16")).c_str(),
+                   static_cast<unsigned long long>(written.load()), static_cast<unsigned long long>(iq_bytes.load()), a.duty_on, a.duty_period,
+                   (a.out.substr(a.out.rfind('/') + 1) + iq_ext).c_str(),
                    fb ? (a.out.substr(a.out.rfind('/') + 1) + "-b.cs16").c_str() : "",
                    (a.out.substr(a.out.rfind('/') + 1) + ".banks").c_str(),
                    static_cast<long long>(sync_mono0), static_cast<long long>(sync_mono1), static_cast<long long>(sync_real),
@@ -1368,7 +1385,63 @@ int cmd_stream(Session &s, const Args &a) {
 
 } // namespace
 
+// wsdr_probe pack|unpack IN OUT: the raw formats, both ways, bank by bank.
+int convert(bool pack, const char *in, const char *out) {
+  FILE *fi = std::fopen(in, "rb"), *fo = fi ? std::fopen(out, "wb") : nullptr;
+  if (!fi || !fo) {
+    std::fprintf(stderr, "cannot open %s\n", fi ? out : in);
+    return 2;
+  }
+  constexpr size_t n = Stream8822b::kBankSamples, kB = Stream8822b::kBankBytes;
+  std::vector<uint8_t> words(kB), pk(pk48::max_bytes(n));
+  pk48::Encoder enc;
+  uint64_t banks = 0, bytes_in = 0, bytes_out = 0;
+  int rc = 0;
+  const auto t0 = clk::now();
+  for (;;) {
+    size_t got;
+    if (pack) {
+      if ((got = std::fread(words.data(), 1, kB, fi)) != kB) {
+        rc = got ? 1 : 0; // a partial bank: the file is not whole banks
+        break;
+      }
+      const size_t m = enc.encode(words.data(), n, pk.data());
+      bytes_out += std::fwrite(pk.data(), 1, m, fo);
+    } else {
+      uint32_t h;
+      if ((got = std::fread(&h, 1, 4, fi)) != 4) {
+        rc = got ? 1 : 0;
+        break;
+      }
+      const size_t len = h & ~pk48::kRaw;
+      std::memcpy(pk.data(), &h, 4);
+      if (4 + len > pk.size() || std::fread(pk.data() + 4, 1, len, fi) != len ||
+          pk48::decode(pk.data(), 4 + len, n, words.data()) != 4 + len) {
+        rc = 1;
+        break;
+      }
+      bytes_out += std::fwrite(words.data(), 1, kB, fo);
+      got = 4 + len;
+    }
+    bytes_in += got;
+    banks++;
+  }
+  const double s = std::chrono::duration<double>(clk::now() - t0).count();
+  std::fclose(fi);
+  if (std::fclose(fo))
+    rc = 1;
+  std::printf("{\"ev\":\"%s\",\"ok\":%d,\"banks\":%llu,\"bytes_in\":%llu,\"bytes_out\":%llu,\"ratio\":%.3f,"
+              "\"s\":%.3f,\"in_mbps\":%.0f}\n",
+              pack ? "pack" : "unpack", rc ? 0 : 1, static_cast<unsigned long long>(banks),
+              static_cast<unsigned long long>(bytes_in), static_cast<unsigned long long>(bytes_out),
+              bytes_in && bytes_out ? (pack ? double(bytes_in) / bytes_out : double(bytes_out) / bytes_in) : 0.0, s,
+              s > 0 ? bytes_in / s / 1e6 : 0.0);
+  return rc;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 4 && (!std::strcmp(argv[1], "pack") || !std::strcmp(argv[1], "unpack")))
+    return convert(argv[1][0] == 'p', argv[2], argv[3]);
   Args a;
   if (!parse(argc, argv, a)) {
     std::fprintf(stderr,

@@ -3,8 +3,9 @@
 # doa_selftest.py — the DoA math against synthetic plane waves (no hardware): the sign conventions of
 # bu_doa.py (u = sin(theta), positive toward antenna B), the skew and calibration removal, and
 # doa_bearing.py's fusion over an L of two adapters (unique azimuth) and over one adapter (the
-# front/back mirror pair, flagged ambiguous). Exits non-zero on a failure.
-import math, os, sys
+# front/back mirror pair, flagged ambiguous); with build/wsdr_probe, the pk48 recording format round trip
+# (packed by the C++ writer's code, read back by wsdr_rec.py's decoders). Exits non-zero on a failure.
+import json, math, os, subprocess, sys, tempfile
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -93,5 +94,34 @@ R = measured_r(np.zeros(3), np.array([0, d2, 0.0]), np.array([1.0, 0, 0]))
 u, cands, q, _ = D.solve_u(R, w, CENTRE + F_BB, d2)
 check("d > lambda/2 lists every candidate", len(cands) >= 2 and min(abs(x) for x in cands) < 0.02,
       f"d = {d2*100:.0f} cm, candidates u {cands}")
+
+# 6. pk48 (src/pk48.h) is lossless: noise, full-scale, all-zero blocks and a bank with bits [63:48] set
+probe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "wsdr_probe")
+if os.path.exists(probe):
+    import wsdr_rec as R
+    NS = 8192
+    f = rng.normal(0, 20, (6, NS, 4)).round().clip(-2048, 2047).astype(np.int64)
+    f[1, :100] = rng.choice([-2048, 2047], (100, 4))  # the 12-bit extremes
+    f[2, 32:96] = 0                                    # blocks of width 0
+    w = np.zeros((6, NS), np.uint64)
+    for k in range(4):
+        w |= (f[..., k] & 0xFFF).astype(np.uint64) << np.uint64(12 * k)
+    w[3, 7] |= np.uint64(1) << np.uint64(60)           # stored raw
+    with tempfile.TemporaryDirectory() as d:
+        w.astype("<u8").tofile(os.path.join(d, "t.u64"))
+        out = subprocess.run([probe, "pack", os.path.join(d, "t.u64"), os.path.join(d, "t.pk48")],
+                             capture_output=True, text=True).stdout
+        with open(os.path.join(d, "t.json"), "w") as fp:
+            json.dump({"format": "pk48", "sample_rate": 40e6, "dma": 4, "bank_samples": NS,
+                       "files": {"iq": "t.pk48"}}, fp)
+        rec, ok = R.Recording(os.path.join(d, "t")), []
+        for lib in (R._PK48_LIB, None):  # the C++ decoder, then numpy's
+            R._PK48_LIB = lib
+            ok.append(np.array_equal(rec._pk.words(0, rec.n), w.reshape(-1)) and
+                      np.array_equal(rec._pk.words(NS - 3, 70), w.reshape(-1)[NS - 3:NS + 67]))
+    check("pk48 round trip (C++ and numpy decoders)", rec.n == 6 * NS and all(ok) and rec._pk.raw.tolist() == [0, 0, 0, 1, 0, 0],
+          f"{json.loads(out)['ratio']:.2f}x, decoders {ok}, raw banks {rec._pk.raw.nonzero()[0].tolist()}")
+else:
+    print("skip pk48 round trip: no build/wsdr_probe")
 
 sys.exit(1 if fails else 0)

@@ -413,3 +413,14 @@ Evidence: `evidence/phase0/doctor-8812bu-ch{6,1}.{jsonl,stderr}`, `evidence/phas
   configured; 2.4 GHz bearings out of range uncalibrated. The user deferred the known-angle validation.
 - My slips while building it: a broken template string in the page's note (caught by rendering it),
   and hollow markers drawn in the surface colour (CSS beat the SVG attribute; now an inline style).
+
+## 2026-12-03 — lossless packing of raw recordings (user: disk use)
+- Measured first on a passive 3 s AB recording: bits [63:48] always zero, ~4 bits of entropy per field,
+  zstd -1 2.5x, a per-block bit-width packer 2.8x (estimate), signal above noise 1.6 % of the time.
+  The user chose the packer and the dropped zero bits (lossless); gating silence stays a separate,
+  lossy, opt-in idea that needs a full-vs-gated survey comparison first.
+- `src/pk48.h`: `--raw` now writes PREFIX.pk48 (`--raw-u64` keeps the words), `wsdr_probe pack/unpack`,
+  `build/libpk48.so` for `tools/wsdr_rec.py` (numpy fallback). 2.82-2.83x, bit-exact, writer 18 % of a
+  core, 20 s live with no stale bank; bu_doa output identical on .u64 and .pk48. Self-test round trip added.
+- First numpy decoder was 150 MB/s of words (2 s per s of IQ): gathers dominate; replaced by the C++
+  decoder through ctypes (2.2 GB/s), numpy kept as the fallback.
