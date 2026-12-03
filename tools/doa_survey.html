@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<!-- doa_survey.html: the report template of tools/doa_survey.py (the data replaces the DATA marker) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emitter survey</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f7f7f5; --surface-1: #ffffff; --border: #e2e2de; --grid: #ececea;
+  --text-primary: #191919; --text-secondary: #666666; --text-tertiary: #8a8a8a;
+  --series-1: #257de0; --series-2: #f47230; --note-bg: #fff6e0; --note-border: #f2c14e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #121212; --surface-1: #191919; --border: #333333; --grid: #2a2a2a;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --text-tertiary: #7a7a7a;
+    --series-1: #338ced; --series-2: #e76624; --note-bg: #2b2414; --note-border: #8a6a1c;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #121212; --surface-1: #191919; --border: #333333; --grid: #2a2a2a;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --text-tertiary: #7a7a7a;
+  --series-1: #338ced; --series-2: #e76624; --note-bg: #2b2414; --note-border: #8a6a1c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
+.wrap { max-width: 1180px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+.meta { color: var(--text-secondary); font-size: 13px; }
+.note { background: var(--note-bg); border: 1px solid var(--note-border); border-radius: 8px; padding: 10px 14px; margin: 16px 0; font-size: 13px; }
+.note b { font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
+.seg button { border: 0; background: transparent; color: var(--text-secondary); padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--grid); color: var(--text-primary); font-weight: 600; }
+.legend { display: inline-flex; gap: 14px; margin-left: auto; font-size: 13px; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.card h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+.card .sub { color: var(--text-secondary); font-size: 12px; margin-bottom: 8px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+.axis line, .axis path { stroke: var(--border); }
+.gridl { stroke: var(--grid); }
+.dot { stroke: var(--surface-1); stroke-width: 2; cursor: pointer; }
+.dot.hollow { fill: none !important; stroke-width: 2; }
+.dot.hl { stroke: var(--text-primary); }
+.spread { fill: none; stroke-linecap: round; opacity: .35; }
+.band { fill: var(--grid); }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.15); display: none; z-index: 10; max-width: 300px; }
+.tip b { font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--text-secondary); font-weight: 500; border-bottom: 1px solid var(--border); padding: 6px 8px; white-space: nowrap; }
+td { border-bottom: 1px solid var(--grid); padding: 6px 8px; white-space: nowrap; }
+td.num, th.num { text-align: right; }
+tr.hl td { background: var(--grid); }
+.muted { color: var(--text-tertiary); }
+.tablecard { margin-top: 16px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="viz-root"><div class="wrap">
+  <h1 id="title">Emitter survey</h1>
+  <div class="meta" id="meta"></div>
+  <div class="note" id="note"></div>
+  <div class="filters">
+    <div class="seg" id="f-band" role="group" aria-label="Band">
+      <button data-v="all" aria-pressed="true">All bands</button><button data-v="2.4" aria-pressed="false">2.4 GHz</button><button data-v="5" aria-pressed="false">5 GHz</button>
+    </div>
+    <div class="seg" id="f-kind" role="group" aria-label="Kind">
+      <button data-v="all" aria-pressed="true">All emitters</button><button data-v="wifi" aria-pressed="false">Wi-Fi</button><button data-v="burst" aria-pressed="false">Other bursts</button>
+    </div>
+    <div class="legend"><span><i class="sw" style="background:var(--series-1)"></i>Wi-Fi transmitter</span><span><i class="sw" style="background:var(--series-2)"></i>Other burst source</span></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Bearing</h2><div class="sub" id="polar-sub"></div><svg id="polar" viewBox="0 0 460 290"></svg></div>
+    <div class="card"><h2>Where in the spectrum</h2><div class="sub">Each emitter at its frequency and median level; shaded: the blocks scanned</div><svg id="spec" viewBox="0 0 560 290"></svg></div>
+  </div>
+  <div class="card tablecard"><h2>Emitters</h2><div class="sub" id="table-sub"></div><table id="tbl"></table></div>
+</div><div class="tip" id="tip"></div></div>
+<script>
+const DATA = /*DATA*/null;
+const $ = s => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const col = e => e.kind === "wifi" ? "var(--series-1)" : "var(--series-2)";
+const freq = e => e.kind === "wifi" ? (e.subchannels_mhz.length ? e.subchannels_mhz[0] : e.block_mhz) : e.f_mhz;
+const band = e => freq(e) < 3000 ? "2.4" : "5";
+const fmtT = ns => ns ? new Date(ns / 1e6).toLocaleTimeString([], { hour12: false }) : "";
+const where = e => e.kind === "wifi" ? `ch ${e.channels.join("/")}` : `${e.f_mhz} MHz (ch ${e.channels[0]})`;
+const bearingText = e => e.theta_deg !== undefined ? `${e.theta_deg > 0 ? "+" : ""}${e.theta_deg}° ± ${(e.theta_iqr_deg / 2).toFixed(1)}${e.bearing_note ? " (" + e.bearing_note + ")" : ""}`
+  : e.candidates_deg ? `${e.candidates_deg.map(c => (c > 0 ? "+" : "") + c + "°").join(" or ")}` : (e.bearing_note || "–");
+const state = { band: "all", kind: "all", hl: null };
+
+const s = DATA.station || {};
+$("#title").textContent = `Emitter survey${s.id ? " — station " + s.id : ""}`;
+const secs = DATA.blocks.reduce((a, b) => a + b.seconds, 0);
+$("#meta").textContent = `${DATA.run_id} · ${DATA.started ? new Date(DATA.started).toLocaleString() : ""} · adapter ${DATA.adapter} · ` +
+  `${DATA.blocks.length} dwells, ${secs.toFixed(1)} s of 40 MHz captures · ${DATA.emitters.length} emitters`;
+const cal = DATA.calibrated_blocks || [];
+$("#note").innerHTML = cal.length
+  ? `<b>Calibrated</b> on ${cal.map(b => b + " MHz").join(", ")} (a reference emitter at a known bearing was heard there). Other blocks show <b>relative</b> bearings.`
+  : `<b>Bearings are relative.</b> No reference emitter was heard, so each block's angles carry an unknown offset of their own: ` +
+    `compare emitters within one block, not across blocks. One adapter is one baseline: 0° is broadside, ±90° along the antenna pair, ` +
+    `and an emitter behind the station shows at the mirrored angle in front. Distance from the centre is signal level, not range. ` +
+    `Emitters with no usable bearing (out of range: the block's offset pushes the phase past what the 3 cm baseline spans, common at 2.4 GHz) ` +
+    `are in the spectrum plot and the table only.`;
+$("#polar-sub").textContent = "Angle from broadside (relative unless calibrated); distance from centre = level; arc = spread; hollow = no single bearing";
+
+function visible() {
+  return DATA.emitters.filter(e => (state.band === "all" || band(e) === state.band) && (state.kind === "all" || e.kind === state.kind));
+}
+function tipHtml(e) {
+  return `<b>${e.id}</b> · ${e.kind === "wifi" ? "Wi-Fi transmitter" : "burst source, " + e.likely}<br>` +
+    `${where(e)} · ${e.kind === "wifi" ? "carrier " + (e.ppm > 0 ? "+" : "") + e.ppm + " ppm" : e.bw_mhz + " MHz wide, " + e.dur_us + " µs"}<br>` +
+    `level ${e.level_db} dB (max ${e.level_max_db}) · ${e.n} detections, ${e.per_s}/s<br>` +
+    `bearing ${bearingText(e)}${e.calibrated ? "" : " (relative)"}` +
+    (e.same_crystal_as && e.same_crystal_as.length ? `<br>same crystal as ${e.same_crystal_as.join(", ")}?` : "");
+}
+const tip = $("#tip");
+function hover(e, ev) {
+  state.hl = e ? e.id : null;
+  document.querySelectorAll("[data-id]").forEach(n => n.classList.toggle("hl", e && n.dataset.id === e.id));
+  if (!e) { tip.style.display = "none"; return; }
+  tip.innerHTML = tipHtml(e); tip.style.display = "block";
+  if (ev) { const x = Math.min(ev.clientX + 14, innerWidth - 310); tip.style.left = x + "px"; tip.style.top = (ev.clientY + 14) + "px"; }
+}
+function bind(n, e) {
+  n.dataset.id = e.id;
+  n.addEventListener("mouseenter", ev => hover(e, ev));
+  n.addEventListener("mousemove", ev => hover(e, ev));
+  n.addEventListener("mouseleave", () => hover(null));
+}
+
+function levelScale(es) {
+  const lv = DATA.emitters.map(e => e.level_db);
+  const lo = Math.floor(Math.min(...lv) / 10) * 10, hi = Math.ceil(Math.max(...lv) / 10) * 10 || lo + 10;
+  return { lo, hi: hi === lo ? lo + 10 : hi };
+}
+function drawPolar(es) {
+  const svg = $("#polar"); svg.innerHTML = "";
+  const cx = 230, cy = 262, R = 220, r0 = 40, { lo, hi } = levelScale(es);
+  const rad = l => r0 + (R - r0) * (l - lo) / (hi - lo);
+  const pt = (th, r) => [cx + r * Math.sin(th * Math.PI / 180), cy - r * Math.cos(th * Math.PI / 180)];
+  for (let l = lo; l <= hi; l += 10) {
+    const r = rad(l), [x1, y1] = pt(-90, r), [x2, y2] = pt(90, r);
+    el("path", { d: `M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}`, class: "gridl", fill: "none" }, svg);
+    el("text", { x: cx + 3, y: cy - r - 3 }, svg).textContent = `${l} dB`;
+  }
+  for (let a = -90; a <= 90; a += 30) {
+    const [x1, y1] = pt(a, r0), [x2, y2] = pt(a, R + 4);
+    el("line", { x1, y1, x2, y2, class: "gridl" }, svg);
+    const [tx, ty] = pt(a, R + 16);
+    const t = el("text", { x: tx, y: ty + 4, "text-anchor": a < 0 ? "end" : a > 0 ? "start" : "middle" }, svg);
+    t.textContent = (a > 0 ? "+" : "") + a + "°";
+  }
+  el("text", { x: cx - R, y: cy + 20, "text-anchor": "start" }, svg).textContent = "← toward antenna A";
+  el("text", { x: cx + R, y: cy + 20, "text-anchor": "end" }, svg).textContent = "toward antenna B →";
+  el("text", { x: cx, y: cy + 20, "text-anchor": "middle" }, svg).textContent = "broadside";
+  // weaker first, so the strong ones sit on top
+  for (const e of [...es].sort((a, b) => a.level_db - b.level_db)) {
+    const r = rad(e.level_db);
+    if (e.theta_deg !== undefined) {
+      const mixed = !!e.bearing_note; // a wide spread: several sources under one burst group, no single bearing
+      if (!mixed) {
+        const h = Math.max(e.theta_iqr_deg / 2, 0.5), [x1, y1] = pt(e.theta_deg - h, r), [x2, y2] = pt(e.theta_deg + h, r);
+        el("path", { d: `M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}`, class: "spread", stroke: col(e), "stroke-width": 6 }, svg);
+      }
+      const [x, y] = pt(e.theta_deg, r);
+      bind(el("circle", { cx: x, cy: y, r: mixed ? 5 : 6, class: mixed ? "dot hollow" : "dot", fill: col(e), style: mixed ? `stroke:${col(e)}` : null }, svg), e);
+    } else if (e.candidates_deg) {
+      for (const c of e.candidates_deg) { const [x, y] = pt(c, r); bind(el("circle", { cx: x, cy: y, r: 5, class: "dot hollow", style: `stroke:${col(e)}` }, svg), e); }
+    }
+  }
+  const strong = [...es].filter(e => e.theta_deg !== undefined && !e.bearing_note).sort((a, b) => b.level_db - a.level_db).slice(0, 4);
+  for (const e of strong) {
+    const [x, y] = pt(e.theta_deg, rad(e.level_db));
+    el("text", { x: x + 9, y: y - 7, style: "fill:var(--text-primary)" }, svg).textContent = e.id;
+  }
+}
+function drawSpec(es) {
+  const svg = $("#spec"); svg.innerHTML = "";
+  const { lo, hi } = levelScale(es);
+  const panels = [{ name: "2.4 GHz", f0: 2400, f1: 2485, x0: 46, x1: 150 }, { name: "5 GHz", f0: 5150, f1: 5850, x0: 176, x1: 548 }];
+  const y0 = 250, y1 = 14, yv = l => y0 - (y0 - y1) * (l - lo) / (hi - lo);
+  for (let l = lo; l <= hi; l += 10) {
+    el("line", { x1: 46, x2: 548, y1: yv(l), y2: yv(l), class: "gridl" }, svg);
+    el("text", { x: 40, y: yv(l) + 4, "text-anchor": "end" }, svg).textContent = l;
+  }
+  el("text", { x: 4, y: y1 - 2 }, svg).textContent = "dB";
+  for (const p of panels) {
+    const xv = f => p.x0 + (p.x1 - p.x0) * (f - p.f0) / (p.f1 - p.f0);
+    for (const b of DATA.blocks) {
+      if (b.block_mhz - 20 < p.f0 || b.block_mhz + 20 > p.f1 + 1) continue;
+      el("rect", { x: xv(b.block_mhz - 20), y: y1, width: xv(b.block_mhz + 20) - xv(b.block_mhz - 20) - 1, height: y0 - y1, class: "band", opacity: .5 }, svg);
+    }
+    el("line", { x1: p.x0, x2: p.x1, y1: y0, y2: y0, stroke: "var(--border)" }, svg);
+    const step = p.f1 - p.f0 > 200 ? 100 : 40;
+    for (let f = Math.ceil(p.f0 / step) * step; f <= p.f1; f += step) el("text", { x: xv(f), y: y0 + 14, "text-anchor": "middle" }, svg).textContent = f;
+    el("text", { x: (p.x0 + p.x1) / 2, y: y0 + 32, "text-anchor": "middle" }, svg).textContent = p.name + " (MHz)";
+    for (const e of es) {
+      const f = freq(e); if (f < p.f0 || f > p.f1) continue;
+      bind(el("circle", { cx: xv(f), cy: yv(e.level_db), r: 5, class: "dot", fill: col(e) }, svg), e);
+    }
+  }
+}
+function drawTable(es) {
+  const t = $("#tbl");
+  const rows = [...es].sort((a, b) => b.level_db - a.level_db);
+  $("#table-sub").textContent = `${rows.length} of ${DATA.emitters.length} emitters, strongest first`;
+  t.innerHTML = `<thead><tr><th>ID</th><th>Kind</th><th>Where</th><th>Fingerprint</th><th class="num">Level dB</th><th class="num">Per s</th>` +
+    `<th class="num">Bearing</th><th>Cal.</th><th>Seen</th><th>Note</th></tr></thead>`;
+  const tb = document.createElement("tbody");
+  for (const e of rows) {
+    const tr = document.createElement("tr");
+    const fp = e.kind === "wifi" ? `${e.ppm > 0 ? "+" : ""}${e.ppm} ppm` : `${e.bw_mhz} MHz, ${e.dur_us} µs`;
+    const note = e.kind === "wifi" ? [e.wide_frames ? `${e.wide_frames} wide frames` : "", (e.same_crystal_as || []).length ? "same crystal as " + e.same_crystal_as.join(", ") + "?" : ""].filter(Boolean).join("; ") : e.likely;
+    tr.innerHTML = `<td><b>${e.id}</b></td><td><i class="sw" style="background:${col(e)}"></i> ${e.kind === "wifi" ? "Wi-Fi" : "burst"}</td>` +
+      `<td>${where(e)}</td><td>${fp}</td><td class="num">${e.level_db}</td><td class="num">${e.per_s}</td>` +
+      `<td class="num">${bearingText(e)}</td><td>${e.calibrated ? "yes" : '<span class="muted">relative</span>'}</td>` +
+      `<td class="muted">${fmtT(e.first)}${e.last && e.last !== e.first ? "–" + fmtT(e.last) : ""}</td><td class="muted">${note}</td>`;
+    bind(tr, e); tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+}
+function draw() { const es = visible(); drawPolar(es); drawSpec(es); drawTable(es); }
+for (const [id, key] of [["#f-band", "band"], ["#f-kind", "kind"]]) {
+  $(id).addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    state[key] = b.dataset.v; $(id).querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    draw();
+  });
+}
+draw();
+</script>
+</body>
+</html>

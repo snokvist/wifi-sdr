@@ -654,6 +654,21 @@ Two cheap tests of radar-like use (notes/doa.md "One adapter"), same unit and ch
     0.37 Hz shows only from −30 dBc up. The injection skips the mixing and decimation.
   - One 140 s recording at 10 MS/s stopped after 12.6 s ("no packet within timeout"); 7 x 20 s ran clean.
 
+### Emitter survey, first run (2026-12-03, measured: `evidence/doa/survey1/`)
+`tools/doa_survey.py`: one session, `wsdr_probe stream --scan` over 14 40-MHz blocks (2.4 GHz and
+5170–5815 MHz), 1.5 s each, --skip-iqk; every dwell ok, 0 faults. 24 emitters: 7 Wi-Fi transmitters
+(carrier offset clusters within ~0.5 ppm per transmitter), 17 burst groups.
+- Two transmitters show on two blocks each with the same carrier offset (+17.84/+17.72 ppm on 5190 and
+  5230 MHz; +15.38/+15.34): one AP each, or two radios of one AP on one crystal. A 2.4 GHz and a
+  5.8 GHz transmitter match within 0.26 ppm (+13.03/+12.77): possibly one dual-band AP (hypothesis).
+- The DFS blocks 5270–5590 MHz were silent; 5630–5710 MHz carried 2–6 MHz wide 18–34 µs bursts with
+  no Wi-Fi frame among them (unidentified).
+- No reference was heard, so all bearings are relative. At 2.4 GHz every Wi-Fi transmitter came out
+  pinned at +-90 deg: the 3 cm baseline spans only +-87 deg of A/B phase there, and the block's
+  unknown offset pushed the phase past it. The report lists those as "out of range".
+- Burst groups (no carrier offset to separate transmitters) can mix sources: two ~18 MHz groups at
+  5180 MHz have bearing spreads of 83–87 deg (marked "several sources").
+
 ### Unknowns (Phase 2 exit list)
 1. Does dbg port 0x8fc = 0 give a live bus on *our* unit? devourer reports dbg_port 0 as dead and uses
    0x880 (`docs/la-capture.md`). Conflicting; test both. **Resolved (8822B):** both are live.

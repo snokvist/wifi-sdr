@@ -1,0 +1,144 @@
+{
+ "format": "wsdr-doa-survey",
+ "version": 1,
+ "run_id": "survey1",
+ "started": "2026-12-03T11:09:07",
+ "station": {
+  "id": "bench",
+  "heading_deg": 0.0
+ },
+ "config_file": "/tmp/claude-1000/-home-snokvist-wsdr-studio/cfd55b50-3cbd-48a0-bc59-89d6613180fa/scratchpad/doa/tools/doa_station.example.toml",
+ "config": {
+  "station": {
+   "id": "bench",
+   "heading_deg": 0.0
+  },
+  "capture": {
+   "probe": "build/wsdr_probe",
+   "channel": 36,
+   "bw": 40,
+   "seconds": 10,
+   "out_dir": "/dev/shm/doa",
+   "raw": true,
+   "skip_iqk": true,
+   "start_delay_s": 12
+  },
+  "adapter": [
+   {
+    "mac": "40:a5:ef:51:56:61",
+    "label": "bu1",
+    "ant_a": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "ant_b": [
+     0.0,
+     0.03,
+     0.0
+    ]
+   }
+  ]
+ },
+ "adapter": {
+  "usb_id": "0bda:b812",
+  "pid": 47122,
+  "bus": 8,
+  "port": "1",
+  "devnum": 2,
+  "speed_mbps": 5000,
+  "mac": "40:a5:ef:51:56:61"
+ },
+ "channels": [
+  1,
+  9,
+  36,
+  44,
+  52,
+  60,
+  100,
+  108,
+  116,
+  124,
+  132,
+  140,
+  149,
+  157
+ ],
+ "dwell_s": 1.5,
+ "cycles": 1,
+ "cmd": "/tmp/claude-1000/-home-snokvist-wsdr-studio/cfd55b50-3cbd-48a0-bc59-89d6613180fa/scratchpad/doa/build/wsdr_probe stream --pid 0xb812 --bus 8 --port 1 --channel 1 --bw 40 --rate 1 --dfir 40 --dma 4 --path ab --seconds 1.5 --raw --station bench --scan 1,9,36,44,52,60,100,108,116,124,132,140,149,157 --repeat 14 --out /dev/shm/doa/survey1 --skip-iqk",
+ "rc": 0,
+ "runs": [
+  {
+   "prefix": "survey1-r0",
+   "channel": 1,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r1",
+   "channel": 9,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r2",
+   "channel": 36,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r3",
+   "channel": 44,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r4",
+   "channel": 52,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r5",
+   "channel": 60,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r6",
+   "channel": 100,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r7",
+   "channel": 108,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r8",
+   "channel": 116,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r9",
+   "channel": 124,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r10",
+   "channel": 132,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r11",
+   "channel": 140,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r12",
+   "channel": 149,
+   "ok": true
+  },
+  {
+   "prefix": "survey1-r13",
+   "channel": 157,
+   "ok": true
+  }
+ ]
+}

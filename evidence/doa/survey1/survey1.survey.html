@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<!-- doa_survey.html: the report template of tools/doa_survey.py (the data replaces the DATA marker) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emitter survey</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f7f7f5; --surface-1: #ffffff; --border: #e2e2de; --grid: #ececea;
+  --text-primary: #191919; --text-secondary: #666666; --text-tertiary: #8a8a8a;
+  --series-1: #257de0; --series-2: #f47230; --note-bg: #fff6e0; --note-border: #f2c14e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #121212; --surface-1: #191919; --border: #333333; --grid: #2a2a2a;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --text-tertiary: #7a7a7a;
+    --series-1: #338ced; --series-2: #e76624; --note-bg: #2b2414; --note-border: #8a6a1c;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #121212; --surface-1: #191919; --border: #333333; --grid: #2a2a2a;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --text-tertiary: #7a7a7a;
+  --series-1: #338ced; --series-2: #e76624; --note-bg: #2b2414; --note-border: #8a6a1c;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh;
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
+.wrap { max-width: 1180px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+.meta { color: var(--text-secondary); font-size: 13px; }
+.note { background: var(--note-bg); border: 1px solid var(--note-border); border-radius: 8px; padding: 10px 14px; margin: 16px 0; font-size: 13px; }
+.note b { font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
+.seg button { border: 0; background: transparent; color: var(--text-secondary); padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--grid); color: var(--text-primary); font-weight: 600; }
+.legend { display: inline-flex; gap: 14px; margin-left: auto; font-size: 13px; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.card h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+.card .sub { color: var(--text-secondary); font-size: 12px; margin-bottom: 8px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+.axis line, .axis path { stroke: var(--border); }
+.gridl { stroke: var(--grid); }
+.dot { stroke: var(--surface-1); stroke-width: 2; cursor: pointer; }
+.dot.hollow { fill: none !important; stroke-width: 2; }
+.dot.hl { stroke: var(--text-primary); }
+.spread { fill: none; stroke-linecap: round; opacity: .35; }
+.band { fill: var(--grid); }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.15); display: none; z-index: 10; max-width: 300px; }
+.tip b { font-weight: 600; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { text-align: left; color: var(--text-secondary); font-weight: 500; border-bottom: 1px solid var(--border); padding: 6px 8px; white-space: nowrap; }
+td { border-bottom: 1px solid var(--grid); padding: 6px 8px; white-space: nowrap; }
+td.num, th.num { text-align: right; }
+tr.hl td { background: var(--grid); }
+.muted { color: var(--text-tertiary); }
+.tablecard { margin-top: 16px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="viz-root"><div class="wrap">
+  <h1 id="title">Emitter survey</h1>
+  <div class="meta" id="meta"></div>
+  <div class="note" id="note"></div>
+  <div class="filters">
+    <div class="seg" id="f-band" role="group" aria-label="Band">
+      <button data-v="all" aria-pressed="true">All bands</button><button data-v="2.4" aria-pressed="false">2.4 GHz</button><button data-v="5" aria-pressed="false">5 GHz</button>
+    </div>
+    <div class="seg" id="f-kind" role="group" aria-label="Kind">
+      <button data-v="all" aria-pressed="true">All emitters</button><button data-v="wifi" aria-pressed="false">Wi-Fi</button><button data-v="burst" aria-pressed="false">Other bursts</button>
+    </div>
+    <div class="legend"><span><i class="sw" style="background:var(--series-1)"></i>Wi-Fi transmitter</span><span><i class="sw" style="background:var(--series-2)"></i>Other burst source</span></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Bearing</h2><div class="sub" id="polar-sub"></div><svg id="polar" viewBox="0 0 460 290"></svg></div>
+    <div class="card"><h2>Where in the spectrum</h2><div class="sub">Each emitter at its frequency and median level; shaded: the blocks scanned</div><svg id="spec" viewBox="0 0 560 290"></svg></div>
+  </div>
+  <div class="card tablecard"><h2>Emitters</h2><div class="sub" id="table-sub"></div><table id="tbl"></table></div>
+</div><div class="tip" id="tip"></div></div>
+<script>
+const DATA = {"format": "wsdr-doa-emitters", "version": 1, "run_id": "survey1", "station": {"id": "bench", "heading_deg": 0.0}, "adapter": "40:a5:ef:51:56:61", "started": "2026-12-03T11:09:07", "blocks": [{"run": 0, "block_mhz": 2422, "channel": 1, "seconds": 1.5, "ltf": 10, "bursts": 62, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 1, "block_mhz": 2462, "channel": 9, "seconds": 1.5, "ltf": 0, "bursts": 35, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 2, "block_mhz": 5190, "channel": 36, "seconds": 1.5, "ltf": 61, "bursts": 105, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 3, "block_mhz": 5230, "channel": 44, "seconds": 1.5, "ltf": 44, "bursts": 24, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 4, "block_mhz": 5270, "channel": 52, "seconds": 1.5, "ltf": 0, "bursts": 0, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 5, "block_mhz": 5310, "channel": 60, "seconds": 1.5, "ltf": 0, "bursts": 0, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 6, "block_mhz": 5510, "channel": 100, "seconds": 1.5, "ltf": 0, "bursts": 0, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 7, "block_mhz": 5550, "channel": 108, "seconds": 1.5, "ltf": 0, "bursts": 0, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 8, "block_mhz": 5590, "channel": 116, "seconds": 1.5, "ltf": 0, "bursts": 0, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 9, "block_mhz": 5630, "channel": 124, "seconds": 1.5, "ltf": 0, "bursts": 15, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 10, "block_mhz": 5670, "channel": 132, "seconds": 1.5, "ltf": 0, "bursts": 40, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 11, "block_mhz": 5710, "channel": 140, "seconds": 1.5, "ltf": 0, "bursts": 34, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 12, "block_mhz": 5755, "channel": 149, "seconds": 1.5, "ltf": 14, "bursts": 14, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}, {"run": 13, "block_mhz": 5795, "channel": 157, "seconds": 1.5, "ltf": 0, "bursts": 15, "rx_iqk": {"c94": "0x01000100", "e94": "0x01000100", "a_applied": 0, "b_applied": 0}}], "emitters": [{"kind": "burst", "block_mhz": 2462, "f_mhz": 2462.0, "channels": [11], "width": "wide", "bw_mhz": 19.4, "dur_us": 25.8, "likely": "Wi-Fi (L-LTF missed) or DSSS", "n": 25, "per_s": 16.7, "level_db": 73.6, "level_max_db": 73.8, "snr_db": 11.6, "first": 1796292550284046848, "last": 1796292551636323584, "calibrated": false, "n_usable": 0, "n_ambiguous": 0, "n_edge": 25, "bearing_note": "out of range", "id": "E1"}, {"kind": "wifi", "block_mhz": 5190, "ppm": 17.84, "cfo_khz": 92.4, "subchannels_mhz": [5180, 5200], "channels": [36, 40], "wide_frames": 0, "n": 18, "per_s": 12.0, "level_db": 68.3, "level_max_db": 68.7, "snr_db": 38.8, "first": 1796292551988284160, "last": 1796292553319484928, "calibrated": false, "n_usable": 15, "n_ambiguous": 3, "n_edge": 0, "theta_deg": 45.9, "theta_iqr_deg": 5.6, "quality": 0.95, "id": "E2", "same_crystal_as": ["E7"]}, {"kind": "wifi", "block_mhz": 2422, "ppm": 13.03, "cfo_khz": 31.3, "subchannels_mhz": [2412], "channels": [1], "wide_frames": 0, "n": 4, "per_s": 2.7, "level_db": 67.2, "level_max_db": 79.4, "snr_db": 31.9, "first": 1796292548913716736, "last": 1796292550004980224, "calibrated": false, "n_usable": 0, "n_ambiguous": 0, "n_edge": 4, "bearing_note": "out of range", "id": "E3", "same_crystal_as": ["E5"]}, {"kind": "burst", "block_mhz": 2422, "f_mhz": 2414.5, "channels": [2], "width": "wide", "bw_mhz": 18.1, "dur_us": 1984.7, "likely": "Wi-Fi (L-LTF missed) or DSSS", "n": 31, "per_s": 20.7, "level_db": 66.7, "level_max_db": 67.0, "snr_db": 16.0, "first": 1796292548653504768, "last": 1796292550087106048, "calibrated": false, "n_usable": 0, "n_ambiguous": 0, "n_edge": 31, "bearing_note": "out of range", "id": "E4"}, {"kind": "wifi", "block_mhz": 5755, "ppm": 12.77, "cfo_khz": 73.3, "subchannels_mhz": [5745], "channels": [149], "wide_frames": 0, "n": 14, "per_s": 9.3, "level_db": 65.9, "level_max_db": 70.6, "snr_db": 40.5, "first": 1796292568022762240, "last": 1796292569353969920, "calibrated": false, "n_usable": 6, "n_ambiguous": 4, "n_edge": 0, "theta_deg": -25.4, "theta_iqr_deg": 18.1, "quality": 0.59, "id": "E5", "same_crystal_as": ["E3"]}, {"kind": "wifi", "block_mhz": 2422, "ppm": 9.13, "cfo_khz": 22.0, "subchannels_mhz": [2412], "channels": [1], "wide_frames": 0, "n": 5, "per_s": 3.3, "level_db": 64.2, "level_max_db": 65.2, "snr_db": 35.4, "first": 1796292548701473536, "last": 1796292549701464832, "calibrated": false, "n_usable": 0, "n_ambiguous": 0, "n_edge": 5, "bearing_note": "out of range", "id": "E6", "same_crystal_as": []}, {"kind": "wifi", "block_mhz": 5230, "ppm": 17.72, "cfo_khz": 92.6, "subchannels_mhz": [5220, 5240], "channels": [44, 48], "wide_frames": 8, "n": 12, "per_s": 8.0, "level_db": 63.7, "level_max_db": 64.5, "snr_db": 26.3, "first": 1796292554196436992, "last": 1796292554276387328, "calibrated": false, "n_usable": 1, "n_ambiguous": 11, "n_edge": 0, "candidates_deg": [-90.0, 52.0], "id": "E7", "same_crystal_as": ["E2"]}, {"kind": "burst", "block_mhz": 5190, "f_mhz": 5182.5, "channels": [36], "width": "wide", "bw_mhz": 19.1, "dur_us": 259.8, "likely": "Wi-Fi (L-LTF missed) or DSSS", "n": 12, "per_s": 8.0, "level_db": 62.7, "level_max_db": 63.9, "snr_db": 29.6, "first": 1796292551854676224, "last": 1796292553236969216, "calibrated": false, "n_usable": 11, "n_ambiguous": 1, "n_edge": 0, "theta_deg": 39.6, "theta_iqr_deg": 87.2, "quality": 0.92, "bearing_note": "wide spread: likely several sources", "id": "E8"}, {"kind": "burst", "block_mhz": 2462, "f_mhz": 2464.5, "channels": [12], "width": "medium", "bw_mhz": 9.1, "dur_us": 23.8, "likely": "unknown", "n": 4, "per_s": 2.7, "level_db": 60.4, "level_max_db": 60.5, "snr_db": 8.2, "first": 1796292550610795008, "last": 1796292550611052288, "calibrated": false, "n_usable": 0, "n_ambiguous": 0, "n_edge": 4, "bearing_note": "out of range", "id": "E9"}, {"kind": "burst", "block_mhz": 2422, "f_mhz": 2427.0, "channels": [4], "width": "narrow", "bw_mhz": 2.5, "dur_us": 356.2, "likely": "non-Wi-Fi (BLE, RC, video, ...)", "n": 5, "per_s": 3.3, "level_db": 60.3, "level_max_db": 61.2, "snr_db": 23.7, "first": 1796292549243687424, "last": 1796292550066175232, "calibrated": false, "n_usable": 2, "n_ambiguous": 0, "n_edge": 3, "theta_deg": 52.8, "theta_iqr_deg": 2.0, "quality": 1.0, "id": "E10"}, {"kind": "burst", "block_mhz": 2422, "f_mhz": 2424.5, "channels": [4], "width": "narrow", "bw_mhz": 3.1, "dur_us": 355.9, "likely": "non-Wi-Fi (BLE, RC, video, ...)", "n": 12, "per_s": 8.0, "level_db": 59.2, "level_max_db": 60.1, "snr_db": 18.1, "first": 1796292548692416000, "last": 1796292549942057984, "calibrated": false, "n_usable": 5, "n_ambiguous": 0, "n_edge": 7, "theta_deg": 38.2, "theta_iqr_deg": 32.7, "quality": 1.0, "bearing_note": "wide spread: likely several sources", "id": "E11"}, {"kind": "burst", "block_mhz": 5710, "f_mhz": 5720.0, "channels": [144], "width": "wide", "bw_mhz": 17.5, "dur_us": 122.3, "likely": "Wi-Fi (L-LTF missed) or DSSS", "n": 33, "per_s": 22.0, "level_db": 56.6, "level_max_db": 57.9, "snr_db": 9.8, "first": 1796292566384341248, "last": 1796292567817949696, "calibrated": false, "n_usable": 28, "n_ambiguous": 0, "n_edge": 0, "theta_deg": 13.6, "theta_iqr_deg": 6.8, "quality": 0.6, "id": "E12"}, {"kind": "burst", "block_mhz": 5795, "f_mhz": 5787.5, "channels": [158], "width": "medium", "bw_mhz": 6.9, "dur_us": 341.3, "likely": "unknown", "n": 6, "per_s": 4.0, "level_db": 48.2, "level_max_db": 48.4, "snr_db": 5.7, "first": 1796292569661162240, "last": 1796292570685168384, "calibrated": false, "n_usable": 6, "n_ambiguous": 0, "n_edge": 0, "theta_deg": -3.8, "theta_iqr_deg": 9.7, "quality": 0.86, "id": "E13"}, {"kind": "burst", "block_mhz": 5795, "f_mhz": 5800.0, "channels": [160], "width": "narrow", "bw_mhz": 1.9, "dur_us": 341.3, "likely": "non-Wi-Fi (BLE, RC, video, ...)", "n": 3, "per_s": 2.0, "level_db": 48.0, "level_max_db": 48.2, "snr_db": 5.5, "first": 1796292570480367104, "last": 1796292570992370176, "calibrated": false, "n_usable": 1, "n_ambiguous": 0, "n_edge": 0, "bearing_note": "low quality", "id": "E14"}, {"kind": "wifi", "block_mhz": 5190, "ppm": 15.38, "cfo_khz": 79.7, "subchannels_mhz": [5180, 5200], "channels": [36, 40], "wide_frames": 3, "n": 40, "per_s": 26.7, "level_db": 45.7, "level_max_db": 46.8, "snr_db": 19.4, "first": 1796292551854463232, "last": 1796292553339267584, "calibrated": false, "n_usable": 39, "n_ambiguous": 1, "n_edge": 0, "theta_deg": -44.5, "theta_iqr_deg": 3.9, "quality": 0.96, "id": "E15", "same_crystal_as": ["E16"]}, {"kind": "wifi", "block_mhz": 5230, "ppm": 15.34, "cfo_khz": 80.4, "subchannels_mhz": [5220, 5240], "channels": [44, 48], "wide_frames": 12, "n": 12, "per_s": 8.0, "level_db": 42.5, "level_max_db": 44.2, "snr_db": 14.4, "first": 1796292554196507392, "last": 1796292554276452864, "calibrated": false, "n_usable": 0, "n_ambiguous": 12, "n_edge": 0, "candidates_deg": [-90.0, 54.29], "id": "E16", "same_crystal_as": ["E15"]}, {"kind": "burst", "block_mhz": 5670, "f_mhz": 5680.0, "channels": [136], "width": "narrow", "bw_mhz": 1.9, "dur_us": 33.6, "likely": "non-Wi-Fi (BLE, RC, video, ...)", "n": 3, "per_s": 2.0, "level_db": 41.9, "level_max_db": 41.9, "snr_db": 5.1, "first": 1796292564745954304, "last": 1796292565872416000, "calibrated": false, "n_usable": 3, "n_ambiguous": 0, "n_edge": 0, "theta_deg": -10.7, "theta_iqr_deg": 5.8, "quality": 1.0, "id": "E17"}, {"kind": "burst", "block_mhz": 5630, "f_mhz": 5627.5, "channels": [126], "width": "medium", "bw_mhz": 6.2, "dur_us": 18.6, "likely": "unknown", "n": 3, "per_s": 2.0, "level_db": 41.2, "level_max_db": 41.9, "snr_db": 6.8, "first": 1796292563517293312, "last": 1796292563824474624, "calibrated": false, "n_usable": 3, "n_ambiguous": 0, "n_edge": 0, "theta_deg": -26.1, "theta_iqr_deg": 0.9, "quality": 0.89, "id": "E18"}, {"kind": "burst", "block_mhz": 5670, "f_mhz": 5677.5, "channels": [136], "width": "narrow", "bw_mhz": 2.5, "dur_us": 29.6, "likely": "non-Wi-Fi (BLE, RC, video, ...)", "n": 18, "per_s": 12.0, "level_db": 41.2, "level_max_db": 42.2, "snr_db": 5.3, "first": 1796292564746108672, "last": 1796292565975033600, "calibrated": false, "n_usable": 18, "n_ambiguous": 0, "n_edge": 0, "theta_deg": -11.2, "theta_iqr_deg": 5.1, "quality": 0.96, "id": "E19"}, {"kind": "burst", "block_mhz": 5670, "f_mhz": 5675.0, "channels": [135], "width": "narrow", "bw_mhz": 1.9, "dur_us": 33.6, "likely": "non-Wi-Fi (BLE, RC, video, ...)", "n": 9, "per_s": 6.0, "level_db": 41.0, "level_max_db": 42.5, "snr_db": 5.4, "first": 1796292564746156800, "last": 1796292566077250304, "calibrated": false, "n_usable": 9, "n_ambiguous": 0, "n_edge": 0, "theta_deg": -15.8, "theta_iqr_deg": 4.1, "quality": 0.94, "id": "E20"}, {"kind": "burst", "block_mhz": 5190, "f_mhz": 5180.0, "channels": [36], "width": "wide", "bw_mhz": 18.1, "dur_us": 136.8, "likely": "Wi-Fi (L-LTF missed) or DSSS", "n": 32, "per_s": 21.3, "level_db": 40.8, "level_max_db": 64.0, "snr_db": 18.8, "first": 1796292551854552576, "last": 1796292553288364288, "calibrated": false, "n_usable": 31, "n_ambiguous": 1, "n_edge": 0, "theta_deg": -41.6, "theta_iqr_deg": 82.7, "quality": 0.91, "bearing_note": "wide spread: likely several sources", "id": "E21"}, {"kind": "burst", "block_mhz": 5670, "f_mhz": 5672.5, "channels": [134], "width": "narrow", "bw_mhz": 2.8, "dur_us": 25.3, "likely": "non-Wi-Fi (BLE, RC, video, ...)", "n": 6, "per_s": 4.0, "level_db": 40.8, "level_max_db": 41.2, "snr_db": 5.4, "first": 1796292564848482560, "last": 1796292566179672064, "calibrated": false, "n_usable": 6, "n_ambiguous": 0, "n_edge": 0, "theta_deg": -21.3, "theta_iqr_deg": 7.8, "quality": 0.84, "id": "E22"}, {"kind": "burst", "block_mhz": 5630, "f_mhz": 5630.0, "channels": [126], "width": "medium", "bw_mhz": 6.2, "dur_us": 18.6, "likely": "unknown", "n": 7, "per_s": 4.7, "level_db": 39.9, "level_max_db": 42.4, "snr_db": 6.4, "first": 1796292563312454912, "last": 1796292563926791680, "calibrated": false, "n_usable": 7, "n_ambiguous": 0, "n_edge": 0, "theta_deg": -22.6, "theta_iqr_deg": 2.9, "quality": 0.87, "id": "E23"}, {"kind": "burst", "block_mhz": 5630, "f_mhz": 5630.0, "channels": [126], "width": "narrow", "bw_mhz": 4.4, "dur_us": 21.3, "likely": "non-Wi-Fi (BLE, RC, video, ...)", "n": 3, "per_s": 2.0, "level_db": 39.2, "level_max_db": 39.8, "snr_db": 5.9, "first": 1796292563312552448, "last": 1796292563722137600, "calibrated": false, "n_usable": 3, "n_ambiguous": 0, "n_edge": 0, "theta_deg": -26.0, "theta_iqr_deg": 2.9, "quality": 0.95, "id": "E24"}], "calibrated_blocks": [], "geometry_d_m": 0.03};
+const $ = s => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const col = e => e.kind === "wifi" ? "var(--series-1)" : "var(--series-2)";
+const freq = e => e.kind === "wifi" ? (e.subchannels_mhz.length ? e.subchannels_mhz[0] : e.block_mhz) : e.f_mhz;
+const band = e => freq(e) < 3000 ? "2.4" : "5";
+const fmtT = ns => ns ? new Date(ns / 1e6).toLocaleTimeString([], { hour12: false }) : "";
+const where = e => e.kind === "wifi" ? `ch ${e.channels.join("/")}` : `${e.f_mhz} MHz (ch ${e.channels[0]})`;
+const bearingText = e => e.theta_deg !== undefined ? `${e.theta_deg > 0 ? "+" : ""}${e.theta_deg}° ± ${(e.theta_iqr_deg / 2).toFixed(1)}${e.bearing_note ? " (" + e.bearing_note + ")" : ""}`
+  : e.candidates_deg ? `${e.candidates_deg.map(c => (c > 0 ? "+" : "") + c + "°").join(" or ")}` : (e.bearing_note || "–");
+const state = { band: "all", kind: "all", hl: null };
+
+const s = DATA.station || {};
+$("#title").textContent = `Emitter survey${s.id ? " — station " + s.id : ""}`;
+const secs = DATA.blocks.reduce((a, b) => a + b.seconds, 0);
+$("#meta").textContent = `${DATA.run_id} · ${DATA.started ? new Date(DATA.started).toLocaleString() : ""} · adapter ${DATA.adapter} · ` +
+  `${DATA.blocks.length} dwells, ${secs.toFixed(1)} s of 40 MHz captures · ${DATA.emitters.length} emitters`;
+const cal = DATA.calibrated_blocks || [];
+$("#note").innerHTML = cal.length
+  ? `<b>Calibrated</b> on ${cal.map(b => b + " MHz").join(", ")} (a reference emitter at a known bearing was heard there). Other blocks show <b>relative</b> bearings.`
+  : `<b>Bearings are relative.</b> No reference emitter was heard, so each block's angles carry an unknown offset of their own: ` +
+    `compare emitters within one block, not across blocks. One adapter is one baseline: 0° is broadside, ±90° along the antenna pair, ` +
+    `and an emitter behind the station shows at the mirrored angle in front. Distance from the centre is signal level, not range. ` +
+    `Emitters with no usable bearing (out of range: the block's offset pushes the phase past what the 3 cm baseline spans, common at 2.4 GHz) ` +
+    `are in the spectrum plot and the table only.`;
+$("#polar-sub").textContent = "Angle from broadside (relative unless calibrated); distance from centre = level; arc = spread; hollow = no single bearing";
+
+function visible() {
+  return DATA.emitters.filter(e => (state.band === "all" || band(e) === state.band) && (state.kind === "all" || e.kind === state.kind));
+}
+function tipHtml(e) {
+  return `<b>${e.id}</b> · ${e.kind === "wifi" ? "Wi-Fi transmitter" : "burst source, " + e.likely}<br>` +
+    `${where(e)} · ${e.kind === "wifi" ? "carrier " + (e.ppm > 0 ? "+" : "") + e.ppm + " ppm" : e.bw_mhz + " MHz wide, " + e.dur_us + " µs"}<br>` +
+    `level ${e.level_db} dB (max ${e.level_max_db}) · ${e.n} detections, ${e.per_s}/s<br>` +
+    `bearing ${bearingText(e)}${e.calibrated ? "" : " (relative)"}` +
+    (e.same_crystal_as && e.same_crystal_as.length ? `<br>same crystal as ${e.same_crystal_as.join(", ")}?` : "");
+}
+const tip = $("#tip");
+function hover(e, ev) {
+  state.hl = e ? e.id : null;
+  document.querySelectorAll("[data-id]").forEach(n => n.classList.toggle("hl", e && n.dataset.id === e.id));
+  if (!e) { tip.style.display = "none"; return; }
+  tip.innerHTML = tipHtml(e); tip.style.display = "block";
+  if (ev) { const x = Math.min(ev.clientX + 14, innerWidth - 310); tip.style.left = x + "px"; tip.style.top = (ev.clientY + 14) + "px"; }
+}
+function bind(n, e) {
+  n.dataset.id = e.id;
+  n.addEventListener("mouseenter", ev => hover(e, ev));
+  n.addEventListener("mousemove", ev => hover(e, ev));
+  n.addEventListener("mouseleave", () => hover(null));
+}
+
+function levelScale(es) {
+  const lv = DATA.emitters.map(e => e.level_db);
+  const lo = Math.floor(Math.min(...lv) / 10) * 10, hi = Math.ceil(Math.max(...lv) / 10) * 10 || lo + 10;
+  return { lo, hi: hi === lo ? lo + 10 : hi };
+}
+function drawPolar(es) {
+  const svg = $("#polar"); svg.innerHTML = "";
+  const cx = 230, cy = 262, R = 220, r0 = 40, { lo, hi } = levelScale(es);
+  const rad = l => r0 + (R - r0) * (l - lo) / (hi - lo);
+  const pt = (th, r) => [cx + r * Math.sin(th * Math.PI / 180), cy - r * Math.cos(th * Math.PI / 180)];
+  for (let l = lo; l <= hi; l += 10) {
+    const r = rad(l), [x1, y1] = pt(-90, r), [x2, y2] = pt(90, r);
+    el("path", { d: `M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}`, class: "gridl", fill: "none" }, svg);
+    el("text", { x: cx + 3, y: cy - r - 3 }, svg).textContent = `${l} dB`;
+  }
+  for (let a = -90; a <= 90; a += 30) {
+    const [x1, y1] = pt(a, r0), [x2, y2] = pt(a, R + 4);
+    el("line", { x1, y1, x2, y2, class: "gridl" }, svg);
+    const [tx, ty] = pt(a, R + 16);
+    const t = el("text", { x: tx, y: ty + 4, "text-anchor": a < 0 ? "end" : a > 0 ? "start" : "middle" }, svg);
+    t.textContent = (a > 0 ? "+" : "") + a + "°";
+  }
+  el("text", { x: cx - R, y: cy + 20, "text-anchor": "start" }, svg).textContent = "← toward antenna A";
+  el("text", { x: cx + R, y: cy + 20, "text-anchor": "end" }, svg).textContent = "toward antenna B →";
+  el("text", { x: cx, y: cy + 20, "text-anchor": "middle" }, svg).textContent = "broadside";
+  // weaker first, so the strong ones sit on top
+  for (const e of [...es].sort((a, b) => a.level_db - b.level_db)) {
+    const r = rad(e.level_db);
+    if (e.theta_deg !== undefined) {
+      const mixed = !!e.bearing_note; // a wide spread: several sources under one burst group, no single bearing
+      if (!mixed) {
+        const h = Math.max(e.theta_iqr_deg / 2, 0.5), [x1, y1] = pt(e.theta_deg - h, r), [x2, y2] = pt(e.theta_deg + h, r);
+        el("path", { d: `M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}`, class: "spread", stroke: col(e), "stroke-width": 6 }, svg);
+      }
+      const [x, y] = pt(e.theta_deg, r);
+      bind(el("circle", { cx: x, cy: y, r: mixed ? 5 : 6, class: mixed ? "dot hollow" : "dot", fill: col(e), style: mixed ? `stroke:${col(e)}` : null }, svg), e);
+    } else if (e.candidates_deg) {
+      for (const c of e.candidates_deg) { const [x, y] = pt(c, r); bind(el("circle", { cx: x, cy: y, r: 5, class: "dot hollow", style: `stroke:${col(e)}` }, svg), e); }
+    }
+  }
+  const strong = [...es].filter(e => e.theta_deg !== undefined && !e.bearing_note).sort((a, b) => b.level_db - a.level_db).slice(0, 4);
+  for (const e of strong) {
+    const [x, y] = pt(e.theta_deg, rad(e.level_db));
+    el("text", { x: x + 9, y: y - 7, style: "fill:var(--text-primary)" }, svg).textContent = e.id;
+  }
+}
+function drawSpec(es) {
+  const svg = $("#spec"); svg.innerHTML = "";
+  const { lo, hi } = levelScale(es);
+  const panels = [{ name: "2.4 GHz", f0: 2400, f1: 2485, x0: 46, x1: 150 }, { name: "5 GHz", f0: 5150, f1: 5850, x0: 176, x1: 548 }];
+  const y0 = 250, y1 = 14, yv = l => y0 - (y0 - y1) * (l - lo) / (hi - lo);
+  for (let l = lo; l <= hi; l += 10) {
+    el("line", { x1: 46, x2: 548, y1: yv(l), y2: yv(l), class: "gridl" }, svg);
+    el("text", { x: 40, y: yv(l) + 4, "text-anchor": "end" }, svg).textContent = l;
+  }
+  el("text", { x: 4, y: y1 - 2 }, svg).textContent = "dB";
+  for (const p of panels) {
+    const xv = f => p.x0 + (p.x1 - p.x0) * (f - p.f0) / (p.f1 - p.f0);
+    for (const b of DATA.blocks) {
+      if (b.block_mhz - 20 < p.f0 || b.block_mhz + 20 > p.f1 + 1) continue;
+      el("rect", { x: xv(b.block_mhz - 20), y: y1, width: xv(b.block_mhz + 20) - xv(b.block_mhz - 20) - 1, height: y0 - y1, class: "band", opacity: .5 }, svg);
+    }
+    el("line", { x1: p.x0, x2: p.x1, y1: y0, y2: y0, stroke: "var(--border)" }, svg);
+    const step = p.f1 - p.f0 > 200 ? 100 : 40;
+    for (let f = Math.ceil(p.f0 / step) * step; f <= p.f1; f += step) el("text", { x: xv(f), y: y0 + 14, "text-anchor": "middle" }, svg).textContent = f;
+    el("text", { x: (p.x0 + p.x1) / 2, y: y0 + 32, "text-anchor": "middle" }, svg).textContent = p.name + " (MHz)";
+    for (const e of es) {
+      const f = freq(e); if (f < p.f0 || f > p.f1) continue;
+      bind(el("circle", { cx: xv(f), cy: yv(e.level_db), r: 5, class: "dot", fill: col(e) }, svg), e);
+    }
+  }
+}
+function drawTable(es) {
+  const t = $("#tbl");
+  const rows = [...es].sort((a, b) => b.level_db - a.level_db);
+  $("#table-sub").textContent = `${rows.length} of ${DATA.emitters.length} emitters, strongest first`;
+  t.innerHTML = `<thead><tr><th>ID</th><th>Kind</th><th>Where</th><th>Fingerprint</th><th class="num">Level dB</th><th class="num">Per s</th>` +
+    `<th class="num">Bearing</th><th>Cal.</th><th>Seen</th><th>Note</th></tr></thead>`;
+  const tb = document.createElement("tbody");
+  for (const e of rows) {
+    const tr = document.createElement("tr");
+    const fp = e.kind === "wifi" ? `${e.ppm > 0 ? "+" : ""}${e.ppm} ppm` : `${e.bw_mhz} MHz, ${e.dur_us} µs`;
+    const note = e.kind === "wifi" ? [e.wide_frames ? `${e.wide_frames} wide frames` : "", (e.same_crystal_as || []).length ? "same crystal as " + e.same_crystal_as.join(", ") + "?" : ""].filter(Boolean).join("; ") : e.likely;
+    tr.innerHTML = `<td><b>${e.id}</b></td><td><i class="sw" style="background:${col(e)}"></i> ${e.kind === "wifi" ? "Wi-Fi" : "burst"}</td>` +
+      `<td>${where(e)}</td><td>${fp}</td><td class="num">${e.level_db}</td><td class="num">${e.per_s}</td>` +
+      `<td class="num">${bearingText(e)}</td><td>${e.calibrated ? "yes" : '<span class="muted">relative</span>'}</td>` +
+      `<td class="muted">${fmtT(e.first)}${e.last && e.last !== e.first ? "–" + fmtT(e.last) : ""}</td><td class="muted">${note}</td>`;
+    bind(tr, e); tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+}
+function draw() { const es = visible(); drawPolar(es); drawSpec(es); drawTable(es); }
+for (const [id, key] of [["#f-band", "band"], ["#f-kind", "kind"]]) {
+  $(id).addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    state[key] = b.dataset.v; $(id).querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    draw();
+  });
+}
+draw();
+</script>
+</body>
+</html>

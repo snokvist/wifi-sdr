@@ -209,6 +209,20 @@ The A/B calibration changes at every bring-up (FINDINGS), so a station needs a r
 known azimuth in its recordings (`[reference]` in the station config: `bu_doa.py` then calibrates
 each recording from it) or a calibration made in the same session.
 
+**Emitter survey:** what is transmitting, where in 2.4 and 5 GHz, and from which side, as a
+self-contained HTML report (bearing plot, spectrum plot, emitter table):
+
+```sh
+sudo tools/doa_survey.py record station.toml --dwell 1.5   # one session, --scan over 14 40-MHz blocks
+python3 tools/doa_survey.py analyze /dev/shm/doa/survey-YYYYMMDDTHHMMSS --delete-raw
+# -> RUNID.emitters.json, RUNID.survey.html (and RUNID.detections.jsonl; `report` rebuilds from it)
+```
+
+Wi-Fi transmitters are told apart by their carrier offset in ppm (a crystal's fingerprint), other bursts
+by sub-band and width. Without a `[reference]` heard on a block its bearings are relative (an unknown
+offset per block); at 2.4 GHz the 3 cm baseline spans only +-87 deg of phase, so many come out "out of
+range" until calibrated.
+
 ## Using the library
 
 `wsdrcore` builds as a subproject. When wifi-sdr is not the top-level project, the tools, tests and

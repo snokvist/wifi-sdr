@@ -405,3 +405,11 @@ Evidence: `evidence/phase0/doctor-8812bu-ch{6,1}.{jsonl,stderr}`, `evidence/phas
   a 0.2 Hz rhythm. Synthetic 20 Hz echoes: found to −80 dBc, direction within 2° to −60 dBc.
 - My modelling slip, fixed before writing up: the first injection gave the fake echo no LO wander
   (a real echo shares it), which capped the line at ~18 dB.
+
+## 2026-12-03 — emitter survey tool (user's direction: detect and map foreign emitters)
+- `wsdr_probe stream --scan CH,...` (retunes within one session) and `tools/doa_survey.py` (record,
+  analyze, report, html) with `tools/doa_survey.html` (bearing half-circle, spectrum, table; light and
+  dark, hover). First survey: 14 blocks, 24 emitters. Bearings stay relative until a reference is
+  configured; 2.4 GHz bearings out of range uncalibrated. The user deferred the known-angle validation.
+- My slips while building it: a broken template string in the page's note (caught by rendering it),
+  and hollow markers drawn in the surface colour (CSS beat the SVG attribute; now an inline style).

@@ -1,0 +1,198 @@
+[
+ {
+  "run": 0,
+  "block_mhz": 2422,
+  "channel": 1,
+  "seconds": 1.5,
+  "ltf": 10,
+  "bursts": 62,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 1,
+  "block_mhz": 2462,
+  "channel": 9,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 35,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 2,
+  "block_mhz": 5190,
+  "channel": 36,
+  "seconds": 1.5,
+  "ltf": 61,
+  "bursts": 105,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 3,
+  "block_mhz": 5230,
+  "channel": 44,
+  "seconds": 1.5,
+  "ltf": 44,
+  "bursts": 24,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 4,
+  "block_mhz": 5270,
+  "channel": 52,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 0,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 5,
+  "block_mhz": 5310,
+  "channel": 60,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 0,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 6,
+  "block_mhz": 5510,
+  "channel": 100,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 0,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 7,
+  "block_mhz": 5550,
+  "channel": 108,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 0,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 8,
+  "block_mhz": 5590,
+  "channel": 116,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 0,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 9,
+  "block_mhz": 5630,
+  "channel": 124,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 15,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 10,
+  "block_mhz": 5670,
+  "channel": 132,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 40,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 11,
+  "block_mhz": 5710,
+  "channel": 140,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 34,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 12,
+  "block_mhz": 5755,
+  "channel": 149,
+  "seconds": 1.5,
+  "ltf": 14,
+  "bursts": 14,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ },
+ {
+  "run": 13,
+  "block_mhz": 5795,
+  "channel": 157,
+  "seconds": 1.5,
+  "ltf": 0,
+  "bursts": 15,
+  "rx_iqk": {
+   "c94": "0x01000100",
+   "e94": "0x01000100",
+   "a_applied": 0,
+   "b_applied": 0
+  }
+ }
+]

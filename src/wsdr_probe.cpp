@@ -43,7 +43,9 @@
 //       files (no unpacking on the host; the printed rms is then 0). --duty ON/PERIOD: write only the first ON s of every PERIOD s
 //       (the stream itself stays continuous). --station ID goes into the JSON. --cpu N / --writer-cpu M
 //       pin the USB thread / the writer thread. --repeat N: N runs in this session (each to
-//       PREFIX-rK); --retune-to CH: between runs, retune to CH and back (calibration stability tests).
+//       PREFIX-rK); --retune-to CH: between runs, retune to CH and back (calibration stability tests);
+//       --scan CH,CH,...: run K records channel K mod N (a survey, tools/doa_survey.py), each run's JSON
+//       carries its own channel and centre.
 //       --cw-tone G (experiment, with --repeat): devourer's MP single tone on path A at RF gain G during
 //       runs 1, 3, ... (TX: an unmodulated carrier at the tuned centre).
 //       --bbdump: print bbdump's line first (this bring-up's BB/RF registers).
@@ -142,6 +144,7 @@ struct Args {
   int cpu = -1, writer_cpu = -1; // stream: pin the USB thread / the writer thread to this CPU
   int repeat = 1;         // stream: runs in this session (PREFIX-rK each when > 1)
   int retune_to = 0;      // stream: between runs, tune to this channel and back
+  std::vector<int> scan;  // stream: run k records channel scan[k % size] (retuned in this session)
   int cw_tone = -1;       // stream (experiment): devourer's CW single tone (path A TX) at this RF gain 0..31
                           // during the odd-numbered runs of --repeat
   int cw_bb808 = -1;      // stream (experiment): with --cw-tone, then set 0x808[29:28] to this (StartCwTone clears both)
@@ -236,6 +239,15 @@ bool parse(int argc, char **argv, Args &a) {
     else if (k == "--cw-bb808") a.cw_bb808 = static_cast<int>(num(v()));
     else if (k == "--start-at") a.start_at_ns = std::strtoll(v(), nullptr, 0);
     else if (k == "--retune-to") a.retune_to = static_cast<int>(num(v()));
+    else if (k == "--scan") {
+      std::string l = v();
+      for (size_t p0 = 0; p0 <= l.size();) {
+        size_t p1 = l.find(',', p0);
+        if (p1 == std::string::npos) p1 = l.size();
+        if (p1 > p0) a.scan.push_back(static_cast<int>(num(l.substr(p0, p1 - p0).c_str())));
+        p0 = p1 + 1;
+      }
+    }
     else if (k == "--station") a.station = v();
     else if (k == "--cpu") a.cpu = static_cast<int>(num(v()));
     else if (k == "--writer-cpu") a.writer_cpu = static_cast<int>(num(v()));
@@ -1411,6 +1423,11 @@ int main(int argc, char **argv) {
           std::printf("{\"ev\":\"stream.retuned\",\"run\":%d,\"via\":%d}\n", k, a.retune_to);
         }
         Args ak = a;
+        if (!a.scan.empty()) { // one session for the whole scan: the A/B calibration state holds across retunes
+          ak.open.channel = a.scan[k % a.scan.size()];
+          if (k || ak.open.channel != a.open.channel)
+            s.tune(ak.open.channel, a.open.bw);
+        }
         if (k)
           ak.start_at_ns = 0;
         if (!a.out.empty())
