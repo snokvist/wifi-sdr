@@ -396,3 +396,12 @@ Evidence: `evidence/phase0/doctor-8812bu-ch{6,1}.{jsonl,stderr}`, `evidence/phas
   A/B ratio as quiet as the same-adapter tone. My first attempt started the tone after the recording
   had ended (my wait loop never matched); redone tone-first. I stopped txdemo with pkill -x, not by
   PID: the next run sends SIGINT to the PID.
+
+## 2026-12-03 — first person-in-room run (bistatic tone), synthetic echoes
+- User at the desk, approved ~2 min of CU tone (gain 0, ch 36). 10 MS/s / 20 MHz to fit 2 min in tmpfs.
+  First attempt: the BU stream stopped at 12.6 s (no packet within timeout); rerun as 7 x 20 s, clean.
+  The user stayed in the room, mostly still: no walking or empty-room segment.
+- B/A ratio useless with A in a null; per-path amplitude and A conj(B) phase show movement bursts and
+  a 0.2 Hz rhythm. Synthetic 20 Hz echoes: found to −80 dBc, direction within 2° to −60 dBc.
+- My modelling slip, fixed before writing up: the first injection gave the fake echo no LO wander
+  (a real echo shares it), which capped the line at ~18 dB.

@@ -637,6 +637,23 @@ Two cheap tests of radar-like use (notes/doa.md "One adapter"), same unit and ch
     frames sink (burst contrast 5.9 dB against 39 dB without a tone): passive sensing and the tone
     exclude each other at this distance.
 
+- **First run with a person in the room (measured, `evidence/doa/walk1/`):** bistatic CU tone, the BU
+  at 10 MS/s on a 20 MHz channel (7 x 20 s), 2026-12-03; the person standing mostly still throughout.
+  - Path A sat in a multipath null (10–13 dB below B, its amplitude swinging 8–13 dB), so the B/A
+    ratio blew up (30–40° std). Bounded metrics work: each path's amplitude (no LO noise in it) and
+    the phase of A conj(B) (both LOs cancel).
+  - Six bursts of 5–50 Hz activity of a few seconds each (the person's movements, hypothesis), against
+    a quiet floor between them (|B| 0.01 dB rms, A/B phase 0.2–0.3° rms in 2 s windows).
+  - A 0.16–0.29 Hz rhythm in every stretch, 13–22 dB over its 0.7–1.5 Hz surroundings: breathing range,
+    and the person was there throughout. No empty-room control yet, so not shown to be breathing.
+  - Synthetic echoes added to a quiet stretch of this recording (the echo carrying the measured LO
+    wander, A/B phase 90° from the direct path's): a 20 Hz Doppler line stands 11 dB clear at −80 dBc
+    and 21 dB at −70 dBc (relative to the direct tone on B), and its A/B phase comes back within 2°
+    down to −60 dBc, 8° at −70: at walking speeds the receiver, not the room, is the limit, and each
+    echo gets a direction. Below 2 Hz the real recording is busy: a breathing-like 60° swing at
+    0.37 Hz shows only from −30 dBc up. The injection skips the mixing and decimation.
+  - One 140 s recording at 10 MS/s stopped after 12.6 s ("no packet within timeout"); 7 x 20 s ran clean.
+
 ### Unknowns (Phase 2 exit list)
 1. Does dbg port 0x8fc = 0 give a live bus on *our* unit? devourer reports dbg_port 0 as dead and uses
    0x880 (`docs/la-capture.md`). Conflicting; test both. **Resolved (8822B):** both are live.

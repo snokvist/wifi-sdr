@@ -114,3 +114,12 @@ Newest at the bottom. Resolved entries are marked, never deleted.
   (bistatic: its A/B ratio is the quieter Doppler channel, FINDINGS). Each walk segment is then done
   three times (passive, same-adapter tone, CU tone), or once each if time is short.
 - **Status:** OPEN
+
+### N11 — 2026-12-03 — Sensing: control and breath-hold (follows N10's first run)
+- **Need:** with the CU tone on (gain 0, ch 36, ~2 min): (1) 40 s with nobody in the room; (2) 40 s
+  standing still ~1.5 m in front of the BU, breathing normally; (3) 20 s holding your breath, same
+  place; (4) 30 s walking slowly to and from the BU (1–3 m). Tell me if the schedule slips.
+- **Why:** the first run (FINDINGS "First run with a person in the room") shows a 0.2 Hz rhythm and
+  movement bursts but has no empty-room control, and the breath-hold tests whether the rhythm is
+  breathing; the walk is the real test of the Doppler line and its direction.
+- **Status:** OPEN
