@@ -66,6 +66,47 @@ the decoder scales chroma by the burst, so a weak burst shows as chroma noise: G
 studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it flickered at gain 0):
 `results/studio-colour-testsrc2-gain20.png`.
 
+## Full width and moving pictures (2026-12-10, evening)
+- **Full width:** the black right part of the screen was front-porch padding, not memory: a 156 px picture left
+  ~110 samples of the 313-sample line unused. `--width 258` fills the active line (front porch 8 samples). Such
+  a line needs 278 bytes, so `--share 2` lets lines l and l+2 (same subcarrier phase) share one buffer:
+  115 buffers, 32 KB, 230 picture lines. Decodes on hardware: NTSC colour, 94 % lock.
+- **Input:** any image (`--img`, `--crop43` for the 4:3 screen shape) or any ffmpeg input (`--video FILE` or
+  `--video lavfi:testsrc2`, `--fps`, `--nframes`, `--ss`), which writes `X.vidf` next to `X.vidb`.
+- **Playback:** `fwvid --vid-bin X.vidb --vid-frames X.vidf`. The field loop starts at line 10 (after vertical
+  sync); the picture starts after an 18-line copy slot. Per frame the host stages 32 KB in the packet buffer
+  (3.9 ms over USB), then arms DDMA ch0 without OWN; the firmware starts the copy at its next field start
+  (1084 us), acks it (CTRL = 0), pads to the slot with a blank-level run of T - 5 * copy_us samples, and resumes
+  at line 28. Measured from the capture, the first sync after a slot lands within 1 us of the grid (std 0.4 us).
+  Up to 30 frames/s runs with no late frames (one copy per field is the hard limit, 60/s).
+- **Stalls:** every host write through the register window stalls the embedded CPU ~5.4 ns per byte (~2.7 us per
+  504-byte control transfer, ~173 us per 32 KB frame), wherever it lands. The DDMA into DMEM stalls it for the
+  whole copy, which is why the copy sits in the slot. The staging burst (~62 lines) still lands in the picture:
+  kepyur loses the line grid where two stalls land in one line, a torn band in some fields.
+  | staging | lock (15 fps) |
+  |---|---|
+  | 504-byte transfers back to back | 87 % |
+  | 128-byte transfers | 79 % |
+  | 64-byte transfers | 69 % |
+  | 504-byte transfers paced 130 / 250 us apart | 72 % / 58 % |
+  Spreading the stalls breaks more lines; back to back is least bad. Lock: still 94 %, 15 fps 87 %, 30 fps 79 %.
+- **Live:** studio shows the zooming photo at 15 frames/s, NTSC colour, 88 % locked
+  (`results/studio-moving-15fps.png`).
+- **Bulk staging fixes it (`--vid-bulk`):** the vendor firmware-download path (fable-speed-review.md). One
+  bulk-OUT packet per frame (48-byte TX descriptor, QSEL beacon 0x10, first bulk-OUT endpoint 0x05) lands in the
+  TX FIFO at beacon head page 0x1E0 (REG 0x0204 = page | 0x8000; 0x0205 bit 7 = valid), with 0x0550 bit 3 off /
+  bit 4 on, 0x0101 bit 0 (ENSWBCN) and 0x0422 bit 6 (EN_BCNQ_DL) off; all four are restored at the end. The DDMA
+  then copies from 0x1878F030. Staging takes 0.32 ms per frame and adds no measurable stall (field length equals
+  a still's).
+  | frames/s | register-window staging | bulk staging |
+  |---|---|---|
+  | still | 94 % | 94 % |
+  | 15 | 87 % | 93 % |
+  | 30 | 79 % | 92 % |
+  | 60 (a new frame every field) | - | 90 % (the 18 slot lines per field have no sync) |
+  The torn bands are gone; studio shows the zooming photo at 30 frames/s, NTSC colour, 92 % locked
+  (`results/studio-moving-30fps-bulk.png`).
+
 ## Limits
 - **Grain:** thermal FM noise, about 12 dB CNR at gain 0 and about 26 dB wideband at gain 20. Gain 20 cuts the
   picture noise by about 4 dB, less than the ~10 dB tone gain; what limits it now was not isolated.

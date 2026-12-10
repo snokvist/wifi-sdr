@@ -3,11 +3,11 @@
 runs [A 77: front porch 20, sync 24, back porch + burst 33][B 236: picture] = 313 samples, 63.2765 us on the
 chip (measured), 226.5 subcarrier cycles. 240 picture lines, each its own buffer (its own sign); A shared
 (2 variants). 262 equal lines, progressive. Levels as fpv_sim (sync -40, setup 7.5, white 100, burst 20 IRE)."""
-import argparse, sys
+import argparse, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw
 sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
-from vidcomp import Field
+from vidcomp import Field, write_frames
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--out', required=True)
@@ -19,6 +19,16 @@ ap.add_argument('--cyc', type=float, default=226.5)
 ap.add_argument('--width', type=int, default=236)
 ap.add_argument('--lines', type=int, default=240)
 ap.add_argument('--uvlp', type=float, default=0, help='U/V low-pass (MHz, 0 = none)')
+ap.add_argument('--share', type=int, default=1, help='picture lines per buffer: 2 = lines l and l+2 share one '
+                '(same subcarrier phase), halving DMEM so --width 258 (full line) fits')
+ap.add_argument('--crop43', action='store_true', help='centre-crop --img / --video to 4:3 before scaling')
+ap.add_argument('--video', help='ffmpeg input for --vid-frames ("lavfi:testsrc2" = -f lavfi testsrc2)')
+ap.add_argument('--ss', type=float, default=0, help='--video start, s')
+ap.add_argument('--fps', type=float, default=10)
+ap.add_argument('--nframes', type=int, default=50)
+ap.add_argument('--slot-lines', type=int, default=18, help='blank lines after vertical sync that a frame copy replaces '
+                '(the picture starts after them); the copy (~1.1 ms for 32 KB) must fit')
+ap.add_argument('--slot-trim', type=float, default=6, help='samples taken off the slot for the copy code (calibrated)')
 a = ap.parse_args()
 
 TS, FU = 0.2e-6, 5e6
@@ -27,8 +37,24 @@ W = a.width
 NA = 313 - (20 + W)                          # A: front porch + sync 24 + breezeway 3 (shared); B: burst 12, porch 8, picture W
 FP = NA - 27
 fsc = a.cyc / (a.tline * 1e-6)
-if a.img:
-    img = np.asarray(Image.open(a.img).convert('RGB').resize((W, H), Image.LANCZOS), np.float32) / 255
+def crop43(im):
+    w, h = im.size
+    if w * 3 > h * 4: x = (w - h * 4 // 3) // 2; return im.crop((x, 0, x + h * 4 // 3, h))
+    y = (h - w * 3 // 4) // 2; return im.crop((0, y, w, y + w * 3 // 4))
+def video_frames():
+    vin = ['-f', 'lavfi', '-i', a.video[6:]] if a.video.startswith('lavfi:') else ['-ss', str(a.ss), '-i', a.video]
+    vf = (['crop=min(iw\\,ih*4/3):min(ih\\,iw*3/4)'] if a.crop43 else []) + [f'fps={a.fps}', f'scale={W}:{H}:flags=lanczos']
+    raw = subprocess.run(['ffmpeg', '-v', 'error', *vin, '-vf', ','.join(vf), '-frames:v', str(a.nframes),
+                          '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], check=True, capture_output=True).stdout
+    fr = np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3).astype(np.float32) / 255
+    assert len(fr), 'ffmpeg gave no frames'
+    return fr
+frames = None
+if a.video:
+    frames = video_frames(); img = frames[0]
+elif a.img:
+    im = Image.open(a.img).convert('RGB')
+    img = np.asarray((crop43(im) if a.crop43 else im).resize((W, H), Image.LANCZOS), np.float32) / 255
 else:
     img = np.zeros((H, W, 3), np.float32)
     bars = np.array([[1, 1, 1], [1, 1, 0], [0, 1, 1], [0, 1, 0], [1, 0, 1], [1, 0, 0], [0, 0, 1]], np.float32) * .75
@@ -77,10 +103,35 @@ def line(l, kind, rgb=None):
     st = step(v)
     return [('p', st[:NA]), ('p', st[NA:])]
 F = Field()
-for l in range(1, 263):
+S = max(1, a.share)
+def key(i):                                     # picture line i -> its buffer; lines i, i+2, .. i+2(S-1) share one
+    return (i // (2 * S)) * 2 + i % 2
+def rows(i):                                    # image rows a buffer shows (averaged)
+    b = (i // (2 * S)) * 2 * S + i % 2
+    return [r for r in range(b, b + 2 * S, 2) if r < H]
+def pic_bufs(im):                               # buffer key -> line B bytes for one picture
+    out = {}
+    for i in range(H):
+        if key(i) not in out:
+            out[key(i)] = line(10 + a.slot_lines + i, 'pic', im[rows(i)].mean(0))[1][1]
+    return out
+bufs = pic_bufs(img)
+# The field loop starts at line 10, right after vertical sync: the firmware runs a frame copy at the loop
+# start, then resumes at line P0L (= 10 + slot lines) after a filler, so the copy replaces the slot's lines.
+P0L = 10 + a.slot_lines
+assert P0L + H <= 263, 'picture plus copy slot do not fit in 262 lines'
+for l in list(range(10, 263)) + list(range(1, 10)):
     if l <= 3 or 7 <= l <= 9: F.add(line(l, 'eq'))
     elif l <= 6: F.add(line(l, 'broad'))
-    elif l < 22 or l >= 22 + H: F.add(line(l, 'blank'))
-    else: F.add(line(l, 'pic', img[l - 22]))
+    elif l < P0L or l >= P0L + H: F.add(line(l, 'blank'))
+    else: F.add([line(l, 'blank')[0], ('P', key(l - P0L), bufs[key(l - P0L)])])
+RESUME = 2 * (P0L - 10)                         # run index of line P0L (two runs per line)
+SLOT = round(a.slot_lines * a.tline / (TS * 1e6) - a.slot_trim)
+FILL = int(step(0)) & 0xffffffff                # blank level
 info = F.build(a.out + '.vidb')
-print(dict(info, fsc_hz=round(fsc, 1)))
+print(dict(info, fsc_hz=round(fsc, 1), front_porch_samples=FP))
+if frames is not None:
+    write_frames(a.out + '.vidf', F, [F.frame(pic_bufs(f)) for f in frames], a.fps, RESUME, SLOT, FILL)
+    Image.fromarray((frames[len(frames) // 2] * 255).astype(np.uint8)).save(a.out + '.mid.png')
+    print(dict(vidf=a.out + '.vidf', frames=len(frames), fps=a.fps, frame_bytes=F.pin_len, resume_run=RESUME,
+               slot_samples=SLOT))

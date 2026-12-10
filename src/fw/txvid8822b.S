@@ -13,7 +13,18 @@
 #   +16 field limit (0 = forever)   +20 t0 (scratch)
 #   +24 elapsed us (at the end)     +28 done (1)
 #   +32 fields played               +36 elapsed us at the last field end
+#   +40 frame copies done           +44 us of the last copy
+#   +52 run pointer to resume at after a copy (KSEG)
+#   +56 copy slot in samples (T)    +60 filler step (blank level)
 #   +0x40 circle: 256 words
+# Frame copies (moving pictures): at the start of every field, inside the vertical
+# blanking, a DDMA channel 0 request that the host left armed without its OWN bit
+# (CTRL = length only, SA/DA set) is started here, waited for, and acknowledged by
+# writing CTRL = 0. The copy stalls this CPU's DMEM accesses, so it must land in the
+# blanking and not in the picture. The output holds during the copy; then a const run
+# of T - 5 * copy_us samples at the filler step pads the copy to a fixed slot, and the
+# field resumes at +52 (the host skips the blank lines the slot replaces), so a field
+# with a copy keeps its length and the line grid.
 # Run word: [31:23] samples, [22] 1 = pixel run, [15:0] signed step (const run)
 # or [21:0] offset of signed byte steps, one per sample (pixel run; address =
 # 0x80000000 + offset: DMEM at 0x200000, IMEM below it).
@@ -37,6 +48,47 @@ _start:
         sw      $2, 20($4)              # t0
         li      $7, 0                   # a3 = phase index
 field:
+        lui     $5, 0xb864
+        addiu   $5, 0x1208              # a1 = DDMA CH0 CTRL
+        lw      $6, 0($5)
+        sll     $4, $6, 14              # length [17:0] armed?
+        beqz    $4, nocopy
+        nop
+        srl     $4, $6, 31              # OWN already set: not ours
+        bnez    $4, nocopy
+        nop
+        lui     $4, 0xb864
+        lw      $2, 0x568($4)           # v0 = copy start, us
+        lui     $4, 0x8000
+        or      $6, $4
+        sw      $6, 0($5)               # start it
+cwait:  lw      $6, 0($5)
+        srl     $4, $6, 31
+        bnez    $4, cwait
+        nop
+        li      $6, 0
+        sw      $6, 0($5)               # acknowledge: CTRL = 0
+        lui     $4, 0xb864
+        lw      $4, 0x568($4)
+        subu    $4, $4, $2              # copy time, us
+        LI32    $3, 0x80201000
+        sw      $4, 44($3)
+        lw      $2, 40($3)
+        addiu   $2, 1
+        sw      $2, 40($3)
+        sll     $2, $4, 2
+        addu    $2, $2, $4              # 5 * copy us = samples the copy took
+        lw      $6, 56($3)
+        subu    $6, $6, $2              # a2 = filler samples
+        slti    $6, 1                   # t8 = (a2 < 1)
+        bteqz   1f
+        nop
+        li      $6, 1
+1:      lw      $5, 60($3)              # a1 = filler step
+        lw      $4, 52($3)              # a0 = resume run pointer
+        b       cst
+        nop
+nocopy:
         LI32    $3, 0x80201000
         lw      $4, 8($3)               # a0 = run pointer
 run:
