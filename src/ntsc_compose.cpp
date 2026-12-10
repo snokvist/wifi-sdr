@@ -24,7 +24,6 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr int kW = NtscComposer::kWidth, kH = NtscComposer::kLines;
 constexpr int kShare = 2;              // picture lines per buffer
 constexpr int kSlotLines = 18;         // blank lines after vertical sync that a frame copy replaces
-constexpr double kDevMhz = 2.5;        // sync tip to white
 constexpr int kNa = kSamples - (20 + kW); // samples in run A
 constexpr int kFp = kNa - 27;          // front porch
 constexpr int kBuf = kSamples - kNa;   // run B: burst 12, porch 8, picture
@@ -36,16 +35,17 @@ enum Kind { kEq, kBroad, kBlank, kPic };
 // Picture line i is shown from buffer buf_key(i); lines i and i+2 (same subcarrier phase) share one.
 constexpr int buf_key(int i) { return i / (2 * kShare) * 2 + i % 2; }
 
-// IRE -> phase step (1/256 cycle per sample), as colour_field.py's step(): 30 IRE = 0 Hz.
-int8_t step(double ire) {
-  return static_cast<int8_t>(
-      std::clamp(std::nearbyint((ire - 30.0) * (kDevMhz * 1e6 / 140.0) * 256 / kFu), -127.0, 127.0));
-}
-
 } // namespace
 
-NtscComposer::NtscComposer(double G) : _G(G) {
-  if (!(G >= 0 && G <= 3))
+// The level on the carrier (0 Hz, no phase steps) and the sync-tip-to-white swing. Between two writes the
+// phase stands still, so a fast analog discriminator (goggles) reads 0 Hz for most of each 200 ns: only a sync
+// tip there lets its sync separator lock (goggles 2026-12-10: locked at -40 IRE, never at 30). The swing is
+// then the most that fits below 2.5 MHz with colour. Mid-grey (30 IRE) on the carrier keeps the 5 MHz ripple
+// small across the picture: a cleaner picture for a digital decoder (wsdr-studio), but goggles do not lock.
+NtscComposer::NtscComposer(const NtscOpts &o)
+    : _G(o.G), _pol(o.invert ? -1 : 1), _zero(o.mid_grey ? 30 : -40),
+      _hz_per_ire((o.mid_grey ? 2.5 : 2.2) * 1e6 / 140.0) {
+  if (!(_G >= 0 && _G <= 3))
     throw std::invalid_argument("ntsc: G 0..3");
   // The subcarrier phase of sample n depends only on n and the line's parity (226.5 cycles per line).
   const double fsc = kCycles / (kTline * 1e-6);
@@ -55,6 +55,12 @@ NtscComposer::NtscComposer(double G) : _G(G) {
       _sin[par][n] = std::sin(w);
       _cos[par][n] = std::cos(w);
     }
+}
+
+// IRE -> phase step (1/256 cycle per sample), as colour_field.py's step().
+int8_t NtscComposer::step(double ire) const {
+  return static_cast<int8_t>(
+      _pol * std::clamp(std::nearbyint((ire - _zero) * _hz_per_ire * 256 / kFu), -127.0, 127.0));
 }
 
 std::vector<int8_t> NtscComposer::line_steps(int l, int kind, const float *rgb) const {

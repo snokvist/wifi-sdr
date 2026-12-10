@@ -254,7 +254,9 @@ An RTL8812BU can send analog FM video (NTSC colour) as a test source for the rec
 transmits a known picture or video, a second one decodes it (for example wsdr-studio's video tap). The
 embedded CPU rotates the RF LO-leak IDAC vector at 5 MS/s (single-sideband FM); frames are uploaded over bulk
 OUT and copied in during vertical blanking. Expect a recognisable, grainy picture with pale, textured colour
-(258 x 230, 60 fields/s, up to 60 new frames/s; ~92 % of lines locked at 1 m, gain 20). Goggles are untested.
+(258 x 230, 60 fields/s, up to 60 new frames/s; ~92 % of lines locked at 1 m, gain 20). Analog FPV goggles
+lock with some tearing and faded colour; `--mid-grey` gives a cleaner picture in wsdr-studio, but goggles
+do not lock to it.
 Details and measurements: [tx_research/fmvideo/README.md](tx_research/fmvideo/README.md).
 
 **Transmitting needs a licence in many places; you choose the channel, the gain and how long.**

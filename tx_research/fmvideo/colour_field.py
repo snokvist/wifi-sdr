@@ -14,6 +14,9 @@ ap.add_argument('--out', required=True)
 ap.add_argument('--img')
 ap.add_argument('--G', type=float, default=2.0)
 ap.add_argument('--dev', type=float, default=2.5, help='sync tip to white, MHz')
+ap.add_argument('--zero', type=float, default=30, help='IRE level at the carrier (0 Hz, no phase steps, no 5 MHz ripple)')
+ap.add_argument('--bob', action='store_true', help='two 263-line fields, the second one line lower: the 1.42 MHz alias flips from field to field (at most 30 frame updates/s; no visible gain on goggles)')
+ap.add_argument('--invert', action='store_true', help='negative FM polarity (white below the carrier)')
 ap.add_argument('--tline', type=float, default=63.2765)
 ap.add_argument('--cyc', type=float, default=226.5)
 ap.add_argument('--width', type=int, default=236)
@@ -72,7 +75,8 @@ Image.fromarray((img * 255).astype(np.uint8)).save(a.out + '.card.png')
 
 k = a.dev * 1e6 / 140.0
 def step(ire):
-    return np.clip(np.round((np.asarray(ire, float) - 30.0) * k * 256 / FU), -127, 127).astype(np.int8)
+    st = np.clip(np.round((np.asarray(ire, float) - a.zero) * k * 256 / FU), -127, 127).astype(np.int8)
+    return -st if a.invert else st
 
 # sample n of a line (0..312), time from the line's sync leading edge: t = (n - (313 - 20 - a.width - 27)) * TS
 n = np.arange(313)
@@ -119,12 +123,18 @@ bufs = pic_bufs(img)
 # The field loop starts at line 10, right after vertical sync: the firmware runs a frame copy at the loop
 # start, then resumes at line P0L (= 10 + slot lines) after a filler, so the copy replaces the slot's lines.
 P0L = 10 + a.slot_lines
-assert P0L + H <= 263, 'picture plus copy slot do not fit in 262 lines'
-for l in list(range(10, 263)) + list(range(1, 10)):
-    if l <= 3 or 7 <= l <= 9: F.add(line(l, 'eq'))
-    elif l <= 6: F.add(line(l, 'broad'))
-    elif l < P0L or l >= P0L + H: F.add(line(l, 'blank'))
-    else: F.add([line(l, 'blank')[0], ('P', key(l - P0L), bufs[key(l - P0L)])])
+assert P0L + H + a.bob <= 263, 'picture plus copy slot do not fit in 262 lines'
+def field(off, shift, last):                    # off: line offset for the subcarrier phase; shift: picture lines down
+    p0 = P0L + shift
+    for l in list(range(10, last + 1)) + list(range(1, 10)):
+        if l <= 3 or 7 <= l <= 9: F.add(line(l + off, 'eq'))
+        elif l <= 6: F.add(line(l + off, 'broad'))
+        elif l < p0 or l >= p0 + H: F.add(line(l + off, 'blank'))
+        else: F.add([line(l + off, 'blank')[0], ('P', key(l - p0), bufs[key(l - p0)])])
+if a.bob:  # 263 x 226.5 cycles: the subcarrier inverts from field to field; the same buffers serve both fields
+    field(0, 0, 263); field(263, 1, 263)
+else:
+    field(0, 0, 262)
 RESUME = 2 * (P0L - 10)                         # run index of line P0L (two runs per line)
 SLOT = round(a.slot_lines * a.tline / (TS * 1e6) - a.slot_trim)
 FILL = int(step(0)) & 0xffffffff                # blank level

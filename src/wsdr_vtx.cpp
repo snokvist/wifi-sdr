@@ -37,10 +37,13 @@ void on_signal(int) { g_stop = 1; }
 int usage() {
   std::fprintf(stderr,
                "usage: wsdr_vtx --channel N (--testcard | --raw FILE|-) [--bus B --port P] [--gain 20]\n"
-               "                [--seconds 10] [--centre I,Q]\n"
+               "                [--seconds 10] [--centre I,Q] [--invert] [--mid-grey]\n"
                "  --raw: RGB24 frames of 258 x 230, e.g. from\n"
                "    ffmpeg -re -i clip.mp4 -vf \"crop=ih*4/3:ih,scale=258:230\" -pix_fmt rgb24 -f rawvideo -\n"
                "  --centre: the card's IDAC null in codes (default: the LOK value read at start)\n"
+               "  --invert: negative FM polarity (white below the carrier)\n"
+               "  --mid-grey: mid-grey on the carrier instead of the sync tip: a cleaner picture in wsdr-studio, but\n"
+               "    analog goggles do not lock\n"
                "Experimental analog FM video TX (NTSC colour) from an RTL8812BU. Transmitting needs a licence in\n"
                "many places.\n");
   return 2;
@@ -72,12 +75,13 @@ int main(int argc, char **argv) {
   open.thermal_track = false; // its RF writes would land between the CPU's IDAC writes
   VtxOpts vo;
   std::string raw;
+  NtscOpts no;
   bool testcard = false;
   double seconds = 10;
   for (int i = 1; i < argc; i++) {
     const std::string k = argv[i];
-    if (k == "--testcard") {
-      testcard = true;
+    if (k == "--testcard" || k == "--invert" || k == "--mid-grey") {
+      (k == "--testcard" ? testcard : k == "--invert" ? no.invert : no.mid_grey) = true;
       continue;
     }
     if (i + 1 >= argc)
@@ -97,7 +101,7 @@ int main(int argc, char **argv) {
   if (open.channel < 0 || testcard == !raw.empty() || seconds <= 0)
     return usage();
 
-  NtscComposer comp;
+  NtscComposer comp(no);
   const size_t fbytes = static_cast<size_t>(NtscComposer::kWidth) * NtscComposer::kLines * 3;
   int fd = -1;
   if (!raw.empty()) {

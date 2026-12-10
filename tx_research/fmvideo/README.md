@@ -110,10 +110,10 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
 ## Limits
 - **Grain:** thermal FM noise, about 12 dB CNR at gain 0 and about 26 dB wideband at gain 20. Gain 20 cuts the
   picture noise by about 4 dB, less than the ~10 dB tone gain; what limits it now was not isolated.
-- **Deviation:** 2.5 MHz sync tip to white against a real VTX's about 8 MHz.
+- **Deviation:** 2.2 MHz sync tip to white (2.5 MHz with `--mid-grey`) against a real VTX's about 8 MHz.
 - **Stripes:** the 1.42 MHz alias shows on coloured areas. Only a faster write clock would cure it, and none was
   found.
-- **Goggles:** untested.
+- **Goggles:** lock with some tearing and faded colour, only with the sync tip on the carrier (below).
 - **5 MHz ripple (model, fable-quality-review.md):** the zero-order hold puts a pixel-clock ripple on the
   discriminator output of 2.2 x the level's offset from 0 Hz; part of the grey texture, coloured grain and green
   white. No transmit-side filtering helped in the model; a 1.42 + 5 MHz notch in a bench decoder took
@@ -121,7 +121,8 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
 
 ## The library form (2026-12-10)
 - `src/vtx.{h,cpp}` (`VideoTx`), `src/ntsc_compose.{h,cpp}` (`NtscComposer`, byte-identical to
-  `colour_field.py --G 1.3 --width 258 --lines 230 --share 2` on a test frame) and `src/wsdr_vtx.cpp`.
+  `colour_field.py --G 1.3 --width 258 --lines 230 --share 2 --dev 2.2 --zero -40` on a test frame, also with
+  `--invert`, and with `--dev 2.5 --zero 30` for `mid_grey`) and `src/wsdr_vtx.cpp`.
   `wsdr_txprobe fwvid` is now a thin front end over `VideoTx` for `.vidb`/`.vidf` files from the Python composer
   (still gated by `lab/`); its register writes are no longer in txprobe's journal.
 - Plan review (fable-plan-review.md) changes taken: `frame()` waits for the pending copy (no drops at 60/s);
@@ -133,14 +134,40 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
   Ctrl-C: exit 0, status printed, power back to the floor. At USB 2 the DMEM load read back 92 of 33468 bytes
   wrong, so `VideoTx` requires USB 3.
 
-## Next steps (from fable-quality-review.md, model only, not on hardware)
-- Alternate the alias between fields: two 263-line fields, the second's picture one line lower (time-averaged
-  texture 0.177 -> 0.031 rms in the model; costs one line of vertical twitter, 30 Hz alias flicker).
-- Split each frame copy over two fields (16 KB, ~0.54 ms each): a 9-line slot ending before line 22.
-- For goggles: an FM polarity switch (unmeasured), possibly pre-emphasis; channel 161 is Boscam A band ch 4.
+## Goggles (2026-12-10, analog FPV goggles on band A ch 4 = 5805 MHz, ~1 m, gain 20)
+Between two IDAC writes the phase stands still, so a fast analog discriminator reads the carrier frequency
+(0 Hz) for most of each 200 ns, plus a pulse at each write: a 5 MHz ripple that grows with a level's distance
+from the carrier. With mid-grey on the carrier the sync tip rides on a ripple larger than the sync pulse and the
+goggles' sync separator cannot find it; our digital decoder filters the ripple and locks. Putting the sync tip
+on the carrier (`colour_field.py --zero -40`) gives clean sync pulses.
+
+| Signal (`colour_field.py`) | Goggles |
+|---|---|
+| mid-grey on carrier (`--zero 30`), colour, dev 2.5 / 3.5, normal or `--invert` | no lock: picture faint under shape-changing noise; 10 dB more signal changed nothing |
+| B/W, blanking on carrier (`--zero 0`, dev 3.4) | locked, then lost it (blue screen) |
+| **B/W, sync tip on carrier (`--zero -40`), dev 2.3 or 1.6** | **lock, some tearing** (the same at both deviations) |
+| the same, `--invert` | breaks up a lot |
+| **colour, sync tip on carrier, dev 1.8 / 2.2** | **lock, some tearing, faded colour** |
+| the same, `--bob` (two 263-line fields, second picture one line lower) | no visible difference; dropped |
+| `wsdr_vtx` moving clip from ffmpeg, 30 frames/s | holds lock, tearing as on the test card |
+
+The tearing is not line timing: on our RX the sync edges jitter about 22 ns, but a sync separator with a 1 MHz
+low-pass still sees about 44 false sync edges per field (more with a 2.5 MHz low-pass), from the same ripple.
+
+The library and `wsdr_vtx` therefore default to the sync tip on the carrier with 2.2 MHz (the most that fits
+below 2.5 MHz with colour). In wsdr-studio this is grainier and paler (94 % locked, saturation about x0.36 against
+x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for a digital receiver
+(`results/studio-goggles-vs-midgrey.png`: default left, `--mid-grey` right; `results/studio-goggles-moving.png`).
+
+## Next steps
+- Split each frame copy over two fields (16 KB, ~0.54 ms each): a 9-line slot ending before line 22 (model
+  only, fable-quality-review.md).
+- Less tearing and better colour on goggles without losing lock (fable-goggles-review.md).
 
 ## Tools
-- `wsdr_vtx` (src/wsdr_vtx.cpp): the tool; test card or RGB24 frames from ffmpeg.
+- `wsdr_vtx` (src/wsdr_vtx.cpp): the tool; test card or RGB24 frames from ffmpeg; `--mid-grey`, `--invert`.
+- `colour_field.py`: the research composer; defaults to the mid-grey signal (`--zero 30 --dev 2.5`) that the
+  measurements above it used.
 - `vidsim.py`: the chip model.
 - `kpcol.cpp`: kepyur offline colour decode; `KPLP_MHZ` sets a channel filter.
 - `huemeas.py`: per-bar hue and saturation.
