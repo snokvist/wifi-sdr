@@ -255,15 +255,15 @@ transmits a known picture or video, a second one decodes it (for example wsdr-st
 embedded CPU rotates the RF LO-leak IDAC vector at 5 MS/s (single-sideband FM); frames are uploaded over bulk
 OUT and copied in during vertical blanking. Expect a recognisable, grainy picture with pale, textured colour
 (258 x 230, 60 fields/s, up to 60 new frames/s; ~92 % of lines locked at 1 m, gain 20). Analog FPV goggles
-lock with some tearing and faded colour; `--mid-grey` gives a cleaner picture in wsdr-studio, but goggles
-do not lock to it.
+lock with some tearing and faded colour at up to 30 frames/s (more tearing at 60); `--mid-grey` gives a
+cleaner picture in wsdr-studio, but goggles do not lock to it.
 Details and measurements: [tx_research/fmvideo/README.md](tx_research/fmvideo/README.md).
 
 **Transmitting needs a licence in many places; you choose the channel, the gain and how long.**
 
 ```sh
 wsdr_vtx --channel 161 --testcard --seconds 10
-ffmpeg -re -i clip.mp4 -vf "crop=ih*4/3:ih,scale=258:230" -pix_fmt rgb24 -f rawvideo - |
+ffmpeg -re -i clip.mp4 -vf "fps=30,crop=ih*4/3:ih,scale=258:230" -pix_fmt rgb24 -f rawvideo - |
   wsdr_vtx --channel 161 --raw - --seconds 30
 ```
 

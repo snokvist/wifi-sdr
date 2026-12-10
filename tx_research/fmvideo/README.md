@@ -150,9 +150,16 @@ on the carrier (`colour_field.py --zero -40`) gives clean sync pulses.
 | **colour, sync tip on carrier, dev 1.8 / 2.2** | **lock, some tearing, faded colour** |
 | the same, `--bob` (two 263-line fields, second picture one line lower) | no visible difference; dropped |
 | `wsdr_vtx` moving clip from ffmpeg, 30 frames/s | holds lock, tearing as on the test card |
+| the same at 60 frames/s (a copy in every field; 605 copies in 10 s, none failed) | much more tearing |
 
 The tearing is not line timing: on our RX the sync edges jitter about 22 ns, but a sync separator with a 1 MHz
 low-pass still sees about 44 false sync edges per field (more with a 2.5 MHz low-pass), from the same ripple.
+
+60 frames/s is worse because of the frame copy: while it runs (~1.1 ms) the CPU waits and the output holds
+at 0 Hz, which in this mode is the sync tip. Each copy field so gets about 17 lines of continuous sync level
+and no line sync right after the equalising pulses; at 30 frames/s only every other field does. **Feed goggles
+at most 30 frames/s.** A split copy would not help (a 9-line hold in every field); starting the copy at vertical
+sync, so the hold merges with it, is the next experiment.
 
 The library and `wsdr_vtx` therefore default to the sync tip on the carrier with 2.2 MHz (the most that fits
 below 2.5 MHz with colour). In wsdr-studio this is grainier and paler (94 % locked, saturation about x0.36 against
@@ -160,8 +167,9 @@ x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for
 (`results/studio-goggles-vs-midgrey.png`: default left, `--mid-grey` right; `results/studio-goggles-moving.png`).
 
 ## Next steps
-- Split each frame copy over two fields (16 KB, ~0.54 ms each): a 9-line slot ending before line 22 (model
-  only, fable-quality-review.md).
+- Goggles at 60 frames/s: start the field loop (and so the copy) at line 4, so the copy's hold at the sync
+  tip merges with vertical sync (goggles mode only: with mid-grey the hold would replace vertical sync).
+  The split copy (fable-quality-review.md) is dropped: it would hold at sync level in every field.
 - Less tearing and better colour on goggles without losing lock (fable-goggles-review.md).
 
 ## Tools
