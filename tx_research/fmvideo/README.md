@@ -114,8 +114,33 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
 - **Stripes:** the 1.42 MHz alias shows on coloured areas. Only a faster write clock would cure it, and none was
   found.
 - **Goggles:** untested.
+- **5 MHz ripple (model, fable-quality-review.md):** the zero-order hold puts a pixel-clock ripple on the
+  discriminator output of 2.2 x the level's offset from 0 Hz; part of the grey texture, coloured grain and green
+  white. No transmit-side filtering helped in the model; a 1.42 + 5 MHz notch in a bench decoder took
+  saturation from x0.73 to x0.98.
+
+## The library form (2026-12-10)
+- `src/vtx.{h,cpp}` (`VideoTx`), `src/ntsc_compose.{h,cpp}` (`NtscComposer`, byte-identical to
+  `colour_field.py --G 1.3 --width 258 --lines 230 --share 2` on a test frame) and `src/wsdr_vtx.cpp`.
+  `wsdr_txprobe fwvid` is now a thin front end over `VideoTx` for `.vidb`/`.vidf` files from the Python composer
+  (still gated by `lab/`); its register writes are no longer in txprobe's journal.
+- Plan review (fable-plan-review.md) changes taken: `frame()` waits for the pending copy (no drops at 60/s);
+  one teardown that halts the CPU before any host DDMA; RF 0x58 bit 1 is no longer set at arming (it radiated
+  the carrier until the first circle word); thermal tracking off is checked; DMEM read-back mismatch throws.
+- Acceptance on hardware (final code, USB 3, gain 20, 1 m): test card NTSC colour 94.1 % lock; ffmpeg pipe
+  at 30 frames/s 90.6 %; unpaced input 303 frames in 303 fields (one copy per field, none failed) 88.8 %; no
+  carrier before the first field (carrier bins at background, total power flat until the field starts);
+  Ctrl-C: exit 0, status printed, power back to the floor. At USB 2 the DMEM load read back 92 of 33468 bytes
+  wrong, so `VideoTx` requires USB 3.
+
+## Next steps (from fable-quality-review.md, model only, not on hardware)
+- Alternate the alias between fields: two 263-line fields, the second's picture one line lower (time-averaged
+  texture 0.177 -> 0.031 rms in the model; costs one line of vertical twitter, 30 Hz alias flicker).
+- Split each frame copy over two fields (16 KB, ~0.54 ms each): a 9-line slot ending before line 22.
+- For goggles: an FM polarity switch (unmeasured), possibly pre-emphasis; channel 161 is Boscam A band ch 4.
 
 ## Tools
+- `wsdr_vtx` (src/wsdr_vtx.cpp): the tool; test card or RGB24 frames from ffmpeg.
 - `vidsim.py`: the chip model.
 - `kpcol.cpp`: kepyur offline colour decode; `KPLP_MHZ` sets a channel filter.
 - `huemeas.py`: per-bar hue and saturation.

@@ -62,7 +62,8 @@ endif()
 
 # ---- the receive core: both chips (8822B and 8822C streamers), consumed by the tools and by apps ----
 add_library(wsdrcore STATIC src/rtlreg.cpp src/session.cpp src/la88xx.cpp src/cpu88xx.cpp src/c2h88xx.cpp
-            src/stream88xx.cpp src/cpu8822c.cpp src/stream_cu.cpp src/receiver.cpp src/usbmode.cpp src/recording.cpp)
+            src/stream88xx.cpp src/cpu8822c.cpp src/stream_cu.cpp src/receiver.cpp src/usbmode.cpp src/recording.cpp
+            src/vtx.cpp src/ntsc_compose.cpp)
 target_include_directories(wsdrcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src ${DEVOURER_DIR}/examples/common
                            ${WSDR_FW_OUT})
 target_link_libraries(wsdrcore PUBLIC devourer)
@@ -85,6 +86,8 @@ add_library(pk48 SHARED src/pk48.cpp) # the pk48 reader's decoder (tools/pk48.py
 
 add_executable(wsdr_txprobe src/wsdr_txprobe.cpp)
 target_link_libraries(wsdr_txprobe wsdrcore)
+add_executable(wsdr_vtx src/wsdr_vtx.cpp) # experimental analog video TX (src/vtx.h)
+target_link_libraries(wsdr_vtx wsdrcore)
 
 add_executable(wsdr_rxtest src/wsdr_rxtest.cpp)
 target_link_libraries(wsdr_rxtest wsdrcore iqdsp)

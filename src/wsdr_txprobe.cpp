@@ -26,19 +26,10 @@
 //                     [--lok-dir 1|-1] [--lok-spin N] --fw-count N [--gain N] [--seconds 3]
 //       txlok8822b.S plays an N-point IDAC circle (LO injection off, 0xDF[4] gate on) into
 //       the path's LSSI port on the embedded CPU: a tone at writes_per_s / N.
-//   wsdr_txprobe fwvid --pid 0xb812 ... --fb-file X.pgm [--lok-path 0|1] [--lok-radius 14]
-//                     [--vid-sync-khz -1250] [--vid-black-khz -700] [--vid-white-khz 1250]
-//       FM video through the gated IDAC (txvid8822b.S): 5 MS/s phase steps, 262-line
-//       NTSC-style progressive field, 256 x 120 picture with rows doubled.
-//       --vid-bin FILE plays a field composed on the host instead (tx_research/fmvideo: colour NTSC).
-//       --vid-frames FILE (with --vid-bin) rewrites one DMEM region while it plays: header (u32 LE)
-//       magic "VIDF", DMEM offset, frame bytes, frame count, frames per second x 1000, resume run
-//       index, copy slot (samples), filler step (int32), then the frames, played in a loop. Each frame is staged in the packet buffer and DDMA channel 0 is
-//       armed without OWN; the firmware starts the copy at the next field start (vertical blanking).
-//       --lok-i0/--lok-q0 set the circle centre in codes (fractional; the LOK value read at bring-up
-//       flips by a code between bring-ups), --lok-ci/--lok-cq offset it. No DMEM reads while it plays.
-//       --cpuclk N sets MCUFW_CTRL [13:12] (0 = fastest and default; 2/3 leave the chip unable to boot
-//       firmware until [13:12] is cleared).
+//   wsdr_txprobe fwvid --pid 0xb812 ... --vid-bin F.vidb [--vid-frames F.vidf] [--lok-i0 I --lok-q0 Q]
+//                     [--gain N] [--seconds 3]
+//       FM video (VideoTx, src/vtx.h) from files composed by tx_research/fmvideo/colour_field.py: the
+//       research path; wsdr_vtx is the tool. --lok-i0/--lok-q0: circle centre in codes (fractional).
 //   wsdr_txprobe memprobe --pid 0xb812 ...
 //       No RF: writes tags through DMEM/IMEM and reads them back (DMEM wraps at 64 KiB).
 //   wsdr_txprobe reset --pid 0xb812 [--bus 7] [--port 1]
@@ -80,7 +71,7 @@
 #include "tx914sweep8822b.h"
 #include "txfsk8822b.h"
 #include "txlok8822b.h"
-#include "txvid8822b.h"
+#include "vtx.h"
 #include "cpu88xx.h"
 #include "session.h"
 
@@ -277,11 +268,10 @@ struct Args {
   int lok_radius = 14;
   int lok_dir = 1;
   uint32_t lok_spin = 0;
-  std::string fb_file, vid_bin, vid_frames;
-  bool vid_bulk = false; // --vid-frames: stage over bulk OUT into a beacon (reserved) page, not EP0
-  double lok_ci = 0, lok_cq = 0, lok_i0 = -1, lok_q0 = -1; // (lok_i0/q0 >= 0: absolute centre) // fwlok/fwvid: circle centre offset from the read LOK value (codes)
-  int cpuclk = -1; // fwlok/fwvid: MCUFW_CTRL (0x80) [13:12] while the CPU plays, -1 = leave
-  double vid_sync_khz = -1250, vid_black_khz = -700, vid_white_khz = 1250;
+  std::string vid_bin, vid_frames;
+  double lok_ci = 0, lok_cq = 0;   // fwlok: circle centre offset from the read LOK value (codes)
+  double lok_i0 = -1, lok_q0 = -1; // fwlok/fwvid: absolute circle centre (codes; -1: from the LOK value)
+  int cpuclk = -1; // fwlok: MCUFW_CTRL (0x80) [13:12] while the CPU plays, -1 = leave
 };
 
 unsigned long num(const char *s) { return std::strtoul(s, nullptr, 0); }
@@ -325,18 +315,13 @@ bool parse(int argc, char **argv, Args &a) {
     else if (k == "--lok-radius") a.lok_radius = static_cast<int>(num(v()));
     else if (k == "--lok-dir") a.lok_dir = std::atoi(v());
     else if (k == "--lok-spin") a.lok_spin = static_cast<uint32_t>(num(v()));
-    else if (k == "--fb-file") a.fb_file = v();
     else if (k == "--vid-bin") a.vid_bin = v();
     else if (k == "--vid-frames") a.vid_frames = v();
-    else if (k == "--vid-bulk") a.vid_bulk = true;
     else if (k == "--cpuclk") a.cpuclk = std::atoi(v());
     else if (k == "--lok-ci") a.lok_ci = std::atof(v());
     else if (k == "--lok-i0") a.lok_i0 = std::atof(v());
     else if (k == "--lok-q0") a.lok_q0 = std::atof(v());
     else if (k == "--lok-cq") a.lok_cq = std::atof(v());
-    else if (k == "--vid-sync-khz") a.vid_sync_khz = std::atof(v());
-    else if (k == "--vid-black-khz") a.vid_black_khz = std::atof(v());
-    else if (k == "--vid-white-khz") a.vid_white_khz = std::atof(v());
     else if (k == "--bb") a.bb_ops.push_back(v());
     else if (k == "--rf") a.rf_ops.push_back(v());
     else if (k == "--log") a.log = v();
@@ -1211,292 +1196,78 @@ int run_tx(Args a) {
       reglog.restore();
       armed = false;
     } else if (a.mode == "fwvid") {
-      // FM video: txvid8822b.S plays a run list of phase steps through the gated IDAC
-      // circle (see fwlok). 5 MS/s, 318 samples (63.6 us) per line, 262-line progressive
-      // NTSC-style field, 256 x 120 picture (rows doubled). Sync = lowest frequency.
-      const int p = a.lok_path;
-      std::vector<uint8_t> img(256 * 120);
-      if (a.vid_bin.empty()) {
-        std::ifstream f(a.fb_file, std::ios::binary);
-        std::string magic;
-        int w = 0, h = 0, mx = 0;
-        f >> magic >> w >> h >> mx;
-        f.get();
-        if (!f || magic != "P5" || w != 256 || h != 120 || mx != 255)
-          throw std::runtime_error("--fb-file must be a binary PGM, 256x120, maxval 255");
-        f.read(reinterpret_cast<char *>(img.data()), static_cast<std::streamsize>(img.size()));
-        if (!f)
-          throw std::runtime_error("--fb-file is short");
-      }
-      constexpr double kFs = 5e6;
-      auto step_of = [&](double khz) {
-        return static_cast<int>(std::clamp(std::lround(khz * 1e3 * 256.0 / kFs), -127L, 127L));
-      };
-      const int s_sync = step_of(a.vid_sync_khz), s_black = step_of(a.vid_black_khz),
-                s_white = step_of(a.vid_white_khz);
-      uint32_t kRuns = 0x1440, kFb = 0x2800, lines = 262;
-      std::vector<int8_t> fb(img.size());
-      for (size_t i = 0; i < img.size(); i++)
-        fb[i] = static_cast<int8_t>(s_black + std::lround((s_white - s_black) * img[i] / 255.0));
-      std::vector<uint32_t> runs;
-      const bool host_built = !a.vid_bin.empty();
-      constexpr uint32_t kVidImem = 0x1000; // IMEM offset of a --vid-bin IMEM blob (code stays below)
-      std::vector<uint8_t> imem_blob;
-      auto cst = [&](int n, int st) {
-        runs.push_back((static_cast<uint32_t>(n) << 23) | (static_cast<uint32_t>(st) & 0xffffu));
-      };
-      auto pix = [&](int n, uint32_t off) {
-        runs.push_back((static_cast<uint32_t>(n) << 23) | (1u << 22) | (0x200000u + off));
-      };
-      // 318 = 24 sync + 24 back porch + 256 picture + 14 front porch (incl. padding)
-      for (int l = 1; l <= 262 && !host_built; l++) {
-        if (l <= 3 || (l >= 7 && l <= 9)) { // equalizing: two 2.4 us pulses per line
-          cst(12, s_sync); cst(147, s_black); cst(12, s_sync); cst(147, s_black);
-        } else if (l <= 6) {                 // broad: two 27 us pulses per line
-          cst(135, s_sync); cst(24, s_black); cst(135, s_sync); cst(24, s_black);
-        } else if (l < 22 || l > 261) {      // blank
-          cst(24, s_sync); cst(294, s_black);
-        } else {                             // picture lines 22..261
-          const int row = (l - 22) / 2;
-          cst(24, s_sync); cst(24, s_black);
-          pix(256, kFb + static_cast<uint32_t>(row) * 256);
-          cst(14, s_black);
-        }
-      }
-      if (host_built) {
-        // --vid-bin: a field composed on the host. Header (u32 LE): magic "VIDB", run count, lines per
-        // field, buffer DMEM offset, buffer length, IMEM blob length (placed at IMEM kVidImem); then the
-        // run words, the DMEM buffer and the IMEM blob (signed byte steps)
-        std::ifstream f(a.vid_bin, std::ios::binary);
+      // Research front end over VideoTx (src/vtx.h): a field composed by tx_research/fmvideo/colour_field.py
+      // (--vid-bin, VIDB) and optional frame updates (--vid-frames, VIDF) played at the file's rate.
+      // VIDB (u32 LE): magic "VIDB", run count, lines, DMEM offset, DMEM bytes, IMEM bytes (0); runs; DMEM.
+      // VIDF: magic "VIDF", DMEM offset, frame bytes, frame count, fps x 1000, resume run, slot samples,
+      // filler step; frames.
+      VtxField f;
+      uint32_t lines = 0;
+      std::vector<uint8_t> frames;
+      double fps = 0;
+      uint32_t nfr = 0;
+      {
+        std::ifstream in(a.vid_bin, std::ios::binary);
         uint32_t h[6] = {};
-        f.read(reinterpret_cast<char *>(h), sizeof h);
-        if (!f || h[0] != 0x42444956u || h[4] > 0x10000u || h[3] + h[4] > 0xc000u ||
-            h[5] > Cpu8822b::kMaxImage - kVidImem)
-          throw std::runtime_error("--vid-bin: bad header");
-        runs.resize(h[1]);
-        f.read(reinterpret_cast<char *>(runs.data()), static_cast<std::streamsize>(runs.size() * 4));
-        fb.resize(h[4]);
-        f.read(reinterpret_cast<char *>(fb.data()), static_cast<std::streamsize>(fb.size()));
-        if (!f)
+        in.read(reinterpret_cast<char *>(h), sizeof h);
+        if (!in || h[0] != 0x42444956u || h[5] != 0)
+          throw std::runtime_error("--vid-bin: bad header (or an IMEM blob, no longer supported)");
+        f.runs.resize(h[1]);
+        in.read(reinterpret_cast<char *>(f.runs.data()), static_cast<std::streamsize>(f.runs.size() * 4));
+        f.dmem.resize(h[4]);
+        in.read(reinterpret_cast<char *>(f.dmem.data()), static_cast<std::streamsize>(f.dmem.size()));
+        if (!in)
           throw std::runtime_error("--vid-bin is short");
+        while (f.dmem.size() % 4)
+          f.dmem.push_back(0);
         lines = h[2];
-        kFb = h[3];
-        imem_blob.resize(h[5]);
-        f.read(reinterpret_cast<char *>(imem_blob.data()), static_cast<std::streamsize>(imem_blob.size()));
-        if (!f)
-          throw std::runtime_error("--vid-bin is short (IMEM blob)");
-        while (fb.size() % 4)
-          fb.push_back(0);
+        f.dmem_off = h[3];
       }
-      if (kRuns + runs.size() * 4 > kFb)
-        throw std::runtime_error("run list too long");
-      uint32_t vf_off = 0, vf_len = 0, vf_n = 0, vf_resume = 0, vf_slot = 0, vf_step = 0;
-      double vf_fps = 0;
-      std::vector<uint8_t> vframes;
       if (!a.vid_frames.empty()) {
-        if (!host_built)
-          throw std::runtime_error("--vid-frames needs --vid-bin");
-        std::ifstream f(a.vid_frames, std::ios::binary);
+        std::ifstream in(a.vid_frames, std::ios::binary);
         uint32_t h[8] = {};
-        f.read(reinterpret_cast<char *>(h), sizeof h);
-        if (!f || h[0] != 0x46444956u || ((h[1] | h[2]) & 3) || !h[2] || !h[3] || !h[4] ||
-            h[1] < kFb || h[1] + h[2] > 0xc000u || h[5] >= runs.size() || h[6] < 1)
+        in.read(reinterpret_cast<char *>(h), sizeof h);
+        if (!in || h[0] != 0x46444956u || !h[3] || !h[4])
           throw std::runtime_error("--vid-frames: bad header");
-        vf_off = h[1]; vf_len = h[2]; vf_n = h[3]; vf_fps = h[4] / 1000.0;
-        vf_resume = h[5]; vf_slot = h[6]; vf_step = h[7];
-        vframes.resize(static_cast<size_t>(vf_len) * vf_n);
-        f.read(reinterpret_cast<char *>(vframes.data()), static_cast<std::streamsize>(vframes.size()));
-        if (!f)
+        f.pic_off = h[1];
+        f.pic_len = h[2];
+        nfr = h[3];
+        fps = h[4] / 1000.0;
+        f.resume_run = h[5];
+        f.slot_samples = h[6];
+        f.fill_step = static_cast<int32_t>(h[7]);
+        frames.resize(static_cast<size_t>(f.pic_len) * nfr);
+        in.read(reinterpret_cast<char *>(frames.data()), static_cast<std::streamsize>(frames.size()));
+        if (!in)
           throw std::runtime_error("--vid-frames is short");
       }
-      reglog.bb_m(0x0808, (1u << 29) | (1u << 28), 0x0);
-      reglog.rf_m(p, 0x00, 0xf0000, 0x2);
-      reglog.rf_m(p, 0x00, 0x1f, static_cast<uint32_t>(a.gain));
-      reglog.rf_m(p, 0x58, 0x2, 0x1);
-      reglog.bb_w(0x0cb0, 0x77777777);
-      reglog.bb_w(0x0eb0, 0x77777777);
-      reglog.bb_m(0x0cb4, 0xffff, 0x7777);
-      reglog.bb_m(0x0eb4, 0xffff, 0x7777);
-      reglog.bb_m(0x0cbc, 0xfff, 0xb);
-      reglog.bb_m(0x0ebc, 0xfff, 0x830);
-      armed = true;
-      const uint32_t v0 = reglog.rf_get(p, 0x58);
-      const int i0 = static_cast<int>((v0 >> 14) & 0x3f), q0 = static_cast<int>((v0 >> 8) & 0x3f);
-      const uint32_t low = v0 & 0xfdu;
-      reglog.rf_m(p, 0xdf, 0x10, 0x1);
-      std::vector<uint32_t> circ(256);
-      for (int k = 0; k < 256; k++) {
-        const double ph = 2.0 * 3.14159265358979323846 * k / 256;
-        const int ii = std::clamp(static_cast<int>(std::lround((a.lok_i0 >= 0 ? a.lok_i0 : i0 + a.lok_ci) + a.lok_radius * std::cos(ph))), 0, 63);
-        const int qq = std::clamp(static_cast<int>(std::lround((a.lok_q0 >= 0 ? a.lok_q0 : q0 + a.lok_cq) + a.lok_radius * std::sin(ph))), 0, 63);
-        circ[static_cast<size_t>(k)] = (0x58u << 20) | (static_cast<uint32_t>(ii) << 14) |
-                                       (static_cast<uint32_t>(qq) << 8) | low;
-      }
-      Cpu8822b cpu(s.reg());
-      std::vector<uint8_t> prog(txvid8822b_bin, txvid8822b_bin + txvid8822b_bin_len);
-      if (!imem_blob.empty()) {
-        if (Cpu8822b::kPrologue + prog.size() > kVidImem)
-          throw std::runtime_error("txvid code overlaps the IMEM blob");
-        prog.resize(kVidImem - Cpu8822b::kPrologue, 0);
-        prog.insert(prog.end(), imem_blob.begin(), imem_blob.end());
-      }
-      cpu.load(prog.data(), prog.size());
-      struct Blk {
-        uint32_t magic, reg, runs, runs_end, limit, t0, elapsed, done, fields, last_us, copies, copy_us, rsv,
-            resume, slot, fill_step;
-      } b{0x54585631u, p ? 0x0e90u : 0x0c90u, 0x80200000u + kRuns,
-          0x80200000u + kRuns + static_cast<uint32_t>(runs.size() * 4), a.fw_count == 100000 ? 0u : a.fw_count,
-          0, 0, 0, 0, 0, 0, 0, 0, 0x80200000u + kRuns + vf_resume * 4, vf_slot, vf_step};
-      cpu.dmem_write(0x1040, circ.data(), circ.size() * 4);
-      cpu.dmem_write(kRuns, runs.data(), runs.size() * 4);
-      if (!fb.empty()) {
-        cpu.dmem_write(kFb, fb.data(), fb.size());
-        std::vector<int8_t> back(fb.size());
-        cpu.dmem_read(kFb, back.data(), back.size());
-        size_t bad = 0, first = 0;
-        for (size_t i = 0; i < fb.size(); i++)
-          if (back[i] != fb[i] && bad++ == 0)
-            first = i;
-        std::printf("{\"ev\":\"fb.verify\",\"bytes\":%zu,\"bad\":%zu,\"first_bad\":\"0x%zx\"}\n", fb.size(), bad,
-                    bad ? kFb + first : 0);
-      }
-      cpu.dmem_write(0x1000, &b, sizeof b);
-      constexpr uint16_t kDdmaCh0 = 0x1200; // SA, DA, CTRL: the firmware starts a CTRL left armed without OWN
-      s.reg().w32(kDdmaCh0 + 8, 0);         // a finished host DDMA leaves its length in CTRL
-      std::printf("{\"ev\":\"armed\",\"mode\":\"fwvid\",\"path\":%d,\"gain\":%d,\"i0\":%d,"
-                  "\"q0\":%d,\"radius\":%d,\"steps\":[%d,%d,%d],\"runs\":%zu,\"limit\":%u}\n",
-                  p, a.gain, i0, q0, a.lok_radius, s_sync, s_black, s_white, runs.size(), b.limit);
-      const uint16_t r80_was = s.reg().r16(0x0080);
-      if (a.cpuclk >= 0)
-        s.reg().w16(0x0080, static_cast<uint16_t>((r80_was & ~0x3000u) | ((a.cpuclk & 3) << 12)));
-      std::printf("{\"ev\":\"cpuclk\",\"r80_was\":\"0x%04x\",\"r80\":\"0x%04x\"}\n", r80_was,
-                  s.reg().r16(0x0080));
+      VtxOpts vo;
+      vo.gain = a.gain;
+      vo.centre_i = a.lok_i0;
+      vo.centre_q = a.lok_q0;
+      VideoTx tx(s, vo);
+      tx.start(f);
+      std::printf("{\"ev\":\"armed\",\"mode\":\"fwvid\",\"gain\":%d,\"radius\":%d,\"runs\":%zu,\"dmem\":%zu,"
+                  "\"frames\":%u}\n", vo.gain, tx.radius(), f.runs.size(), f.dmem.size(), nfr);
       std::fflush(stdout);
-      cpu.start();
-      (void)s.reg().r32(0x0568); // a started CPU can stall at its first MAC access until this read
-      const auto deadline = Clock::now() + std::chrono::duration_cast<Clock::duration>(
-                                             std::chrono::duration<double>(a.seconds));
-      // No DMEM reads while it plays: each host access stretches the line it lands in (~1 us)
-      if (vf_n) {
-        // Frames: stage each frame in the packet buffer, arm DDMA channel 0 without OWN, and let the
-        // firmware run the copy at its next field start (the copy stalls its DMEM accesses).
-        // --vid-bulk: the vendor firmware-download path. A bulk-OUT packet with a TX descriptor (QSEL beacon)
-        // lands in the TX FIFO at the beacon head page; then the DDMA copies it from there.
-        constexpr uint32_t kBcnPage = 0x1e0;            // TXFF page of kStageDmem (0x1878F000)
-        constexpr uint32_t kDesc = 48;
-        uint8_t bulk_ep = 0;
-        uint8_t r550 = 0, r101 = 0, r422 = 0;
-        uint16_t r204 = 0;
-        std::vector<uint8_t> pkt;
-        uint32_t stage_src = Cpu8822b::kStageDmem;
-        if (a.vid_bulk) {
-          libusb_config_descriptor *cd = nullptr;
-          if (libusb_get_active_config_descriptor(libusb_get_device(s.handle()), &cd) == 0) {
-            for (int i = 0; i < cd->bNumInterfaces && !bulk_ep; i++)
-              for (int j = 0; j < cd->interface[i].num_altsetting && !bulk_ep; j++) {
-                const auto &alt = cd->interface[i].altsetting[j];
-                for (int e = 0; e < alt.bNumEndpoints; e++) {
-                  const auto &ep = alt.endpoint[e];
-                  if ((ep.bmAttributes & 3) == LIBUSB_TRANSFER_TYPE_BULK && !(ep.bEndpointAddress & 0x80)) {
-                    bulk_ep = ep.bEndpointAddress;
-                    break;
-                  }
-                }
-              }
-            libusb_free_config_descriptor(cd);
-          }
-          if (!bulk_ep)
-            throw std::runtime_error("--vid-bulk: no bulk OUT endpoint");
-          uint32_t len = kDesc + vf_len, pad = (len % 512u) == 0 ? 8 : 0; // break an exact max-packet multiple
-          pkt.assign(len + pad, 0);
-          uint8_t *d = pkt.data();
-          const uint32_t dw0 = vf_len | ((kDesc + pad) << 16) | (pad ? (1u << 28) : 0); // TXPKTSIZE, OFFSET, PKT_OFFSET
-          const uint32_t dw1 = 0x10u << 8;                                             // QSEL beacon
-          std::memcpy(d, &dw0, 4);
-          std::memcpy(d + 4, &dw1, 4);
-          uint16_t ck = 0;
-          for (int i = 0; i < 16; i++)
-            ck ^= static_cast<uint16_t>(d[2 * i] | (d[2 * i + 1] << 8));
-          std::memcpy(d + 28, &ck, 2);
-          stage_src = 0x18780000u + (kBcnPage << 7) + kDesc + pad;
-          r550 = s.reg().r8(0x0550); r101 = s.reg().r8(0x0101); r422 = s.reg().r8(0x0422); r204 = s.reg().r16(0x0204);
-          s.reg().w8(0x0550, static_cast<uint8_t>((r550 & ~0x08u) | 0x10u)); // beacon function off, no TSF update
-          s.reg().w8(0x0101, static_cast<uint8_t>(r101 | 0x01u));            // ENSWBCN
-          s.reg().w8(0x0422, static_cast<uint8_t>(r422 & ~0x40u));           // EN_BCNQ_DL off
-          std::printf("{\"ev\":\"vid.bulk\",\"ep\":\"0x%02x\",\"page\":\"0x%x\",\"src\":\"0x%08x\",\"pad\":%u,"
-                      "\"r550\":\"0x%02x\",\"r101\":\"0x%02x\",\"r422\":\"0x%02x\",\"r204\":\"0x%04x\"}\n",
-                      bulk_ep, kBcnPage, stage_src, pad, r550, r101, r422, r204);
-        }
-        uint32_t bulk_fail = 0;
-        const auto t_start = Clock::now();
-        const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / vf_fps));
-        auto next = t_start;
-        uint32_t shown = 0, late = 0, waits = 0;
-        double sum_ms = 0, max_wait_ms = 0;
-        while (!g_stop && Clock::now() < deadline) {
-          const auto w0 = Clock::now();
-          while (s.reg().r32(kDdmaCh0 + 8) != 0) { // the previous copy is still pending
-            waits++;
-            if (Clock::now() - w0 > std::chrono::milliseconds(200))
-              throw std::runtime_error("frame copy never acknowledged (firmware not copying?)");
-          }
-          const auto w1 = Clock::now();
-          max_wait_ms = std::max(max_wait_ms, std::chrono::duration<double, std::milli>(w1 - w0).count());
-          const uint8_t *fr = vframes.data() + static_cast<size_t>(shown % vf_n) * vf_len;
-          // Staging stalls the CPU ~5.4 ns per byte (~173 us per 32 KB) wherever it lands; back to back is
-          // least bad for the receiver (smaller or spaced transfers break more lines: README).
-          if (a.vid_bulk) {
-            std::memcpy(pkt.data() + (pkt.size() - vf_len), fr, vf_len);
-            s.reg().w16(0x0204, static_cast<uint16_t>(kBcnPage | 0x8000u)); // beacon head, clear "valid"
-            int got = 0;
-            libusb_bulk_transfer(s.handle(), bulk_ep, pkt.data(), static_cast<int>(pkt.size()), &got, 1000);
-            bool ok = got == static_cast<int>(pkt.size());
-            const auto v0 = Clock::now();
-            while (ok && !(s.reg().r8(0x0205) & 0x80)) // the packet is in the FIFO
-              if (Clock::now() - v0 > std::chrono::milliseconds(50)) ok = false;
-            if (!ok) {
-              if (++bulk_fail > 20) throw std::runtime_error("--vid-bulk: the beacon page never became valid");
-              continue;
-            }
-          } else {
-            s.reg().sram_write(Cpu8822b::kStageDmem, fr, vf_len);
-          }
-          const uint32_t cmd[3] = {stage_src, Cpu8822b::kDmemOcp + vf_off, vf_len};
-          s.reg().block_write(kDdmaCh0, cmd, sizeof cmd); // CTRL (no OWN) lands last
-          sum_ms += std::chrono::duration<double, std::milli>(Clock::now() - w1).count();
-          shown++;
-          next += period;
-          const auto now = Clock::now();
-          if (now > next) { late++; next = now; }
-          else std::this_thread::sleep_until(std::min(next, deadline));
-        }
-        const auto w0 = Clock::now();
-        while (s.reg().r32(kDdmaCh0 + 8) != 0 && Clock::now() - w0 < std::chrono::milliseconds(200)) {}
-        if (a.vid_bulk) {
-          s.reg().w16(0x0204, static_cast<uint16_t>(r204 | 0x8000u));
-          s.reg().w8(0x0422, r422);
-          s.reg().w8(0x0101, r101);
-          s.reg().w8(0x0550, r550);
-        }
-        const double el = std::chrono::duration<double>(Clock::now() - t_start).count();
-        std::printf("{\"ev\":\"vid.frames\",\"bulk_fail\":%u,\"sent\":%u,\"fps\":%.2f,\"target_fps\":%.2f,\"late\":%u,"
-                    "\"bytes\":%u,\"stage_ms_mean\":%.2f,\"wait_ms_max\":%.2f,\"polls\":%u}\n",
-                    bulk_fail, shown, shown / el, vf_fps, late, vf_len, shown ? sum_ms / shown : 0.0, max_wait_ms, waits);
-      } else {
-        while (!g_stop && Clock::now() < deadline)
+      const auto t0 = Clock::now();
+      const auto deadline = t0 + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(a.seconds));
+      const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / (fps ? fps : 1)));
+      auto next = t0;
+      uint32_t sent = 0;
+      while (!g_stop && Clock::now() < deadline) {
+        if (!nfr) {
           std::this_thread::sleep_for(std::chrono::milliseconds(20));
+          continue;
+        }
+        tx.frame(frames.data() + static_cast<size_t>(sent++ % nfr) * f.pic_len); // waits for the previous copy
+        next += period;
+        std::this_thread::sleep_until(std::min(next, deadline));
       }
-      cpu.dmem_read(0x1000, &b, sizeof b);
-      cpu.halt();
-      const double field_us = b.fields ? static_cast<double>(b.last_us) / b.fields : 0.0;
-      std::printf("{\"ev\":\"fwvid\",\"fields\":%u,\"last_us\":%u,\"field_us\":%.3f,"
-                  "\"line_us\":%.4f,\"field_hz\":%.3f,\"done\":%u,\"copies\":%u,\"copy_us\":%u}\n",
-                  b.fields, b.last_us, field_us, field_us / lines, field_us > 0 ? 1e6 / field_us : 0.0,
-                  b.done, b.copies, b.copy_us);
-      reglog.rf_m(p, 0x58, 0x2, 0x0);
-      reglog.bb_m(0x0808, (1u << 29) | (1u << 28), 0x3);
-      reglog.restore();
-      armed = false;
+      const auto st = tx.stop();
+      std::printf("{\"ev\":\"fwvid\",\"fields\":%u,\"field_hz\":%.3f,\"line_us\":%.4f,\"copies\":%u,"
+                  "\"copy_us\":%u,\"frames_sent\":%u}\n",
+                  st.fields, st.field_hz, st.field_hz > 0 && lines ? 1e6 / st.field_hz / lines : 0.0, st.copies, st.copy_us, sent);
     } else if (a.mode == "memprobe") {
       // No RF: how much DMEM / IMEM the embedded CPU's memories hold (tags written, then read back)
       Cpu8822b cpu(s.reg());
@@ -1618,9 +1389,7 @@ int main(int argc, char **argv) {
                  " [--lok-gate 0|1] [--lok-reps N]\n"
                  "       fwlok: [--lok-path 0|1] [--lok-n 16] [--lok-radius 14] [--lok-dir 1|-1]"
                  " [--lok-spin N] --fw-count N\n"
-                 "       fwvid: --fb-file X.pgm (256x120) | --vid-bin F [--vid-frames F [--vid-bulk]] [--lok-path 0|1] [--lok-radius 14]\n"
-                 "              [--lok-i0 I --lok-q0 Q | --lok-ci dI --lok-cq dQ] [--cpuclk 0..3]"
-                 " [--vid-sync-khz -1250] [--vid-black-khz -700] [--vid-white-khz 1250]\n");
+                 "       fwvid: --vid-bin F [--vid-frames F] [--lok-i0 I --lok-q0 Q] (path B, radius 14)\n");
     return 2;
   }
   if (a.mode == "reset")
