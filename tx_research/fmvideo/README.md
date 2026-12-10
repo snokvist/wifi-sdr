@@ -151,6 +151,11 @@ on the carrier (`colour_field.py --zero -40`) gives clean sync pulses.
 | the same, `--bob` (two 263-line fields, second picture one line lower) | no visible difference; dropped |
 | `wsdr_vtx` moving clip from ffmpeg, 30 frames/s | holds lock, tearing as on the test card |
 | the same at 60 frames/s (a copy in every field; 605 copies in 10 s, none failed) | much more tearing |
+| colour card, sync tip on carrier, dev 2.2 (the default; burst 1 of the session below) | best overall |
+| carrier at -30 IRE, dev 2.2 / dev 1.7 at -40 (fable-goggles-review.md proposals) | no better than the default |
+| carrier at -20 IRE, dev 2.2 | black and white: the goggles drop the colour |
+| 60 frames/s with the field loop starting at line 4 (`colour_field.py --loop-start 4`) | judders a lot (worse than line 10) |
+| 30 frames/s, loop at line 4 | ok, no better than line 10 |
 
 The tearing is not line timing: on our RX the sync edges jitter about 22 ns, but a sync separator with a 1 MHz
 low-pass still sees about 44 false sync edges per field (more with a 2.5 MHz low-pass), from the same ripple.
@@ -158,8 +163,19 @@ low-pass still sees about 44 false sync edges per field (more with a 2.5 MHz low
 60 frames/s is worse because of the frame copy: while it runs (~1.1 ms) the CPU waits and the output holds
 at 0 Hz, which in this mode is the sync tip. Each copy field so gets about 17 lines of continuous sync level
 and no line sync right after the equalising pulses; at 30 frames/s only every other field does. **Feed goggles
-at most 30 frames/s.** A split copy would not help (a 9-line hold in every field); starting the copy at vertical
-sync, so the hold merges with it, is the next experiment.
+at most 30 frames/s.** A split copy would not help (a 9-line hold in every field), and starting the copy at
+vertical sync so the hold merges with it made the goggles judder (table). Our own decoder also counts each
+copy's hold as a second vertical sync at 60 frames/s (108 fields where 54 were sent), and not with the loop at
+line 4; that does not help the goggles.
+
+The burst number can be drawn into the picture with `colour_field.py --label N`, which made the session above
+readable on goggles.
+
+**Studio can have both (fable-goggles-review.md).** The grain on the goggles signal is the 5 MHz ripple alone
+(white sits 140 IRE from the carrier instead of 70). A 5 MHz notch on the decoder's discriminator output
+removes it: on hardware captures of the same card, saturation x0.51 -> x0.67 for the goggles signal and
+x0.65 -> x0.66 for mid-grey (`results/notch-compare.png`, kepyur with `KP_N5=5.0`). It belongs in the
+decoder (wsdr-studio), NTSC only (it would cut PAL's 4.43 MHz chroma).
 
 The library and `wsdr_vtx` therefore default to the sync tip on the carrier with 2.2 MHz (the most that fits
 below 2.5 MHz with colour). In wsdr-studio this is grainier and paler (94 % locked, saturation about x0.36 against
@@ -167,9 +183,9 @@ x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for
 (`results/studio-goggles-vs-midgrey.png`: default left, `--mid-grey` right; `results/studio-goggles-moving.png`).
 
 ## Next steps
-- Goggles at 60 frames/s: start the field loop (and so the copy) at line 4, so the copy's hold at the sync
-  tip merges with vertical sync (goggles mode only: with mid-grey the hold would replace vertical sync).
-  The split copy (fable-quality-review.md) is dropped: it would hold at sync level in every field.
+- wsdr-studio: a 5 MHz notch in the NTSC video decoder (above); then the goggles default also suits studio.
+- Goggles at 60 frames/s would need line sync during the frame copy (the CPU waits on the DDMA today);
+  the split copy and the line-4 loop start did not help.
 - Less tearing and better colour on goggles without losing lock (fable-goggles-review.md).
 
 ## Tools

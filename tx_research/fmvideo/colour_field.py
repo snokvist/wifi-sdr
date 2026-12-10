@@ -5,7 +5,7 @@ chip (measured), 226.5 subcarrier cycles. 240 picture lines, each its own buffer
 (2 variants). 262 equal lines, progressive. Levels as fpv_sim (sync -40, setup 7.5, white 100, burst 20 IRE)."""
 import argparse, subprocess, sys
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from vidcomp import Field, write_frames
 
@@ -16,6 +16,8 @@ ap.add_argument('--G', type=float, default=2.0)
 ap.add_argument('--dev', type=float, default=2.5, help='sync tip to white, MHz')
 ap.add_argument('--zero', type=float, default=30, help='IRE level at the carrier (0 Hz, no phase steps, no 5 MHz ripple)')
 ap.add_argument('--bob', action='store_true', help='two 263-line fields, the second one line lower: the 1.42 MHz alias flips from field to field (at most 30 frame updates/s; no visible gain on goggles)')
+ap.add_argument('--loop-start', type=int, default=10, choices=(4, 10), help='line the field loop (and a frame copy) starts at: 4 = first broad pulse, so in goggles mode (--zero -40) the copy\'s hold at the sync tip merges with vertical sync; the picture stays at line 10 + slot lines')
+ap.add_argument('--label', help='large text in the top left corner of the picture (e.g. a test number)')
 ap.add_argument('--invert', action='store_true', help='negative FM polarity (white below the carrier)')
 ap.add_argument('--tline', type=float, default=63.2765)
 ap.add_argument('--cyc', type=float, default=226.5)
@@ -71,6 +73,16 @@ else:
     im = Image.fromarray((img * 255).astype(np.uint8)); d = ImageDraw.Draw(im)
     d.rectangle([50, 196, 186, 222], fill=(0, 0, 0)); d.text((62, 204), '8812BU  COLOUR', fill=(255, 255, 255))
     img = np.asarray(im, np.float32) / 255
+def stamp(x):                                   # --label: white on a black box, top left
+    im = Image.fromarray((x * 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    try: font = ImageFont.truetype('DejaVuSans-Bold.ttf', 56)
+    except OSError: font = ImageFont.load_default()
+    l, t, r, b = d.textbbox((12, 6), a.label, font=font)
+    d.rectangle([l - 8, t - 6, r + 8, b + 6], fill=(0, 0, 0)); d.text((12, 6), a.label, font=font, fill=(255, 255, 255))
+    return np.asarray(im, np.float32) / 255
+if a.label:
+    img = stamp(img)
+    if frames is not None: frames = np.stack([stamp(f) for f in frames])
 Image.fromarray((img * 255).astype(np.uint8)).save(a.out + '.card.png')
 
 k = a.dev * 1e6 / 140.0
@@ -120,13 +132,15 @@ def pic_bufs(im):                               # buffer key -> line B bytes for
             out[key(i)] = line(10 + a.slot_lines + i, 'pic', im[rows(i)].mean(0))[1][1]
     return out
 bufs = pic_bufs(img)
-# The field loop starts at line 10, right after vertical sync: the firmware runs a frame copy at the loop
-# start, then resumes at line P0L (= 10 + slot lines) after a filler, so the copy replaces the slot's lines.
+# The field loop starts at line 10 (right after vertical sync; --loop-start 4: at its first broad pulse). The
+# firmware runs a frame copy at the loop start, then resumes slot-lines later after a filler, so the copy
+# replaces the slot's lines; the picture starts at P0L.
 P0L = 10 + a.slot_lines
 assert P0L + H + a.bob <= 263, 'picture plus copy slot do not fit in 262 lines'
+assert a.loop_start + a.slot_lines <= P0L
 def field(off, shift, last):                    # off: line offset for the subcarrier phase; shift: picture lines down
     p0 = P0L + shift
-    for l in list(range(10, last + 1)) + list(range(1, 10)):
+    for l in list(range(a.loop_start, last + 1)) + list(range(1, a.loop_start)):
         if l <= 3 or 7 <= l <= 9: F.add(line(l + off, 'eq'))
         elif l <= 6: F.add(line(l + off, 'broad'))
         elif l < p0 or l >= p0 + H: F.add(line(l + off, 'blank'))
@@ -135,7 +149,7 @@ if a.bob:  # 263 x 226.5 cycles: the subcarrier inverts from field to field; the
     field(0, 0, 263); field(263, 1, 263)
 else:
     field(0, 0, 262)
-RESUME = 2 * (P0L - 10)                         # run index of line P0L (two runs per line)
+RESUME = 2 * a.slot_lines                       # run index of the line after the slot (two runs per line)
 SLOT = round(a.slot_lines * a.tline / (TS * 1e6) - a.slot_trim)
 FILL = int(step(0)) & 0xffffffff                # blank level
 info = F.build(a.out + '.vidb')
