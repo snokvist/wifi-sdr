@@ -255,7 +255,7 @@ receive side: one adapter transmits a known picture or video, a second one decod
 wsdr-studio's video tap). The embedded CPU rotates the RF LO-leak IDAC vector at 5 MS/s (single-sideband FM);
 frames are uploaded over bulk OUT and copied in during vertical blanking. Expect a recognisable, grainy picture
 (258 x 230, 60 fields/s, up to 60 new frames/s; ~92 % of lines locked at 1 m, gain 20); with `--colour`, pale
-and textured colour. Analog FPV goggles lock with some tearing at up to 30 frames/s (more at 60), sharper in
+and textured colour. Analog FPV goggles lock with occasional tears at up to 30 frames/s (more at 60), sharper in
 black and white; `--mid-grey` gave a cleaner colour picture in wsdr-studio, but goggles do not lock to it.
 Details and measurements: [tx_research/fmvideo/README.md](tx_research/fmvideo/README.md).
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// NtscComposer: see ntsc_compose.h. Arithmetic follows colour_field.py step by step (float for the picture's
-// Y/U/V as numpy's float32, double for phases and levels, round half to even) so both give the same bytes.
+// NtscComposer: see ntsc_compose.h. Levels and arithmetic follow colour_field.py step by step (float for the
+// picture's Y/U/V as numpy's float32, double for phases and levels, round half to even); the line layout differs
+// since 2026-12-11.
 #include "ntsc_compose.h"
 
 #include <algorithm>
@@ -23,18 +24,25 @@ constexpr int kFieldLines = 262;
 constexpr double kPi = 3.14159265358979323846;
 constexpr int kW = NtscComposer::kWidth, kH = NtscComposer::kLines;
 constexpr int kShare = 2;              // picture lines per buffer
-constexpr int kSlotLines = 18;         // blank lines after vertical sync that a frame copy replaces
-constexpr int kNa = kSamples - (20 + kW); // samples in run A
-constexpr int kFp = kNa - 27;          // front porch
-constexpr int kBuf = kSamples - kNa;   // run B: burst 12, porch 8, picture
+constexpr int kSlotLines = 19;         // blank lines after vertical sync that a frame copy replaces
+// Run switches sit at the sync's edges (ntsc_compose.h): [A: sync][B: breezeway 5, burst 12, porch 8, picture,
+// front porch 10].
+constexpr int kNa = 20;                // samples in run A (the sync)
+constexpr int kP0 = kNa + 25;          // first picture sample
+constexpr int kBuf = kSamples - kNa;   // run B: one buffer per picture line
+constexpr int kHalf = 155;             // second pulse of an equalising / broad line: half a line after the first
 constexpr int kKeys = (kH - 1) / (2 * kShare) * 2 + 2; // picture buffers
-static_assert(kFp >= 4 && 10 + kSlotLines + kH <= kFieldLines + 1, "picture and copy slot must fit a line and a field");
+static_assert(kP0 + kW + 10 == kSamples && 10 + kSlotLines + kH <= kFieldLines + 1,
+              "picture and copy slot must fit a line and a field");
 static_assert(kKeys * kBuf % 4 == 0, "the picture region must be whole words");
 enum Kind { kEq, kBroad, kBlank, kPic };
 
 // Picture line i is shown from buffer buf_key(i); lines i and i+2 (same subcarrier phase) share one. Without
 // colour the phase does not matter, so lines i and i+1 do: no zigzag on edges (A A B B, not A B A B).
 constexpr int buf_key(int i, bool mono) { return mono ? i / kShare : i / (2 * kShare) * 2 + i % 2; }
+
+// Run A of a line: the sync, or an equalising / broad line's first pulse (8 / 132 writes + the two holds).
+constexpr int run_a(int kind) { return kind == kEq ? 8 : kind == kBroad ? 132 : kNa; }
 
 } // namespace
 
@@ -54,7 +62,7 @@ NtscComposer::NtscComposer(const NtscOpts &o)
   const double fsc = kCycles / (kTline * 1e-6);
   for (int par = 0; par < 2; par++)
     for (int n = 0; n < kSamples; n++) {
-      const double w = 2 * kPi * fsc * ((n - kFp) * kTs) + kPi * par;
+      const double w = 2 * kPi * fsc * (n * kTs) + kPi * par;
       _sin[par][n] = std::sin(w);
       _cos[par][n] = std::cos(w);
     }
@@ -71,22 +79,23 @@ std::vector<int8_t> NtscComposer::line_steps(int l, int kind, const float *rgb) 
   std::vector<double> v(kSamples, 0.0);
   if (kind == kEq || kind == kBroad) {
     const int len = kind == kEq ? 12 : 135;
-    for (int c : {kFp, kFp + 156})
-      for (int n = c; n < std::min(c + len, kSamples); n++)
-        v[n] = -40;
-  } else {
-    for (int n = kFp; n < kFp + 24; n++)
+    for (int n = 0; n < run_a(kind); n++)
       v[n] = -40;
-    for (int n = kNa; n < kNa + 12; n++)
+    for (int n = kHalf; n < std::min(kHalf + len, kSamples); n++)
+      v[n] = -40;
+  } else {
+    for (int n = 0; n < kNa; n++)
+      v[n] = -40;
+    for (int n = kNa + 5; n < kNa + 17; n++)
       v[n] = _G * 20 * -sn[n];
     if (kind == kPic) {
-      const int p0 = kNa + 20;
       for (int x = 0; x < kW; x++) {
         const float r = rgb[3 * x], g = rgb[3 * x + 1], b = rgb[3 * x + 2];
         const float y = r * 0.299f + g * 0.587f + b * 0.114f;
         const float u = 0.492f * (b - y), vv = 0.877f * (r - y);
-        v[p0 + x] = 7.5 + 92.5 * (static_cast<double>(y) +
-                                  _G * (static_cast<double>(u) * sn[p0 + x] + static_cast<double>(vv) * cs[p0 + x]));
+        v[kP0 + x] = 7.5 + 92.5 * (static_cast<double>(y) +
+                                  _G * (static_cast<double>(u) * sn[kP0 + x] +
+                                        static_cast<double>(vv) * cs[kP0 + x]));
       }
     }
   }
@@ -133,11 +142,12 @@ VtxField NtscComposer::field(const uint8_t *rgb) const {
     const int kind = (l <= 3 || (l >= 7 && l <= 9)) ? kEq : l <= 6 ? kBroad
                      : (l < p0l || l >= p0l + kH) ? kBlank : kPic;
     const auto st = line_steps(l, kind == kPic ? kBlank : kind, nullptr);
-    segs.push_back({-1, std::vector<int8_t>(st.begin(), st.begin() + kNa)});
+    const int a = run_a(kind);
+    segs.push_back({-1, std::vector<int8_t>(st.begin(), st.begin() + a)});
     if (kind == kPic)
       segs.push_back({buf_key(l - p0l, mono()), {}});
     else
-      segs.push_back({-1, std::vector<int8_t>(st.begin() + kNa, st.end())});
+      segs.push_back({-1, std::vector<int8_t>(st.begin() + a, st.end())});
   }
   VtxField f;
   f.dmem_off = (VtxField::kRuns + 4 * static_cast<uint32_t>(segs.size()) + 0x3f) & ~0x3fu;
