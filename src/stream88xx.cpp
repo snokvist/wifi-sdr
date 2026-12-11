@@ -423,8 +423,8 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
                  std::to_string(pl) + " desc " + hex12(pd);
         };
         // A packet freed by an RX DMA pulse, with its start twice: put back together before anything else
-        // here, which would take its first transfer for a piece of a cut packet.
-        if (part < 4 && d.len == kFull) {
+        // here, which would take its first transfer for a piece of a cut packet. (With the pulse off there are none.)
+        if (_c.rxdma_pulse_us && part < 4 && d.len == kFull) {
           std::memcpy(mend.data(), d.data, kFull);
           rd.release();
           if (!next(d, _c.pkt_timeout_ms)) {
