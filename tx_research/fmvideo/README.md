@@ -113,9 +113,7 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
   as the TX noise rises with the tone, so picture noise falls only about 4 dB. Frame copies and the 6-bit
   rounding are not causes; the card's measured null (`--centre 15,20.86`) helps only about 1.3 dB.
 - **Saturated colours:** at G 1.3 they swing down to the sync tip (ffmpeg testsrc2: 43 % of pixels below
-  -20 IRE) and studio's decoder lost line lock on it, twice; `--mono` (no burst or chroma) held lock (0.93) and
-  is sharper; the diagonal hatch, plainer in mono, is the leftover carrier's beat (2026-12-11,
-  `results/mono-ab.png`).
+  -20 IRE) and studio's decoder lost line lock on it, twice; `--mono` held lock (below).
 - **Deviation:** 2.2 MHz sync tip to white (2.5 MHz with `--mid-grey`) against a real VTX's about 8 MHz.
 - **Stripes:** the 1.42 MHz alias shows on coloured areas. Only a faster write clock would cure it, and none was
   found.
@@ -195,6 +193,20 @@ x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for
 - The IQK engine's calibration tone (`wsdr_cu nctltone`) is a 5.89 ms one-shot; its frequency is
   `0x1b2c[11:0]` x 156.25 kHz. Holding or steering it is untested; the best case is B/W at 3.81 MS/s.
 - Source review, results and the untested leads: `fable-8822c-review.md`. The 8822B stays the transmitter.
+
+## Black and white (`--mono`, 2026-12-11)
+No burst or chroma (G = 0). Bench A/B at ch 161, decoded by studio's kepyur, chosen for what also helps goggles
+(not tried on goggles yet): `results/mono-ab.png` (against colour), `results/mono-improve.png` (below).
+- **Against colour:** held lock (0.93) on testsrc2, where colour lost it; sharper, no colour fringes or speckle.
+  The diagonal hatch, plainer in mono, is the leftover carrier's beat; kepyur low-passes brightness either way.
+- **Adjacent lines share a buffer** (l, l+1 instead of l, l+2, which only colour's subcarrier phase needs):
+  diagonal edges no longer stair-step; same 115 buffers and copy time. Mono default.
+- **White at 2.0 MHz instead of 2.2:** at gain 0, FM clicks on white about 4x fewer (13 to 3.5 per ms, twice),
+  for ~0.8 dB more noise; no visible change in studio at gain 20. Mono default.
+- **Circle centre:** this card's null is about `--centre 15.2,21.2`: the leftover carrier went to -33 dB
+  against the tone (twice), against -24 / -20 dB for the default (the LOK value, which varies between starts)
+  and -27 dB at 15,20.86; brightness noise 1.1-2.6 dB lower than the default, the diagonal hatch gone. Per
+  card, so not a default: pass it on this card (also in colour).
 
 ## Next steps
 - Goggles at 60 frames/s would need line sync during the frame copy (the CPU waits on the DDMA today);

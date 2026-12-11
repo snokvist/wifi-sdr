@@ -50,7 +50,8 @@ int usage() {
                "  --invert: negative FM polarity (white below the carrier)\n"
                "  --mid-grey: mid-grey on the carrier instead of the sync tip: a cleaner picture in wsdr-studio, but\n"
                "    analog goggles do not lock\n"
-               "  --mono: black and white (no colour burst or chroma)\n"
+               "  --mono: black and white: no colour burst or chroma, so saturated colours cannot pull the picture\n"
+               "    down to sync; adjacent lines share a buffer (sharper edges) and white is 2.0 MHz up (fewer clicks)\n"
                "Experimental analog FM video TX (NTSC colour) from an RTL8812BU. Transmitting needs a licence in\n"
                "many places.\n");
   return 2;
