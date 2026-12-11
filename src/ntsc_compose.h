@@ -6,8 +6,10 @@
 //
 // Line: 313 writes = 63.2765 us on the chip = 226.5 subcarrier cycles, so the subcarrier flips 180 deg from
 // line to line. [A: sync 20; shared][B: breezeway 5, burst 12, porch 8, picture width, front porch 10; one
-// buffer per picture line]. Each switch between runs holds the phase at the carrier for 0.34 us, so both sit
-// at the sync's edges; burst and picture share B because the time between two pixel runs jitters.
+// buffer per picture line]. Each switch between runs holds the phase at the carrier (the sync tip) for 0.3375 us,
+// so both sit at the sync's edges and only lengthen it; elsewhere a hold was a false sync edge that tore the
+// goggles' picture (README). With mid_grey the holds are 30 IRE bumps beside a 4 us sync. Burst and picture
+// share B because the time between two pixel runs jitters.
 // Field: 262 equal lines, progressive, 60.32 Hz, played from line 10 (after vertical sync) so a frame copy
 // replaces the 19 blank lines there; the picture follows. Lines l and l+2 have the same subcarrier
 // phase, so they share one buffer (a full-width picture then fits the 48 KB of DMEM); without colour (G = 0)

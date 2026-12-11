@@ -131,8 +131,8 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
 ## The library form (2026-12-10)
 - `src/vtx.{h,cpp}` (`VideoTx`), `src/ntsc_compose.{h,cpp}` (`NtscComposer`, byte-identical to
   `colour_field.py --G 1.3 --width 258 --lines 230 --share 2 --dev 2.2 --zero -40` on a test frame, also with
-  `--invert`, and with `--dev 2.5 --zero 30` for `mid_grey`, until the run switches moved to the sync's edges
-  on 2026-12-11; see Goggles) and `src/wsdr_vtx.cpp`.
+  `--invert`, and with `--dev 2.5 --zero 30` for `mid_grey`, before the 2026-12-11 line layout; see Goggles)
+  and `src/wsdr_vtx.cpp`.
   `wsdr_txprobe fwvid` is now a thin front end over `VideoTx` for `.vidb`/`.vidf` files from the Python composer
   (still gated by `lab/`); its register writes are no longer in txprobe's journal.
 - Plan review (fable-plan-review.md) changes taken: `frame()` waits for the pending copy (no drops at 60/s);
@@ -170,8 +170,7 @@ on the carrier (`colour_field.py --zero -40`) gives clean sync pulses.
 | `wsdr_vtx` colour against black and white, clip and testsrc2, default and measured centre (2026-12-11, two runs) | all much alike with some tearing; black and white clearly sharper; centre no visible difference; colour held lock on testsrc2 |
 | `wsdr_vtx` with the run switches at the sync's edges, against the old layout (2026-12-11, three bursts each, DVR recordings) | far less tearing (below) |
 
-**The tearing came from the run switches** (2026-12-11; found by a review of our captures, then confirmed on
-goggles). Each switch between a line's two pixel runs holds the phase for 0.3375 µs at the carrier: the sync
+**The tearing came from the run switches.** Each switch between a line's two pixel runs holds the phase for 0.3375 µs at the carrier: the sync
 tip. In the old layout one such hold sat 2 µs before every sync, after the last pixel, so a sync separator took
 it for the sync edge on some lines and not on others, depending on how bright the picture's right edge was:
 those lines shifted 2 µs. The library now puts both switches at the sync's edges, [A: sync 20][B: breezeway 5,
@@ -184,7 +183,6 @@ burst 12, porch 8, picture 258, front porch 10], where the holds only lengthen t
 - **Bench decode** (kepyur, gain 20, `results/sync-runs-ab.png`): lock unchanged (0.92 in black and white and
   in colour); colour hue and saturation unchanged. `--mid-grey --colour` drifts in hue in both layouts.
 - **Cost:** the picture region grows to 33,988 bytes (copy 1142 µs), so the copy slot is 19 lines.
-  `colour_field.py` keeps the old layout.
 - Line timing was never the cause: on our RX the sync edges jitter about 22 ns.
 
 60 frames/s is worse because of the frame copy: while it runs (~1.1 ms) the CPU waits and the output holds
