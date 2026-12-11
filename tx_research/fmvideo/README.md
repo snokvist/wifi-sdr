@@ -186,7 +186,8 @@ burst 12, porch 8, picture 258, front porch 10], where the holds only lengthen t
 - Line timing was never the cause: on our RX the sync edges jitter about 22 ns.
 
 60 frames/s is worse because of the frame copy: while it runs (~1.1 ms) the CPU waits and the output holds
-at 0 Hz, which in this mode is the sync tip. Each copy field so gets about 17 lines of continuous sync level
+at 0 Hz, which in this mode is the sync tip. Each copy field so gets about 17 lines (18 since the 2026-12-11
+layout) of continuous sync level
 and no line sync right after the equalising pulses; at 30 frames/s only every other field does. **Feed goggles
 at most 30 frames/s.** A split copy would not help (a 9-line hold in every field), and starting the copy at
 vertical sync so the hold merges with it made the goggles judder (table). Our own decoder also counts each
