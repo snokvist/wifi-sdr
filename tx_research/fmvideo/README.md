@@ -183,6 +183,13 @@ below 2.5 MHz with colour). In wsdr-studio this is grainier and paler (94 % lock
 x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for a digital receiver
 (`results/studio-goggles-vs-midgrey.png`: default left, `--mid-grey` right; `results/studio-goggles-moving.png`).
 
+## RTL8812CU (8822C): tried and dropped (2026-12-11)
+- The CPU's register stores take 262.5 ns each (`wsdr_cu rfrate`), to RF 0x58 and to any BB register alike:
+  slower than the 8822B's 200 ns, so the IDAC method would be worse there.
+- The IQK engine's calibration tone (`wsdr_cu nctltone`) is a 5.89 ms one-shot; its frequency is
+  `0x1b2c[11:0]` x 156.25 kHz. Holding or steering it is untested; the best case is B/W at 3.81 MS/s.
+- Source review, results and the untested leads: `fable-8822c-review.md`. The 8822B stays the transmitter.
+
 ## Next steps
 - wsdr-studio: a 5 MHz notch in the NTSC video decoder (above); then the goggles default also suits studio.
 - Goggles at 60 frames/s would need line sync during the frame copy (the CPU waits on the DDMA today);
