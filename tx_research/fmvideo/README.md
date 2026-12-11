@@ -166,7 +166,7 @@ on the carrier (`colour_field.py --zero -40`) gives clean sync pulses.
 | carrier at -20 IRE, dev 2.2 | black and white: the goggles drop the colour |
 | 60 frames/s with the field loop starting at line 4 (`colour_field.py --loop-start 4`) | judders a lot (worse than line 10) |
 | 30 frames/s, loop at line 4 | ok, no better than line 10 |
-| `wsdr_vtx` colour against black and white, clip and testsrc2, default and measured centre (2026-12-11, two runs) | all much alike with some tearing; black and white clearly sharper; colour held lock on testsrc2 |
+| `wsdr_vtx` colour against black and white, clip and testsrc2, default and measured centre (2026-12-11, two runs) | all much alike with some tearing; black and white clearly sharper; centre no visible difference; colour held lock on testsrc2 |
 
 The tearing is not line timing: on our RX the sync edges jitter about 22 ns, but a sync separator with a 1 MHz
 low-pass still sees about 44 false sync edges per field (more with a 2.5 MHz low-pass), from the same ripple.
@@ -190,8 +190,9 @@ decoder (wsdr-studio), NTSC only (it would cut PAL's 4.43 MHz chroma).
 
 The library and `wsdr_vtx` therefore default to the sync tip on the carrier with 2.2 MHz (the most that fits
 below 2.5 MHz with colour; `wsdr_vtx` now sends black and white unless `--colour`, below). In wsdr-studio
-this is grainier and paler (94 % locked, saturation about x0.36 against x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for a digital receiver
-(`results/studio-goggles-vs-midgrey.png`: default left, `--mid-grey` right; `results/studio-goggles-moving.png`).
+this is grainier and paler (94 % locked, saturation about x0.36 against x0.73); `wsdr_vtx --mid-grey --colour`
+(`NtscOpts::mid_grey`) restores the old signal for a digital receiver (`results/studio-goggles-vs-midgrey.png`:
+default left, `--mid-grey` right; `results/studio-goggles-moving.png`).
 
 ## RTL8812CU (8822C): tried and dropped (2026-12-11)
 - The CPU's register stores take 262.5 ns each (`wsdr_cu rfrate`), to RF 0x58 and to any BB register alike:
@@ -202,7 +203,7 @@ this is grainier and paler (94 % locked, saturation about x0.36 against x0.73); 
 
 ## Black and white (the `wsdr_vtx` default, 2026-12-11; `--colour` for colour)
 No burst or chroma (G = 0); line sharing and 2.0 MHz white (below) come with it, chosen for what also helps
-goggles. On goggles it looked like colour but clearly sharper, all with some tearing (table above), so it is
+goggles. On goggles it looked much like colour but clearly sharper, all with some tearing (table above), so it is
 the default. Bench A/B at ch 161, decoded by studio's kepyur: `results/mono-ab.png`
 (against colour), `results/mono-improve.png` (below).
 - **Against colour:** held lock (0.93) on testsrc2, where colour lost it; sharper, no colour fringes or speckle.
