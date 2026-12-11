@@ -15,6 +15,10 @@ namespace wsdr {
 
 using clk = std::chrono::steady_clock;
 
+// How long the onboard program lets a C2H request stay pending before it frees the RX-DMA stall with an RX DMA
+// pulse (StreamCfg::rxdma_pulse_us): the engine takes a 16 KiB packet in 38..49 us at USB 3.
+constexpr unsigned kRxdmaPulseUs = 100;
+
 double utc_now() {
   return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
@@ -430,6 +434,7 @@ void Receiver::worker() {
   bool after_fault = false; // the last run ended on a fault and was not followed by a re-open or a failed retune
   uint32_t fault_cfg = 0;    // the settings generation of the run that faulted
   unsigned short_depth = 0; // the last shortfall of posted transfers reported
+  bool stall_seen = false;  // a run of this worker met the RX-DMA stall (StreamCfg::rxdma_pulse_us, below)
   while (_active) {
     // Let a burst of setter calls settle before restarting.
     for (;;) {
@@ -535,6 +540,13 @@ void Receiver::worker() {
     // link's time (an unmeasured USB 2 link) it ships every bank, as before.
     if (const double ship = _caps.superspeed ? kShipUsb3Us : _caps.ship_us * kShipMargin; ship > 0)
       c.skip_late_us = std::max(5.0, Stream8822b::kBankSamples / fs * 1e6 - c.guard_us - ship);
+    // The onboard program frees the RX-DMA stall inside the bank, with no restart, once this host has shown it.
+    // Not from the start: on a host that does not stall, the pulse can only fall on a packet that is merely slow,
+    // which then comes out in pieces (MEASURED by fpvDROID on an LG G7+ at 20 MS/s: with the pulse from the start
+    // 3 runs of 4 had restarts, one failing start after start; with the pulse once a run had met the stall, it ran
+    // again 0.3 and 1.8 s after its two). The first stall costs the restart it costs now. It stays on across sweep
+    // steps and in-place re-opens.
+    c.rxdma_pulse_us = stall_seen && !_caps.cu && _caps.superspeed ? kRxdmaPulseUs : 0;
     c.on_drop = [&](uint32_t, const std::string &) {
       std::lock_guard<std::mutex> l(_m);
       _st.drops++;
@@ -631,9 +643,16 @@ void Receiver::worker() {
       std::fprintf(stderr, "receiver: usbfs memory ran short, %u of %d bulk-IN transfers posted (usbcore.usbfs_memory_mb)\n",
                    ss.depth, c.depth);
     }
+    if (ss.stalls && !stall_seen && !_caps.cu && _caps.superspeed) {
+      stall_seen = true;
+      std::fprintf(stderr, "receiver: RX-DMA stall; from the next start the chip frees it itself (an RX DMA pulse "
+                           "after %u us)\n", kRxdmaPulseUs);
+    }
     {
       std::lock_guard<std::mutex> l(_m);
       _st.start_retries += ss.start_retries;
+      _st.rxdma_stalls += ss.stalls;
+      _st.rxdma_pulses += ss.rx_pulses;
       if (step_done && !grid && _sweep_id == sweep_id && !_sweep.empty() && ++_sweep_step >= _sweep.size()) {
         _sweep_step = 0;
         _sweep_pass++;

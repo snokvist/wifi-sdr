@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <thread>
 
 #include "bulkin88xx.h"
 #include "c2h88xx.h"
@@ -33,6 +34,7 @@ constexpr uint32_t kBankC2h[2] = {0x16000u, 0x06000u}; // TXFF 0x20000 / 0x30000
 constexpr uint8_t kSentinel[8] = {0xE1, 0xF1, 0x47, 0x5E, 0xA5, 0xA5, 0xA5, 0xA5}; // stream8822b.S
 
 constexpr unsigned kStartRetries = 2;
+constexpr int kFull = 16384; // a whole bulk-IN transfer (the size run() gives its InOrderReader)
 
 size_t chunk_off(int k) { return Stream8822b::kPrefix + static_cast<size_t>(k) * Stream8822b::kChunk; }
 
@@ -74,6 +76,49 @@ std::string chip_state(Reg &r, Cpu8822b &cpu) {
   }
 }
 
+// The same at a stall mid-stream, from registers alone: cpu.dmem_read moves the SRAM window with host register
+// writes, which while the CPU runs may take the data of the last control-IN transfer instead (live gain, below).
+std::string reg_state(Reg &r) {
+  try {
+    char b[96];
+    std::snprintf(b, sizeof b, "; now %u r294 %08x r7c0 %08x", r.r32(0x0568), r.r32(0x0294), r.r32(0x07C0));
+    return b;
+  } catch (const std::exception &e) {
+    return std::string("; state unreadable: ") + e.what();
+  }
+}
+
+// The RX-DMA stall (FINDINGS): no packet for a whole timeout, yet the request last written to 0x294 is still
+// pending (BIT16), where a working engine takes one in ~40 us. Read twice, apart.
+bool c2h_pending(Reg &r) {
+  try {
+    if (!(r.r32(0x0294) & 0x10000u))
+      return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    return (r.r32(0x0294) & 0x10000u) != 0;
+  } catch (...) {
+    return false; // the chip does not answer: not this (an unplug, which the Receiver reports as Lost)
+  }
+}
+
+// A packet the onboard program freed with an RX DMA pulse (SEND in stream8822b.S) comes with K bytes before it,
+// K a multiple of the 1024-byte USB packet: what had left the chip by then, the packet's own start. The transfer
+// then fills up (16384 bytes, the packet's descriptor at K) and the rest of the packet comes as one of K - 8 bytes.
+// MEASURED (fpvDROID, Pixel 8 Pro at 20 MS/s): K is 8192 for a stalled packet (97 % of the stalls are at a bank's
+// first packet), and 5120..14336 where the pulse came on a packet that was only slow; in every case recorded the
+// bytes before K were the packet's own start. K = 15360 is also what a packet the chip cut short of its last 1016
+// bytes looks like, with no pulse: then the bytes before K are another packet's, and the check below refuses it.
+// two: the full transfer with the rest (len2 bytes) right after it; desc12: the data descriptor's first 12 bytes.
+// Returns K (the packet starts at two + K), or 0: not such a packet.
+int pulsed_packet_at(const uint8_t *two, int len2, const uint8_t *desc12) {
+  const int k = len2 + 8;
+  if (k < 1024 || k > kFull - 1024 || k % 1024 != 0 || std::memcmp(two + k, desc12, 12) != 0)
+    return 0;
+  if (std::memcmp(two, two + k, static_cast<size_t>(std::min(k, kFull - k))) != 0)
+    return 0; // the bytes before K are not this packet's start (at 15360: the packet before, cut short)
+  return k;
+}
+
 } // namespace
 
 StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const BankInfo &)> &on_bank,
@@ -89,7 +134,7 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
   LaRingCfg la_cfg = _c.la;
   la_cfg.filter_rx = false; // rx->apply(true) sets the same MAC RX path just before each configure()
   Cpu8822b cpu(r);
-  InOrderReader rd(_s.handle(), _s.context(), _c.depth);
+  InOrderReader rd(_s.handle(), _s.context(), _c.depth, kFull); // (pulsed_packet_at: a transfer fills at kFull)
   const uint32_t period5 = 512u << (_c.la.rate_sel + _c.clk_shift);
   const int32_t guard5 = _c.guard_us * 5;
   // StreamCfg::skip_late_us in fifths (never in gapped mode, where every round starts afresh)
@@ -102,6 +147,7 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
   desc(data_desc, kChunk);
   desc(trl_desc, kTrailerPayload);
   std::vector<uint8_t> bank(kBankBytes);
+  std::vector<uint8_t> mend(2 * kFull); // a packet freed by an RX DMA pulse, as it came (pulsed_packet_at)
   bool seen[2] = {false, false};
   const auto t0 = clk::now();
   Marks *mk = _c.marks;
@@ -233,9 +279,9 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
     std::memcpy(trl, trl_desc, 24);
     r.sram_write(kTrailerOcp, trl, sizeof trl);
 
-    // +0x34 skip5, +0x38 the banks skipped
+    // +0x28 the RX DMA pulse limit (us), +0x2C its clock, +0x30 the pulses given, +0x34 skip5, +0x38 the banks skipped
     uint32_t state[15] = {0, 0, 0, 0, 0, _c.synthetic ? 0u : 1u, period5, static_cast<uint32_t>(guard5), 0,
-                          _c.gapped ? 1u : 0u, 0, 0, 0, skip5, 0};
+                          _c.gapped ? 1u : 0u, _c.rxdma_pulse_us, 0, 0, skip5, 0};
     std::memcpy(&state[8], data_desc, 4);
     cpu.dmem_write(kStateOff, state, sizeof state);
     uint32_t rec[2][16] = {};
@@ -348,34 +394,80 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
             stopped = true;
             break;
           }
-          const std::string why = first ? chip_state(r, cpu) : ""; // mid-stream the chip may not answer
+          // counted, so that the Receiver has the onboard program free the stall itself from the next run on
+          // (StreamCfg::rxdma_pulse_us)
+          const bool stalled = c2h_pending(r);
+          st.stalls += stalled;
+          // mid-stream the chip may not answer (unless it just did), and its DMEM is not read while the CPU runs
+          const std::string why = first ? chip_state(r, cpu) : stalled ? reg_state(r) : "";
           if (retry) {
-            std::fprintf(stderr, "stream: no first packet in %u ms, starting again%s\n", first_ms, why.c_str());
+            std::fprintf(stderr, "stream: no first packet in %u ms%s, starting again%s\n", first_ms,
+                         stalled ? " (RX-DMA stall)" : "", why.c_str());
             st.start_retries++;
             cpu.halt();
             rd.stop();
             start(true);
             continue;
           }
-          throw std::runtime_error("no packet within timeout (bank " + std::to_string(seq) + " part " +
-                                   std::to_string(part) + ")" + why);
+          throw std::runtime_error(std::string(stalled ? "RX-DMA stall: " : "") + "no packet within timeout (bank " +
+                                   std::to_string(seq) + " part " + std::to_string(part) + ")" + why);
         }
         if (seq == 0 && part == 0)
           mark(&Marks::first_pkt);
         if (d.status != LIBUSB_TRANSFER_COMPLETED)
           throw std::runtime_error("bulk-IN status " + std::to_string(d.status));
+        const uint8_t *pd = d.data; // the packet in hand: this transfer, or a pulse-freed one put back together
+        int pl = d.len;
         const auto framing = [&] {
           return "framing: bank " + std::to_string(seq) + " part " + std::to_string(part) + " len " +
-                 std::to_string(d.len) + " desc " + hex12(d.data);
+                 std::to_string(pl) + " desc " + hex12(pd);
         };
-        const bool c2h = d.len >= 24 && (d.data[11] & 0x10);
+        // A packet freed by an RX DMA pulse, with its start twice: put back together before anything else
+        // here, which would take its first transfer for a piece of a cut packet.
+        if (part < 4 && d.len == kFull) {
+          std::memcpy(mend.data(), d.data, kFull);
+          rd.release();
+          if (!next(d, _c.pkt_timeout_ms)) {
+            if (stop && *stop) {
+              stopped = true;
+              break;
+            }
+            throw std::runtime_error("framing: bank " + std::to_string(seq) + " part " + std::to_string(part) +
+                                     " len 16384 and no transfer after it");
+          }
+          if (d.status != LIBUSB_TRANSFER_COMPLETED)
+            throw std::runtime_error("bulk-IN status " + std::to_string(d.status));
+          const int k = d.len <= kFull ? pulsed_packet_at(mend.data(), d.len, data_desc) : 0;
+          if (k) {
+            std::memcpy(mend.data() + kFull, d.data, static_cast<size_t>(d.len));
+            st.mended++;
+            pd = mend.data() + k;
+            pl = static_cast<int>(24 + kChunk);
+          } else {
+            // Not that: the 16384 bytes are a piece of a cut packet (pieces, below); the transfer after them is
+            // looked at afresh.
+            pd = mend.data();
+            pl = kFull;
+            const std::string why = framing() + " + " + std::to_string(d.len) + " (not a pulse-freed packet)";
+            if (!_c.drop_late)
+              throw std::runtime_error(why);
+            overrun(why);
+            st.strays++;
+            if (++strays_here > kMaxStrays)
+              throw std::runtime_error("framing: bank " + std::to_string(seq) + ": more than " +
+                                       std::to_string(kMaxStrays) + " strays");
+            pd = d.data;
+            pl = d.len;
+          }
+        }
+        const bool c2h = pl >= 24 && (pd[11] & 0x10);
         // With drop_late, a transfer of no length the stream sends is a piece of a packet that an overrun cut
         // or ran into the next (MEASURED, a sink stalled past the posted transfers: ~130-byte pieces, and
         // 16384-byte transfers). Skipped like a stray (half of such pieces already were: their bit 4 of byte 11
         // is clear), its bank comes a part short and is dropped; the trailer's seq still says whether the
         // stream is in step.
-        const bool piece = c2h && _c.drop_late && static_cast<size_t>(d.len) != 24 + kChunk &&
-                           static_cast<size_t>(d.len) != 24 + kTrailerPayload;
+        const bool piece = c2h && _c.drop_late && static_cast<size_t>(pl) != 24 + kChunk &&
+                           static_cast<size_t>(pl) != 24 + kTrailerPayload;
         if (!c2h || piece) {
           if (piece)
             overrun(framing() + " (a piece of a packet)");
@@ -383,9 +475,9 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
             throw std::runtime_error("framing: bank " + std::to_string(seq) + ": more than " +
                                      std::to_string(kMaxStrays) + " strays");
           if (st.strays < 8) {
-            std::fprintf(stderr, "stream: stray bank %u part %d len %d:", seq, part, d.len);
-            for (int i = 0; i < std::min(d.len, 24); i++)
-              std::fprintf(stderr, " %02x", d.data[i]);
+            std::fprintf(stderr, "stream: stray bank %u part %d len %d:", seq, part, pl);
+            for (int i = 0; i < std::min(pl, 24); i++)
+              std::fprintf(stderr, " %02x", pd[i]);
             std::fprintf(stderr, "\n");
           }
           st.strays++;
@@ -395,14 +487,14 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
         bool trailer = part == 4;
         // The trailer a part early: an overrun made the chip end the bank short (the trailer still says
         // which bank it ends). The bank is incomplete.
-        if (!trailer && static_cast<size_t>(d.len) == 24 + kTrailerPayload && std::memcmp(d.data, trl_desc, 12) == 0) {
+        if (!trailer && static_cast<size_t>(pl) == 24 + kTrailerPayload && std::memcmp(pd, trl_desc, 12) == 0) {
           overrun(framing() + " (the trailer after " + std::to_string(part) + " of 4 data parts)");
           trailer = true;
         }
         // A data part where the trailer belongs: an overrun lost the trailer (and maybe more). Which bank and
         // part this is cannot be told, so data parts are skipped up to the next trailer, whose bank is dropped
         // too (below: the bank in hand is already dropped, so a seq jump drops up to the trailer's bank).
-        if (trailer && _c.drop_late && static_cast<size_t>(d.len) == 24 + kChunk) {
+        if (trailer && _c.drop_late && static_cast<size_t>(pl) == 24 + kChunk) {
           overrun(framing() + " (a data part where the trailer belongs)");
           if (++strays_here > kMaxStrays)
             throw std::runtime_error("framing: bank " + std::to_string(seq) + ": no trailer in " +
@@ -412,9 +504,9 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
         }
         const uint8_t *want = trailer ? trl_desc : data_desc;
         const size_t want_len = 24 + (trailer ? kTrailerPayload : kChunk);
-        if (static_cast<size_t>(d.len) != want_len)
+        if (static_cast<size_t>(pl) != want_len)
           throw std::runtime_error(framing());
-        if (std::memcmp(d.data, want, 12) != 0) {
+        if (std::memcmp(pd, want, 12) != 0) {
           // A data part of the right length whose descriptor the ADC overwrote before it went out (an
           // overrun). The trailer's descriptor is not in the ring: a wrong one means the stream is out of step.
           if (trailer)
@@ -422,11 +514,17 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
           overrun(framing());
         }
         if (!trailer) {
-          std::memcpy(bank.data() + chunk_off(part), d.data + 24, kChunk);
+          std::memcpy(bank.data() + chunk_off(part), pd + 24, kChunk);
         } else {
-          std::memcpy(bank.data(), d.data + 24, kPrefix);
+          std::memcpy(bank.data(), pd + 24, kPrefix);
           TrailerStamps ts;
-          std::memcpy(&ts, d.data + 24 + kPrefix, sizeof ts);
+          std::memcpy(&ts, pd + 24 + kPrefix, sizeof ts);
+          if (ts.pulses != st.rx_pulses) { // the onboard program freed a stalled request (see SEND)
+            if (ts.pulses <= 3 || ts.pulses % 200 == 0)
+              std::fprintf(stderr, "stream: bank %u: the chip pulsed its RX DMA to free a stalled packet (%u this run, "
+                                   "%u packets put back together)\n", ts.seq, ts.pulses, st.mended);
+            st.rx_pulses = ts.pulses;
+          }
           if (ts.seq != seq) {
             // A trailer from further on. The program skipped banks it would have started too late
             // (StreamCfg::skip_late_us) and counts them; an overrun can also lose whole packets, trailers
