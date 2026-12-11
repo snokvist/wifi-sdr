@@ -5,6 +5,18 @@
 //   wsdr_cu marker   --pid 0xc812 [--channel 36]
 //       Load marker8822c.S behind the vendor IMEM entry stub, run it, read its DMEM block twice:
 //       proves upload, execution, DMEM writes, the REG 0x568 microsecond counter and the ISA subset.
+//   wsdr_cu rfrate   --pid 0xc812 [--channel 161]
+//       Run rfrate8822c.S: the CPU's store rate to RF 0x58 (TX LO-leak IDAC) through the direct RF window
+//       (BB 0x3c00 + 4 * addr, path A), through the 3-wire write port 0x1808, and to a plain BB register
+//       (0x1d70), toggling the RF 0x58 Q LSB. TX stays off; RF 0x58 is restored after.
+//   wsdr_cu nctltone --pid 0xc812 --channel 161 [--steer]
+//       TRANSMITS. The IQK engine's calibration tone (NCTL, tone index 0x1b20[31:20], 156.25 kHz per step) on
+//       path A: arm as devourer's IQK TXK (macbb, bb_for_dpk_setting, afe_setting(true), txk_setting), set
+//       index 8 (+1.25 MHz), fire one shot (0x1b34 0x801 -> 0x800), hold 1.5 s (--steer: alternate index 8 and
+//       16, +2.5 MHz, at ~1 kHz without a new shot), stop the engine. Does the tone hold, and steer?
+//       tx_research/fmvideo/fable-8822c-review.md, M3b/M3c. Result: a 5.89 ms one-shot. The tone index is in
+//       fact 0x1b2c[11:0] (the shot's 7, +1.094 MHz), so --steer toggles a register that does not set it. It
+//       leaves the IQK arm in place (TX pause, 3-wire off, CCA off): re-open the adapter after.
 //   wsdr_cu c2h      --pid 0xc812 [--bytes 16352] [--count 64] [--depth 16] [--rx-off 0x1000]
 //       Host-issued C2H (no CPU code): stage one PRBS packet in RX SRAM, write REG 0x294, verify the
 //       bulk-IN completion.
@@ -40,6 +52,7 @@
 #include "latime8822c.h"
 #include "logger.h"
 #include "marker8822c.h"
+#include "rfrate8822c.h"
 #include "receiver.h"
 #include "recording.h"
 #include "session.h"
@@ -77,6 +90,7 @@ struct Args {
   bool halt_cpu = false;     // ring: halt the vendor CPU first
   int dur_us = 0;            // latime
   double seconds = 10;       // stream
+  bool steer = false;        // nctltone
   bool synthetic = false;    // stream
   int guard_us = 20;         // stream
   bool gapped = false;       // stream
@@ -126,6 +140,7 @@ bool parse(int argc, char **argv, Args &a) {
     else if (k == "--no-cca") a.no_cca = true;
     else if (k == "--dur-us") a.dur_us = static_cast<int>(num(v()));
     else if (k == "--seconds") a.seconds = std::strtod(v(), nullptr);
+    else if (k == "--steer") { a.steer = true; continue; }
     else if (k == "--synthetic") a.synthetic = true;
     else if (k == "--guard-us") a.guard_us = static_cast<int>(std::strtol(v(), nullptr, 0));
     else if (k == "--out") a.out = v();
@@ -290,6 +305,146 @@ int cmd_marker(Session &s, const Args &) {
   }
   std::printf("{\"ev\":\"marker.done\",\"alive\":%d}\n", r.alive() ? 1 : 0);
   return rc;
+}
+
+int cmd_rfrate(Session &s, const Args &) {
+  Reg &r = s.reg();
+  Cpu8822c cpu(r);
+  int rc = 1;
+  const uint32_t rf58 = r.r32(0x3c00 + 0x58 * 4) & 0xfffff, igi = r.r32(0x1d70);
+  const uint32_t n = 20000; // x 8 stores per entry
+  try {
+    cpu.load(rfrate8822c_bin, rfrate8822c_bin_len);
+    const uint32_t blk[16] = {0x52465231, n, 3, 0,
+                              0x3c00 + 0x58 * 4, rf58, rf58 ^ 0x100, 0,
+                              0x1808, (0x58u << 20) | rf58, (0x58u << 20) | (rf58 ^ 0x100), 0,
+                              0x1d70, igi, igi, 0};
+    cpu.dmem_write(kBlock, blk, sizeof blk);
+    cpu.start();
+    uint32_t b[16] = {};
+    for (int i = 0; i < 100 && b[3] != 1; i++) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      cpu.dmem_read(kBlock, b, sizeof b);
+    }
+    const char *name[3] = {"rf58_direct", "rf58_3wire", "bb_1d70"};
+    for (int i = 0; i < 3; i++) {
+      const uint32_t us = b[4 + 4 * i + 3];
+      std::printf("{\"ev\":\"rfrate\",\"target\":\"%s\",\"reg\":\"0x%04x\",\"stores\":%u,\"us\":%u,"
+                  "\"ns_per_store\":%.1f}\n",
+                  name[i], b[4 + 4 * i], n * 8, us, us * 1e3 / (n * 8.0));
+    }
+    rc = b[3] == 1 ? 0 : 1;
+  } catch (const std::exception &e) {
+    std::fprintf(stderr, "rfrate: %s\n", e.what());
+  }
+  try {
+    cpu.halt();
+  } catch (...) {
+  }
+  r.w32(0x3c00 + 0x58 * 4, rf58);
+  r.w32(0x1d70, igi);
+  std::printf("{\"ev\":\"rfrate.done\",\"rf58\":\"0x%05x\",\"rf58_after\":\"0x%05x\",\"alive\":%d}\n", rf58,
+              r.r32(0x3c00 + 0x58 * 4) & 0xfffff, r.alive() ? 1 : 0);
+  return rc;
+}
+
+int cmd_nctltone(Session &s, const Args &a) {
+  Reg &r = s.reg();
+  // devourer's bb_set / rf_write: val unshifted, placed under mask
+  auto shift = [](uint32_t m) { return static_cast<uint32_t>(__builtin_ctz(m)); };
+  auto bset = [&](uint16_t ad, uint32_t m, uint32_t v) { r.m32(ad, m, v << shift(m)); };
+  auto rfw = [&](uint16_t ad, uint32_t m, uint32_t v) { // path A, direct window (not RF 0x00)
+    const uint16_t w = static_cast<uint16_t>(0x3c00 + (ad << 2));
+    r.w32(w, ((r.r32(w) & 0xfffff) & ~m) | ((v << shift(m)) & m));
+  };
+  auto ev = [](const char *what) {
+    std::printf("{\"ev\":\"nctl\",\"step\":\"%s\",\"t_us\":%lld}\n", what,
+                static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                           clk::now().time_since_epoch()).count()));
+    std::fflush(stdout);
+  };
+  try {
+    // macbb (TSSI branch skipped)
+    r.w8(0x0522, 0xff);
+    bset(0x70, 0xff000000, 0x06);
+    bset(0x1e24, 1u << 17, 1);
+    bset(0x1cd0, 0x70000000, 7);
+    bset(0x1d60, 1u << 31, 1);
+    r.w32(0x1c38, 0xffffffff);
+    bset(0x1a14, 0x300, 3);
+    bset(0x824, 0x30000, 3);
+    // bb_for_dpk_setting
+    bset(0x1e24, 1u << 17, 1);
+    bset(0x1cd0, 1u << 28, 1);
+    bset(0x1cd0, 1u << 29, 1);
+    bset(0x1cd0, 1u << 30, 1);
+    bset(0x1cd0, 1u << 31, 0);
+    bset(0x1d58, 0xff8, 0x1ff);
+    for (uint16_t ad : {0x1864, 0x4164})
+      bset(ad, 1u << 31, 1);
+    for (uint16_t ad : {0x180c, 0x410c})
+      bset(ad, 1u << 27, 1);
+    for (uint16_t ad : {0x186c, 0x416c})
+      bset(ad, 1u << 7, 1);
+    bset(0x180c, 0x3, 0);
+    bset(0x410c, 0x3, 0);
+    bset(0x1a00, 0x3, 2);
+    // afe_setting(true)
+    for (uint16_t ad : {0x1830, 0x4130}) {
+      r.w32(ad, 0x700f0001);
+      for (uint32_t n = 0; n < 16; n++)
+        r.w32(ad, 0x700f0001u | (n << 20));
+      r.w32(ad, 0x70ff0001);
+    }
+    r.w32(0x1c38, 0x0);
+    std::this_thread::sleep_for(std::chrono::microseconds(10));
+    r.w32(0x1c38, 0xffffffff);
+    // txk_setting(A), 5 GHz
+    r.w32(0x1b00, 0x8);
+    bset(0x1bb8, 1u << 20, 0);
+    r.w32(0x1b20, 0x00040008);
+    const uint32_t rf64 = ((r.r32(0x3c00 + (0x64 << 2)) & 0xfffff) & 0xfff0f) | 0x010;
+    rfw(0xdf, 1u << 6, 1);
+    rfw(0x64, 0xfffff, rf64);
+    rfw(0x56, 0xfff, 0x8c6);
+    r.w8(0x1bcc, 0x09);
+    bset(0x1b2c, 0xfff, 0x38);
+    // the shot (review M3b)
+    r.w32(0x1b00, 0x8);
+    r.w32(0x1b0c, 0x3000);
+    r.w32(0x1b1c, 0xA2193C32);
+    r.w8(0x1b15, 0);
+    r.w32(0x1b20, 0x00840008);
+    r.w32(0x1b24, 0x00860008);
+    r.w32(0x1b2c, 7);
+    r.w32(0x1b38, 0x40000000);
+    r.w32(0x1b3c, 0x40000000);
+    r.w8(0x1bcc, 0x09);
+    ev("shot");
+    r.w32(0x1b34, 0x801);
+    r.w32(0x1b34, 0x800);
+    const auto end = clk::now() + std::chrono::milliseconds(1500);
+    uint32_t toggles = 0;
+    if (a.steer) {
+      ev("steer");
+      while (clk::now() < end) {
+        r.w32(0x1b20, (toggles & 1) ? 0x00840008 : 0x01040008);
+        toggles++;
+        std::this_thread::sleep_for(std::chrono::microseconds(500));
+      }
+    } else
+      std::this_thread::sleep_for(end - clk::now());
+    ev("stop");
+    r.w32(0x1b34, 0x0);
+    r.w8(0x1bcc, 0x0);
+    r.w32(0x1b00, 0x8);
+    std::printf("{\"ev\":\"nctl.done\",\"steer\":%d,\"toggles\":%u,\"r1b08\":\"0x%08x\",\"alive\":%d}\n",
+                a.steer ? 1 : 0, toggles, r.r32(0x1b08), r.alive() ? 1 : 0);
+    return 0;
+  } catch (const std::exception &e) {
+    std::fprintf(stderr, "nctltone: %s\n", e.what());
+    return 1;
+  }
 }
 
 int cmd_c2h(Session &s, const Args &a) {
@@ -742,7 +897,7 @@ int cmd_stream(Session &s, const Args &a) {
 int main(int argc, char **argv) {
   Args a;
   if (!parse(argc, argv, a)) {
-    std::fprintf(stderr, "usage: wsdr_cu marker|c2h|c2hbench|c2hmap|memtest|ring|latime|stream --pid 0xc812 [options] (see source header)\n");
+    std::fprintf(stderr, "usage: wsdr_cu marker|rfrate|nctltone|c2h|c2hbench|c2hmap|memtest|ring|latime|stream --pid 0xc812 [options] (see source header)\n");
     return 2;
   }
   a.open.thermal_track = false; // no host register traffic from devourer's thermal tick
@@ -764,6 +919,10 @@ int main(int argc, char **argv) {
     return cmd_memtest(s, a);
   if (a.cmd == "marker")
     return cmd_marker(s, a);
+  if (a.cmd == "rfrate")
+    return cmd_rfrate(s, a);
+  if (a.cmd == "nctltone")
+    return cmd_nctltone(s, a);
   if (a.cmd == "c2h")
     return cmd_c2h(s, a);
   if (a.cmd == "c2hbench")
