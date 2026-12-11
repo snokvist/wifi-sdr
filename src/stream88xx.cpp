@@ -536,7 +536,7 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
           std::memcpy(bank.data(), pd + 24, kPrefix);
           TrailerStamps ts;
           std::memcpy(&ts, pd + 24 + kPrefix, sizeof ts);
-          if (ts.pulses != st.rx_pulses) { // the onboard program freed a stalled request (see SEND)
+          if (ts.pulses != st.rx_pulses) { // the onboard program freed a stalled request (see TAKEN)
             if (ts.pulses <= 3 || ts.pulses % 200 == 0)
               std::fprintf(stderr, "stream: bank %u: the chip pulsed its RX DMA to free a stalled packet (%u this run, "
                                    "%u packets put back together)\n", ts.seq, ts.pulses, st.mended);
