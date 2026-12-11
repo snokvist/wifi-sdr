@@ -116,8 +116,10 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
   as the TX noise rises with the tone, so picture noise falls only about 4 dB. Frame copies and the 6-bit
   rounding are not causes; the card's measured null (`--centre 15,20.86`) helps only about 1.3 dB.
 - **Saturated colours:** at G 1.3 they swing down to the sync tip (ffmpeg testsrc2: 43 % of pixels below
-  -20 IRE) and studio's decoder lost line lock on it, twice; `--mono` held lock (below).
-- **Deviation:** 2.2 MHz sync tip to white (2.0 with `--mono`, 2.5 with `--mid-grey`) against a real VTX's about 8 MHz.
+  -20 IRE) and studio's decoder lost line lock on it, twice (the goggles held it); black and white held lock
+  (below).
+- **Deviation:** sync tip to white 2.0 MHz in black and white, 2.2 with `--colour`, 2.5 with `--mid-grey`;
+  a real VTX has about 8 MHz.
 - **Stripes:** the 1.42 MHz alias shows on coloured areas. Only a faster write clock would cure it, and none was
   found.
 - **Goggles:** lock with some tearing and faded colour, only with the sync tip on the carrier (below).
@@ -164,6 +166,7 @@ on the carrier (`colour_field.py --zero -40`) gives clean sync pulses.
 | carrier at -20 IRE, dev 2.2 | black and white: the goggles drop the colour |
 | 60 frames/s with the field loop starting at line 4 (`colour_field.py --loop-start 4`) | judders a lot (worse than line 10) |
 | 30 frames/s, loop at line 4 | ok, no better than line 10 |
+| `wsdr_vtx` colour against black and white, clip and testsrc2, default and measured centre (2026-12-11, two runs) | all much alike with some tearing; black and white clearly sharper; colour held lock on testsrc2 |
 
 The tearing is not line timing: on our RX the sync edges jitter about 22 ns, but a sync separator with a 1 MHz
 low-pass still sees about 44 false sync edges per field (more with a 2.5 MHz low-pass), from the same ripple.
@@ -186,8 +189,8 @@ x0.65 -> x0.66 for mid-grey (`results/notch-compare.png`, kepyur with `KP_N5=5.0
 decoder (wsdr-studio), NTSC only (it would cut PAL's 4.43 MHz chroma).
 
 The library and `wsdr_vtx` therefore default to the sync tip on the carrier with 2.2 MHz (the most that fits
-below 2.5 MHz with colour). In wsdr-studio this is grainier and paler (94 % locked, saturation about x0.36 against
-x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for a digital receiver
+below 2.5 MHz with colour; `wsdr_vtx` now sends black and white unless `--colour`, below). In wsdr-studio
+this is grainier and paler (94 % locked, saturation about x0.36 against x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for a digital receiver
 (`results/studio-goggles-vs-midgrey.png`: default left, `--mid-grey` right; `results/studio-goggles-moving.png`).
 
 ## RTL8812CU (8822C): tried and dropped (2026-12-11)
@@ -197,9 +200,10 @@ x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for
   `0x1b2c[11:0]` x 156.25 kHz. Holding or steering it is untested; the best case is B/W at 3.81 MS/s.
 - Source review, results and the untested leads: `fable-8822c-review.md`. The 8822B stays the transmitter.
 
-## Black and white (`--mono`, 2026-12-11)
-No burst or chroma (G = 0); line sharing and 2.0 MHz white (below) are mono defaults, chosen for what also helps
-goggles (not tried on goggles yet). Bench A/B at ch 161, decoded by studio's kepyur: `results/mono-ab.png`
+## Black and white (the `wsdr_vtx` default, 2026-12-11; `--colour` for colour)
+No burst or chroma (G = 0); line sharing and 2.0 MHz white (below) come with it, chosen for what also helps
+goggles. On goggles it looked like colour but clearly sharper, all with some tearing (table above), so it is
+the default. Bench A/B at ch 161, decoded by studio's kepyur: `results/mono-ab.png`
 (against colour), `results/mono-improve.png` (below).
 - **Against colour:** held lock (0.93) on testsrc2, where colour lost it; sharper, no colour fringes or speckle.
   The diagonal hatch, plainer in mono, is the leftover carrier's beat; kepyur low-passes brightness either way.
@@ -215,7 +219,7 @@ goggles (not tried on goggles yet). Bench A/B at ch 161, decoded by studio's kep
 - Less tearing and better colour on goggles without losing lock (fable-goggles-review.md).
 
 ## Tools
-- `wsdr_vtx` (src/wsdr_vtx.cpp): the tool; test card or RGB24 frames from ffmpeg; `--mid-grey`, `--invert`, `--mono`.
+- `wsdr_vtx` (src/wsdr_vtx.cpp): the tool; test card or RGB24 frames from ffmpeg; `--mid-grey`, `--invert`, `--colour`.
 - `colour_field.py`: the research composer; defaults to the mid-grey signal (`--zero 30 --dev 2.5`) that the
   measurements above it used.
 - `vidsim.py`: the chip model.
