@@ -34,6 +34,7 @@ constexpr uint32_t kBankC2h[2] = {0x16000u, 0x06000u}; // TXFF 0x20000 / 0x30000
 constexpr uint8_t kSentinel[8] = {0xE1, 0xF1, 0x47, 0x5E, 0xA5, 0xA5, 0xA5, 0xA5}; // stream8822b.S
 
 constexpr unsigned kStartRetries = 2;
+constexpr int32_t kPartMargin5 = 100; // a data packet's deadline (late_part in run()): 20 us to spare
 constexpr int kFull = 16384; // a whole bulk-IN transfer (the size run() gives its InOrderReader)
 
 size_t chunk_off(int k) { return Stream8822b::kPrefix + static_cast<size_t>(k) * Stream8822b::kChunk; }
@@ -342,7 +343,23 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
     la.snapshot(); // before cpu.load(): its SRAM writes move the debug window (0x0106 / 0x0140)
     start();
 
-    const double budget5 = static_cast<double>(period5) - guard5;
+    // When the ADC is back at byte `at` of a bank, in fifths of a us after the bank is due.
+    const auto adc_back5 = [&](size_t at) {
+      return static_cast<double>(period5) - guard5 + static_cast<double>(at) * period5 / kBankBytes;
+    };
+    // The first data packet that was late (-1: none): the ADC was back at its start before it started, or at
+    // its end before it had gone, less kPartMargin5. Ahead of the ADC at both ends, it was ahead throughout. (Not
+    // "the bank ended after the ADC was back at its start": by then those bytes have long gone, and a host that
+    // ships a little slower, fpvDROID's LG G7+, lost 14 % of its banks to that at 40 MS/s.)
+    const auto late_part = [&](const TrailerStamps &ts) {
+      for (int k = 0; k < 4; k++) {
+        const auto from = static_cast<int32_t>((k ? ts.taken5[k - 1] : ts.start5) - ts.target5);
+        const auto to = static_cast<int32_t>(ts.taken5[k] - ts.target5);
+        if (from > adc_back5(chunk_off(k) - 24) - kPartMargin5 || to > adc_back5(chunk_off(k) + kChunk) - kPartMargin5)
+          return k;
+      }
+      return -1;
+    };
     // StreamCfg::drop_late: whether bank seq may be dropped. After the first banks, not when more than a
     // kDropShare-th of the banks of the last kDropWindowS (64 banks at least) would then be dropped.
     const uint32_t window = std::max<uint32_t>(64, static_cast<uint32_t>(kDropWindowS * 1e6 / period_us()));
@@ -564,8 +581,9 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
           bi.late_us = static_cast<int32_t>(ts.start5 - ts.target5) / 5.0;
           bi.ship_us = static_cast<int32_t>(ts.end5 - ts.start5) / 5.0;
           bi.end_us = static_cast<int32_t>(ts.end5 - ts.target5) / 5.0;
-          if (!_c.gapped && bi.end_us * 5 > budget5) // gapped: the LA is stopped while a bank ships
-            overrun("deadline: bank " + std::to_string(seq) + " ended " + std::to_string(bi.end_us) + " us after due");
+          if (const int k = _c.gapped ? -1 : late_part(ts); k >= 0) // gapped: the LA is stopped while a bank ships
+            overrun("deadline: bank " + std::to_string(seq) + " part " + std::to_string(k) + " late, ended " +
+                    std::to_string(bi.end_us) + " us after due");
         }
         rd.release();
         part = trailer ? 5 : part + 1;

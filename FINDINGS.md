@@ -712,6 +712,14 @@ One unit, desktop, USB 3 and USB 2 alike (`wsdr_probe shipbench`, 200 reps each)
 - **wsdr-studio** (its main, built on this branch): its e2e test passes; with its whole process frozen 15 ms ten
   times at 40 MS/s it restarted 0 times (10 on its current wifi-sdr pin), and a recording across a freeze ends
   before the gap through studio's own `seq` check, the file intact.
+- **Late is judged per data packet (2026-12-11, after fpvDROID):** the program stamps when each was taken, and one
+  is late when the ADC was back at its start before it started, or at its end before it had gone (20 us to
+  spare). Before, a bank was late when it ended after the ADC was back at its first byte, which had long gone
+  by then: an LG G7+ (banks ending 0-7 us past that) lost 14 % of its banks at 40 MS/s. On the bench, with a
+  30 us guard so that banks end 4-11 us past it, the old rule ended the probe's run at bank 0; the new one
+  delivered all 97 656, 41-44 % of them `stale` (the ADC loses a bank's first samples while an earlier one is
+  still going out). At the normal 4 us guard nothing changes here: 39.97 MS/s, ship 184-185 us, 0 drops, 0 stale,
+  as main.
 
 ### The on-chip program skips a bank it is too late for (8822B, 2026-12-09, `evidence/late-skip/`)
 - **Why a pause cost more than itself:** after the host is back the program still ships every bank, each

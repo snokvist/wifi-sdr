@@ -33,7 +33,8 @@
 #  *+0x38 banks skipped (seeded 0)
 #  *+0x100, +0x140 bank 0 / 1 records: +0 bank CPU base, +4 + 8k {descriptor CPU addr, request}
 # Trailer payload (RX SRAM, CPU 0xb8701018): 128 B prefix, then ten words: seq, target5, start5, end5,
-# RX DMA pulses given (+16, see SEND), four reserved (0), banks skipped (+36) (fpvDROID's TrailerStamps layout).
+# RX DMA pulses given (+16, see SEND), when each of the four data packets was taken (+20..+32), banks skipped
+# (+36) (fpvDROID's TrailerStamps layout).
         .set    noreorder
         .set    mips16
 
@@ -192,6 +193,11 @@ bank:   lw      $3, 0x24($16)
         sw      $2, 8($6)               # byte 11 = 0x10: C2H
         lw      $2, 4($4)
         SEND
+        NOW5                            # when this packet was taken, for the host's deadline
+        sll     $6, $5, 2               # a2 = 4 * packets left (4..1)
+        LI32    $3, 0xb87010bc          # trailer stamps + 36
+        subu    $3, $3, $6              # + 20 for packet 0 ... + 32 for packet 3
+        sw      $2, 0($3)
         addiu   $4, 8
         addiu   $5, -1
         bnez    $5, 4b

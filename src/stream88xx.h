@@ -7,7 +7,7 @@
 // Integrity checks per bank:
 //   framing   every packet is the expected C2H descriptor + length, in order; trailer seq matches (a packet
 //             freed by an RX DMA pulse, StreamCfg::rxdma_pulse_us, is put back together first)
-//   timing    the CPU's own stamps: shipping must end before the ADC re-enters the bank
+//   timing    the CPU's own stamps: each data packet must go out ahead of the ADC coming back to it
 //   (a bank that fails framing or timing in a way that leaves the stream in step may be dropped instead of
 //   ending the run: StreamCfg::drop_late)
 //   staleness live data: the descriptors and the last-sample sentinel the CPU wrote last revolution
@@ -94,7 +94,7 @@ struct BankInfo {
   int bank = 0;            // 0 / 1 (seq & 1)
   double late_us = 0;      // shipping start - bank due time
   double ship_us = 0;      // data packets, start to end
-  double end_us = 0;       // end - due time; must stay below period - guard
+  double end_us = 0;       // end - due time; past period - guard the bank two later may come stale (below)
   bool stale = false;      // live: a stale descriptor survived (bank not rewritten by the ADC)
   bool pattern_bad = false; // synthetic: payload differs from the fill pattern
   int igi = -1;            // fixed gain the bank was captured at, both paths (-1: chip AGC, or a live
@@ -119,15 +119,14 @@ struct StreamStats {
 };
 
 // What the on-chip program writes behind the trailer's prefix (stream8822b.S, "Trailer payload"). Times are
-// 5 x REG 0x568, fifths of a us. The layout is fpvDROID's (Play RX's fork): the reserved words are the times
-// each data packet was taken there; this program leaves them 0.
+// 5 x REG 0x568, fifths of a us. The layout is fpvDROID's (Play RX's fork).
 struct TrailerStamps {
   uint32_t seq;         // the bank's number in the run
   uint32_t target5;     // when it was due
   uint32_t start5;      // when its first data packet started
   uint32_t end5;        // when its last one had gone
   uint32_t pulses;      // RX DMA pulses given so far this run (StreamCfg::rxdma_pulse_us)
-  uint32_t reserved[4]; // (fpvDROID: taken5[4])
+  uint32_t taken5[4];   // when each data packet had been taken (packet k + 1 starts then)
   uint32_t skipped;     // +36: banks skipped so far this run (StreamCfg::skip_late_us)
 };
 static_assert(sizeof(TrailerStamps) == 40, "the trailer carries ten words");
