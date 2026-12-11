@@ -122,7 +122,7 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
   a real VTX has about 8 MHz.
 - **Stripes:** the 1.42 MHz alias shows on coloured areas. Only a faster write clock would cure it, and none was
   found.
-- **Goggles:** lock with some tearing and faded colour, only with the sync tip on the carrier (below).
+- **Goggles:** lock with occasional tears and faded colour, only with the sync tip on the carrier (below).
 - **5 MHz ripple (model, fable-quality-review.md):** the zero-order hold puts a pixel-clock ripple on the
   discriminator output of 2.2 x the level's offset from 0 Hz; part of the grey texture, coloured grain and green
   white. No transmit-side filtering helped in the model; a 1.42 + 5 MHz notch in a bench decoder took
@@ -131,7 +131,8 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
 ## The library form (2026-12-10)
 - `src/vtx.{h,cpp}` (`VideoTx`), `src/ntsc_compose.{h,cpp}` (`NtscComposer`, byte-identical to
   `colour_field.py --G 1.3 --width 258 --lines 230 --share 2 --dev 2.2 --zero -40` on a test frame, also with
-  `--invert`, and with `--dev 2.5 --zero 30` for `mid_grey`) and `src/wsdr_vtx.cpp`.
+  `--invert`, and with `--dev 2.5 --zero 30` for `mid_grey`, until the run switches moved to the sync's edges
+  on 2026-12-11; see Goggles) and `src/wsdr_vtx.cpp`.
   `wsdr_txprobe fwvid` is now a thin front end over `VideoTx` for `.vidb`/`.vidf` files from the Python composer
   (still gated by `lab/`); its register writes are no longer in txprobe's journal.
 - Plan review (fable-plan-review.md) changes taken: `frame()` waits for the pending copy (no drops at 60/s);
@@ -167,9 +168,24 @@ on the carrier (`colour_field.py --zero -40`) gives clean sync pulses.
 | 60 frames/s with the field loop starting at line 4 (`colour_field.py --loop-start 4`) | judders a lot (worse than line 10) |
 | 30 frames/s, loop at line 4 | ok, no better than line 10 |
 | `wsdr_vtx` colour against black and white, clip and testsrc2, default and measured centre (2026-12-11, two runs) | all much alike with some tearing; black and white clearly sharper; centre no visible difference; colour held lock on testsrc2 |
+| `wsdr_vtx` with the run switches at the sync's edges, against the old layout (2026-12-11, three bursts each, DVR recordings) | far less tearing (below) |
 
-The tearing is not line timing: on our RX the sync edges jitter about 22 ns, but a sync separator with a 1 MHz
-low-pass still sees about 44 false sync edges per field (more with a 2.5 MHz low-pass), from the same ripple.
+**The tearing came from the run switches** (2026-12-11; found by a review of our captures, then confirmed on
+goggles). Each switch between a line's two pixel runs holds the phase for 0.3375 µs at the carrier: the sync
+tip. In the old layout one such hold sat 2 µs before every sync, after the last pixel, so a sync separator took
+it for the sync edge on some lines and not on others, depending on how bright the picture's right edge was:
+those lines shifted 2 µs. The library now puts both switches at the sync's edges, [A: sync 20][B: breezeway 5,
+burst 12, porch 8, picture 258, front porch 10], where the holds only lengthen the sync to 4.675 µs.
+- **Goggles' DVR** (hdz_0105 to 0110; a white line drawn down the picture, its position measured per row):
+  torn rows per frame, median, from 1.6 to 2.4 % down to 0 to 0.3 %; rows off by more than 20 px from 2.3 to
+  3.2 % down to 1.1 to 1.6 %. The old tears clustered at the top; the rest is even over the height.
+- **What remains:** about 1 frame in 8 still shows a thin noise band with the picture below it shifted, roughly
+  every 100 ms. That fits beacons on the channel; not confirmed.
+- **Bench decode** (kepyur, gain 20, `results/sync-runs-ab.png`): lock unchanged (0.92 in black and white and
+  in colour); colour hue and saturation unchanged. `--mid-grey --colour` drifts in hue in both layouts.
+- **Cost:** the picture region grows to 33,988 bytes (copy 1142 µs), so the copy slot is 19 lines.
+  `colour_field.py` keeps the old layout.
+- Line timing was never the cause: on our RX the sync edges jitter about 22 ns.
 
 60 frames/s is worse because of the frame copy: while it runs (~1.1 ms) the CPU waits and the output holds
 at 0 Hz, which in this mode is the sync tip. Each copy field so gets about 17 lines of continuous sync level
@@ -203,8 +219,7 @@ default left, `--mid-grey` right; `results/studio-goggles-moving.png`).
 
 ## Black and white (the `wsdr_vtx` default, 2026-12-11; `--colour` for colour)
 No burst or chroma (G = 0); line sharing and 2.0 MHz white (below) come with it, chosen for what also helps
-goggles. On goggles it looked much like colour but clearly sharper, all with some tearing (table above), so it is
-the default. Bench A/B at ch 161, decoded by studio's kepyur: `results/mono-ab.png`
+goggles. On goggles it looked much like colour but clearly sharper (table above), so it is the default. Bench A/B at ch 161, decoded by studio's kepyur: `results/mono-ab.png`
 (against colour), `results/mono-improve.png` (below).
 - **Against colour:** held lock (0.93) on testsrc2, where colour lost it; sharper, no colour fringes or speckle.
   The diagonal hatch, plainer in mono, is the leftover carrier's beat; kepyur low-passes brightness either way.
@@ -217,7 +232,8 @@ the default. Bench A/B at ch 161, decoded by studio's kepyur: `results/mono-ab.p
 ## Next steps
 - Goggles at 60 frames/s would need line sync during the frame copy (the CPU waits on the DDMA today);
   the split copy and the line-4 loop start did not help.
-- Less tearing and better colour on goggles without losing lock (fable-goggles-review.md).
+- Better colour on goggles without losing lock (fable-goggles-review.md); check whether the remaining tears
+  are beacons on the channel.
 
 ## Tools
 - `wsdr_vtx` (src/wsdr_vtx.cpp): the tool; test card or RGB24 frames from ffmpeg; `--mid-grey`, `--invert`, `--colour`.
