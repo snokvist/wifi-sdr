@@ -41,7 +41,7 @@ void on_signal(int) { g_stop = 1; }
 int usage() {
   std::fprintf(stderr,
                "usage: wsdr_vtx --channel N (--testcard | --raw FILE|-) [--bus B --port P] [--gain 20]\n"
-               "                [--seconds 10] [--centre I,Q] [--invert] [--mid-grey] [--mono]\n"
+               "                [--seconds 10] [--centre I,Q] [--invert] [--mid-grey] [--colour]\n"
                "  --raw: RGB24 frames of 258 x 230, e.g. from\n"
                "    ffmpeg -re -i clip.mp4 -vf \"fps=30,crop=ih*4/3:ih,scale=258:230\" -pix_fmt rgb24 -f rawvideo -\n"
                "    (goggles: at most 30 frames/s; each frame copy holds the output at the sync tip). A pipe\n"
@@ -50,8 +50,8 @@ int usage() {
                "  --invert: negative FM polarity (white below the carrier)\n"
                "  --mid-grey: mid-grey on the carrier instead of the sync tip: a cleaner picture in wsdr-studio, but\n"
                "    analog goggles do not lock\n"
-               "  --mono: black and white (no burst or chroma; 2.0 MHz to white; see the FM video README)\n"
-               "Experimental analog FM video TX (NTSC colour) from an RTL8812BU. Transmitting needs a licence in\n"
+               "  --colour: NTSC colour (default: black and white, sharper on goggles; see the FM video README)\n"
+               "Experimental analog FM video TX (NTSC) from an RTL8812BU. Transmitting needs a licence in\n"
                "many places.\n");
   return 2;
 }
@@ -83,6 +83,7 @@ int main(int argc, char **argv) {
   VtxOpts vo;
   std::string raw;
   NtscOpts no;
+  no.G = 0; // black and white unless --colour: sharper on goggles (FM video README)
   bool testcard = false;
   double seconds = 10;
   for (int i = 1; i < argc; i++) {
@@ -91,8 +92,8 @@ int main(int argc, char **argv) {
       (k == "--testcard" ? testcard : k == "--invert" ? no.invert : no.mid_grey) = true;
       continue;
     }
-    if (k == "--mono") {
-      no.G = 0;
+    if (k == "--colour") {
+      no.G = NtscOpts{}.G;
       continue;
     }
     if (i + 1 >= argc)
