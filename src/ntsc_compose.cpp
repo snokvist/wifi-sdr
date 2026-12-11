@@ -41,8 +41,8 @@ constexpr int buf_key(int i, bool mono) { return mono ? i / kShare : i / (2 * kS
 // The level on the carrier (0 Hz, no phase steps) and the sync-tip-to-white swing. Between two writes the
 // phase stands still, so a fast analog discriminator (goggles) reads 0 Hz for most of each 200 ns: only a sync
 // tip there lets its sync separator lock (goggles 2026-12-10: locked at -40 IRE, never at 30). The swing is
-// then the most that fits below 2.5 MHz with colour; without colour (G = 0) 2.0 MHz, which on a weak signal
-// (gain 0) cut the FM clicks on white about 4x (13 to 3.5 per ms) for ~0.8 dB more noise (README). Mid-grey
+// then the most that fits below 2.5 MHz with colour; without colour (G = 0) 2.0 MHz: fewer FM clicks on white
+// on a weak signal (README). Mid-grey
 // (30 IRE) on the carrier keeps the 5 MHz ripple small across the picture: a cleaner picture for a digital
 // decoder (wsdr-studio), but goggles do not lock.
 NtscComposer::NtscComposer(const NtscOpts &o)
@@ -100,20 +100,24 @@ std::vector<int8_t> NtscComposer::line_steps(int l, int kind, const float *rgb) 
 std::vector<uint8_t> NtscComposer::frame(const uint8_t *rgb) const {
   std::vector<uint8_t> out(static_cast<size_t>(kKeys) * kBuf);
   std::vector<float> row(static_cast<size_t>(kW) * 3);
-  const bool mono = _G == 0;
-  const int d = mono ? 1 : 2; // from one line of a buffer to the next
+  std::vector<bool> done(kKeys);
   for (int i = 0; i < kH; i++) {
-    if (i >= d && buf_key(i - d, mono) == buf_key(i, mono))
-      continue; // not the first line of its buffer
+    const int k = buf_key(i, mono());
+    if (done[k])
+      continue;
+    done[k] = true;
     int nrows = 0;
     std::fill(row.begin(), row.end(), 0.0f);
-    for (int r = i; r < i + d * kShare && r < kH; r += d, nrows++)
-      for (int j = 0; j < kW * 3; j++)
-        row[j] += static_cast<float>(rgb[static_cast<size_t>(r) * kW * 3 + j]) / 255.0f;
+    for (int r = i; r < std::min(kH, i + 2 * kShare); r++) // the rows that share buffer k
+      if (buf_key(r, mono()) == k) {
+        for (int j = 0; j < kW * 3; j++)
+          row[j] += static_cast<float>(rgb[static_cast<size_t>(r) * kW * 3 + j]) / 255.0f;
+        nrows++;
+      }
     for (float &c : row)
       c /= static_cast<float>(nrows);
     const auto st = line_steps(10 + kSlotLines + i, kPic, row.data());
-    std::copy(st.begin() + kNa, st.end(), out.begin() + static_cast<ptrdiff_t>(buf_key(i, mono)) * kBuf);
+    std::copy(st.begin() + kNa, st.end(), out.begin() + static_cast<ptrdiff_t>(k) * kBuf);
   }
   return out;
 }
@@ -131,7 +135,7 @@ VtxField NtscComposer::field(const uint8_t *rgb) const {
     const auto st = line_steps(l, kind == kPic ? kBlank : kind, nullptr);
     segs.push_back({-1, std::vector<int8_t>(st.begin(), st.begin() + kNa)});
     if (kind == kPic)
-      segs.push_back({buf_key(l - p0l, _G == 0), {}});
+      segs.push_back({buf_key(l - p0l, mono()), {}});
     else
       segs.push_back({-1, std::vector<int8_t>(st.begin() + kNa, st.end())});
   }

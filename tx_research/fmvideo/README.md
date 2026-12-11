@@ -32,7 +32,10 @@ in the sweep below, with the owner's OK), TX 8812BU 8-1, RX 8812BU 2-1, about 1 
   image of the 3.58 MHz chroma, drives luma past the decoder's clamp at high G (fable-colour-review.md). Below
   G≈0.7 the burst is too noisy at gain 0 and the colour killer turns colour off.
 - **Circle centre:** measured null ≈ I 15.0, Q 20.86 (`--lok-i0 15 --lok-q0 20.86`). The residual carrier
-  went from −19 dB to below −32 dB against the tone.
+  went from −19 dB to below −32 dB against the tone. Re-measured 2026-12-11 (mono, gain 20): `--centre 15.2,21.2`
+  -33 dB on both runs, against -20 / -24 dB for the default (the LOK value, which varies between starts) and
+  -27 dB at 15,20.86; brightness noise 1.1-2.6 dB lower than the default, the diagonal hatch gone. Per card, so
+  not a default: pass it with this card.
 
 ## TX gain (RF 0x00[4:0])
 The IDAC tone goes through the TX gain chain. `fwlok` tone (312.5 kHz, radius 14), RX 20 MS/s IGI 0x30, 1 m:
@@ -114,7 +117,7 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
   rounding are not causes; the card's measured null (`--centre 15,20.86`) helps only about 1.3 dB.
 - **Saturated colours:** at G 1.3 they swing down to the sync tip (ffmpeg testsrc2: 43 % of pixels below
   -20 IRE) and studio's decoder lost line lock on it, twice; `--mono` held lock (below).
-- **Deviation:** 2.2 MHz sync tip to white (2.5 MHz with `--mid-grey`) against a real VTX's about 8 MHz.
+- **Deviation:** 2.2 MHz sync tip to white (2.0 with `--mono`, 2.5 with `--mid-grey`) against a real VTX's about 8 MHz.
 - **Stripes:** the 1.42 MHz alias shows on coloured areas. Only a faster write clock would cure it, and none was
   found.
 - **Goggles:** lock with some tearing and faded colour, only with the sync tip on the carrier (below).
@@ -195,18 +198,16 @@ x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for
 - Source review, results and the untested leads: `fable-8822c-review.md`. The 8822B stays the transmitter.
 
 ## Black and white (`--mono`, 2026-12-11)
-No burst or chroma (G = 0). Bench A/B at ch 161, decoded by studio's kepyur, chosen for what also helps goggles
-(not tried on goggles yet): `results/mono-ab.png` (against colour), `results/mono-improve.png` (below).
+No burst or chroma (G = 0); line sharing and 2.0 MHz white (below) are mono defaults, chosen for what also helps
+goggles (not tried on goggles yet). Bench A/B at ch 161, decoded by studio's kepyur: `results/mono-ab.png`
+(against colour), `results/mono-improve.png` (below).
 - **Against colour:** held lock (0.93) on testsrc2, where colour lost it; sharper, no colour fringes or speckle.
   The diagonal hatch, plainer in mono, is the leftover carrier's beat; kepyur low-passes brightness either way.
 - **Adjacent lines share a buffer** (l, l+1 instead of l, l+2, which only colour's subcarrier phase needs):
-  diagonal edges no longer stair-step; same 115 buffers and copy time. Mono default.
+  diagonal edges no longer stair-step; same buffers and copy time.
 - **White at 2.0 MHz instead of 2.2:** at gain 0, FM clicks on white about 4x fewer (13 to 3.5 per ms, twice),
-  for ~0.8 dB more noise; no visible change in studio at gain 20. Mono default.
-- **Circle centre:** this card's null is about `--centre 15.2,21.2`: the leftover carrier went to -33 dB
-  against the tone (twice), against -24 / -20 dB for the default (the LOK value, which varies between starts)
-  and -27 dB at 15,20.86; brightness noise 1.1-2.6 dB lower than the default, the diagonal hatch gone. Per
-  card, so not a default: pass it on this card (also in colour).
+  for ~0.8 dB more noise; no visible change in studio at gain 20.
+- **Circle centre:** the leftover carrier causes the hatch; see Colour NTSC for this card's `--centre`.
 
 ## Next steps
 - Goggles at 60 frames/s would need line sync during the frame copy (the CPU waits on the DDMA today);

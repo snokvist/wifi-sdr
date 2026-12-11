@@ -45,6 +45,7 @@ private:
   int _pol;                // +1, or -1 when inverted
   double _zero, _hz_per_ire; // IRE on the carrier; deviation per IRE
   double _sin[2][313], _cos[2][313]; // subcarrier per line parity and sample
+  bool mono() const { return _G == 0; } // no colour: --mono
   int8_t step(double ire) const;
   std::vector<int8_t> line_steps(int l, int kind, const float *rgb_row) const; // 313 steps
 };
