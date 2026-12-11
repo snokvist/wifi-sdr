@@ -31,8 +31,8 @@ struct NtscOpts {
 class NtscComposer {
 public:
   // The picture: the whole active line (258 samples, 8-sample front porch) by 230 lines, lines l and l+2
-  // sharing a buffer (l and l+1 without colour; 32 KB of DMEM), after an 18-line copy slot (~1.1 ms for 32 KB). These are tied together
-  // by DMEM size and copy time, so they are constants.
+  // sharing a buffer (l and l+1 without colour; 32 KB of DMEM), after an 18-line copy slot (~1.1 ms for
+  // 32 KB). These are tied together by DMEM size and copy time, so they are constants.
   static constexpr int kWidth = 258, kLines = 230;
   explicit NtscComposer(const NtscOpts &o = {});
   // rgb: RGB24, kWidth x kLines, row-major.
