@@ -108,8 +108,9 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
   (`results/studio-moving-30fps-bulk.png`).
 
 ## Limits
-- **Grain:** thermal FM noise, about 12 dB CNR at gain 0 and about 26 dB wideband at gain 20. Gain 20 cuts the
-  picture noise by about 4 dB, less than the ~10 dB tone gain; what limits it now was not isolated.
+- **Grain:** at gain 20 about half is thermal FM noise and about half a beat with a leftover carrier (below).
+  Gain 20 cuts the picture noise by only about 4 dB because the RF CNR rises only 8 dB (15 -> 23 dB in
+  20 MHz): the TX noise rises with the tone.
 - **Deviation:** 2.2 MHz sync tip to white (2.5 MHz with `--mid-grey`) against a real VTX's about 8 MHz.
 - **Stripes:** the 1.42 MHz alias shows on coloured areas. Only a faster write clock would cure it, and none was
   found.
@@ -190,8 +191,29 @@ x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for
   `0x1b2c[11:0]` x 156.25 kHz. Holding or steering it is untested; the best case is B/W at 3.81 MS/s.
 - Source review, results and the untested leads: `fable-8822c-review.md`. The 8822B stays the transmitter.
 
+## Grain (2026-12-11)
+Flat grey bands (dark, mid, bright), still picture, RX 20 MS/s at about 1 m; noise is the rms of the
+discriminator output (4.2 MHz) over the active line, against the 2.2 MHz sync-tip-to-white swing.
+
+| gain | RF CNR (20 MHz) | dark | mid | bright |
+|---|---|---|---|---|
+| 0  | 15.2 dB | 194 kHz | 257 kHz | 496 kHz |
+| 10 | 20.1 dB | 127 kHz | 174 kHz | 234 kHz |
+| 20 | 23.2 dB | 102 kHz | 163 kHz | 187 kHz |
+| 20, a frame copy every field | 23.0 dB | 107 kHz | 159 kHz | 190 kHz |
+
+- **Two parts:** a random part that matches the RF CNR (FM theory gives 77 kHz at 23 dB; about 79 kHz
+  measured outside the beat), and a line at the level's own frequency (0.97 / 1.47 / 1.97 MHz), with its
+  image at 5 MHz minus that: a static carrier beating with the circle. It grows with brightness and does
+  not fall with gain.
+- **Frame copies:** no effect. **6-bit circle rounding:** small (model: 16-37 kHz rms).
+- **Circle centre:** this card's measured null (`--centre 15,20.86`, see Colour NTSC) against the default
+  LOK value, alternated four times: mid 101 against 119 kHz (-1.4 dB), bright 130 against 150 kHz
+  (-1.2 dB), every pair the same way. Half a code either side of the null was no better. So the leftover
+  carrier is part of the beat but not all of it; the rest is not isolated. Burst-to-burst spread at one
+  setting is up to about 15 %.
+
 ## Next steps
-- wsdr-studio: a 5 MHz notch in the NTSC video decoder (above); then the goggles default also suits studio.
 - Goggles at 60 frames/s would need line sync during the frame copy (the CPU waits on the DDMA today);
   the split copy and the line-4 loop start did not help.
 - Less tearing and better colour on goggles without losing lock (fable-goggles-review.md).
