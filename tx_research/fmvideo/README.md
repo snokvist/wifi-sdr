@@ -114,7 +114,8 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
   rounding are not causes; the card's measured null (`--centre 15,20.86`) helps only about 1.3 dB.
 - **Saturated colours:** at G 1.3 they swing down to the sync tip (ffmpeg testsrc2: 43 % of pixels below
   -20 IRE) and studio's decoder lost line lock on it, twice; `--mono` (no burst or chroma) held lock (0.93) and
-  is sharper, with a fine hatch the colour decode filters out (2026-12-11, `results/mono-ab.png`).
+  is sharper; the diagonal hatch, plainer in mono, is the leftover carrier's beat (2026-12-11,
+  `results/mono-ab.png`).
 - **Deviation:** 2.2 MHz sync tip to white (2.5 MHz with `--mid-grey`) against a real VTX's about 8 MHz.
 - **Stripes:** the 1.42 MHz alias shows on coloured areas. Only a faster write clock would cure it, and none was
   found.
