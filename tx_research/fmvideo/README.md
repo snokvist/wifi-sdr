@@ -108,8 +108,10 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
   (`results/studio-moving-30fps-bulk.png`).
 
 ## Limits
-- **Grain:** thermal FM noise, about 12 dB CNR at gain 0 and about 26 dB wideband at gain 20. Gain 20 cuts the
-  picture noise by about 4 dB, less than the ~10 dB tone gain; what limits it now was not isolated.
+- **Grain:** at gain 20 about half is thermal FM noise and about half a beat with a leftover carrier at
+  each level's own frequency (2026-12-11). Gain 0 -> 20 lifts the RF CNR only 8 dB (15 -> 23 dB in 20 MHz),
+  as the TX noise rises with the tone, so picture noise falls only about 4 dB. Frame copies and the 6-bit
+  rounding are not causes; the card's measured null (`--centre 15,20.86`) helps only about 1.3 dB.
 - **Deviation:** 2.2 MHz sync tip to white (2.5 MHz with `--mid-grey`) against a real VTX's about 8 MHz.
 - **Stripes:** the 1.42 MHz alias shows on coloured areas. Only a faster write clock would cure it, and none was
   found.
@@ -191,7 +193,6 @@ x0.73); `wsdr_vtx --mid-grey` (`NtscOpts::mid_grey`) restores the old signal for
 - Source review, results and the untested leads: `fable-8822c-review.md`. The 8822B stays the transmitter.
 
 ## Next steps
-- wsdr-studio: a 5 MHz notch in the NTSC video decoder (above); then the goggles default also suits studio.
 - Goggles at 60 frames/s would need line sync during the frame copy (the CPU waits on the DDMA today);
   the split copy and the line-4 loop start did not help.
 - Less tearing and better colour on goggles without losing lock (fable-goggles-review.md).
