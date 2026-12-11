@@ -7,16 +7,20 @@
 //     wsdr_vtx --channel 161 --raw -
 //
 // --raw reads RGB24 frames of 258 x 230 (the whole active line by 230 lines): one frame is a still, more are a
-// moving picture shown as they arrive (at most 60/s; ffmpeg -re paces a file to its own rate). The last frame
-// stays up until --seconds. See src/vtx.h and tx_research/fmvideo/README.md.
+// moving picture shown as they arrive (at most 60/s; ffmpeg -re paces a clip to its own rate; from a pipe,
+// frames that pile up are skipped to the newest, so a pipe must be paced). The last frame stays up until
+// --seconds. See src/vtx.h and tx_research/fmvideo/README.md.
 #include <poll.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -31,7 +35,7 @@ using Clock = std::chrono::steady_clock;
 
 namespace {
 
-volatile std::sig_atomic_t g_stop = 0;
+std::atomic<int> g_stop{0}; // (lock-free: set by the signal handler, read by both threads)
 void on_signal(int) { g_stop = 1; }
 
 int usage() {
@@ -40,7 +44,8 @@ int usage() {
                "                [--seconds 10] [--centre I,Q] [--invert] [--mid-grey]\n"
                "  --raw: RGB24 frames of 258 x 230, e.g. from\n"
                "    ffmpeg -re -i clip.mp4 -vf \"fps=30,crop=ih*4/3:ih,scale=258:230\" -pix_fmt rgb24 -f rawvideo -\n"
-               "    (goggles: at most 30 frames/s; each frame copy holds the output at the sync tip)\n"
+               "    (goggles: at most 30 frames/s; each frame copy holds the output at the sync tip). A pipe\n"
+               "    must be paced (-re): frames that pile up are skipped to the newest; a file sends every frame.\n"
                "  --centre: the card's IDAC null in codes (default: the LOK value read at start)\n"
                "  --invert: negative FM polarity (white below the carrier)\n"
                "  --mid-grey: mid-grey on the carrier instead of the sync tip: a cleaner picture in wsdr-studio, but\n"
@@ -105,12 +110,15 @@ int main(int argc, char **argv) {
   NtscComposer comp(no);
   const size_t fbytes = static_cast<size_t>(NtscComposer::kWidth) * NtscComposer::kLines * 3;
   int fd = -1;
+  bool live = false; // a pipe, not a file
   if (!raw.empty()) {
     fd = raw == "-" ? STDIN_FILENO : ::open(raw.c_str(), O_RDONLY);
     if (fd < 0) {
       std::fprintf(stderr, "cannot open %s\n", raw.c_str());
       return 1;
     }
+    struct stat st;
+    live = ::fstat(fd, &st) == 0 && !S_ISREG(st.st_mode);
   }
   std::signal(SIGINT, on_signal);
   std::signal(SIGTERM, on_signal);
@@ -119,6 +127,28 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "--raw: no complete %dx%d RGB24 frame\n", NtscComposer::kWidth, NtscComposer::kLines);
     return 1;
   }
+  // A pipe is read on a thread of its own, which keeps only the newest frame, so that it never backs up: an
+  // ffmpeg -re held up by the bring-up below would then catch up at one frame per field (60/s; goggles tear
+  // above 30).
+  std::mutex m;
+  std::vector<uint8_t> newest; // empty: none new
+  std::thread reader;
+  if (live)
+    reader = std::thread([&] {
+      std::vector<uint8_t> b(fbytes);
+      while (read_frame(fd, b.data(), fbytes, Clock::time_point::max())) {
+        std::lock_guard<std::mutex> l(m);
+        newest = b;
+      }
+    });
+  struct Join {
+    std::thread &t;
+    ~Join() {
+      g_stop = 1; // (ends read_frame)
+      if (t.joinable())
+        t.join();
+    }
+  } join{reader};
 
   auto logger = std::make_shared<Logger>();
   Session s(logger);
@@ -139,6 +169,23 @@ int main(int argc, char **argv) {
     const auto end = t0 + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
     uint32_t frames = 0;
     while (!g_stop && Clock::now() < end) {
+      if (live) {
+        bool fresh;
+        {
+          std::lock_guard<std::mutex> l(m);
+          fresh = !newest.empty();
+          if (fresh) {
+            rgb.swap(newest);
+            newest.clear(); // (keeps its capacity)
+          }
+        }
+        if (fresh) {
+          tx.frame(comp.frame(rgb.data()).data());
+          frames++;
+        } else
+          std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        continue;
+      }
       if (fd >= 0 && read_frame(fd, rgb.data(), fbytes, end)) {
         tx.frame(comp.frame(rgb.data()).data()); // waits for the previous copy
         frames++;

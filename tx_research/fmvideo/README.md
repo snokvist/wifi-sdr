@@ -129,7 +129,8 @@ studio at gain 20 the testsrc2 photo held colour for the whole 9 s burst (it fli
   one teardown that halts the CPU before any host DDMA; RF 0x58 bit 1 is no longer set at arming (it radiated
   the carrier until the first circle word); thermal tracking off is checked; DMEM read-back mismatch throws.
 - Acceptance on hardware (final code, USB 3, gain 20, 1 m): test card NTSC colour 94.1 % lock; ffmpeg pipe
-  at 30 frames/s 90.6 %; unpaced input 303 frames in 303 fields (one copy per field, none failed) 88.8 %; no
+  at 30 frames/s 90.6 %; unpaced input 303 frames in 303 fields (one copy per field, none failed) 88.8 % (piped then; a pipe now
+  skips to its newest frame, so unpaced input needs `--raw FILE`); no
   carrier before the first field (carrier bins at background, total power flat until the field starts);
   Ctrl-C: exit 0, status printed, power back to the floor. At USB 2 the DMEM load read back 92 of 33468 bytes
   wrong, so `VideoTx` requires USB 3.
