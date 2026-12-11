@@ -200,6 +200,9 @@ struct RxStatus {
   uint64_t drops = 0;    // banks dropped within runs instead of a restart (BankMeta::gap), as they happen
   uint64_t stale = 0;    // banks delivered stale (BankMeta::stale; a run's first two are not checked), since open()
   unsigned gain_retries = 0; // live-gain transfers the chip refused and the stream sent again (since open())
+  unsigned rxdma_stalls = 0; // stream timeouts that found the RX-DMA stall (the C2H request left pending)
+  uint64_t rxdma_pulses = 0; // RX DMA pulses the onboard program gave to free it, without a restart (StreamCfg::
+                             // rxdma_pulse_us; added as each run ends)
   RxGaveUp gave_up = RxGaveUp::None; // why the worker ended for good (with state Lost / Error), else None
   int step = -1;         // sweep step of the current run (-1: not sweeping)
   uint32_t pass = 0;     // its sweep pass

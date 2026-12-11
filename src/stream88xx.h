@@ -5,8 +5,9 @@
 // rate_sel 5 (2.5 MS/s, 20 MB/s) is the comfortable setting and 4 (5 MS/s, 40 MB/s) the ceiling.
 //
 // Integrity checks per bank:
-//   framing   every packet is the expected C2H descriptor + length, in order; trailer seq matches
-//   timing    the CPU's own stamps: shipping must end before the ADC re-enters the bank
+//   framing   every packet is the expected C2H descriptor + length, in order; trailer seq matches (a packet
+//             freed by an RX DMA pulse, StreamCfg::rxdma_pulse_us, is put back together first)
+//   timing    the CPU's own stamps: each data packet must go out ahead of the ADC coming back to it
 //   (a bank that fails framing or timing in a way that leaves the stream in step may be dropped instead of
 //   ending the run: StreamCfg::drop_late)
 //   staleness live data: the descriptors and the last-sample sentinel the CPU wrote last revolution
@@ -72,6 +73,12 @@ struct StreamCfg {
   // About period - guard - the link's shipping time (set by the Receiver). 0: never; never in gapped mode, and
   // only with drop_late.
   double skip_late_us = 0;
+  // 8822B: the onboard program switches the RX DMA enables off and on when the C2H engine has not taken a
+  // request after this many us, which frees the RX-DMA stall inside the bank instead of a restart (SEND in
+  // stream8822b.S; counted in StreamStats::rx_pulses). 0: it waits for ever. USB 3 only: a 16 KiB packet takes
+  // ~350 us at high speed. The Receiver sets 100 once a run has met the stall (StreamStats::stalls).
+  // Stream8822c ignores it.
+  unsigned rxdma_pulse_us = 0;
   // Experiments only (fast-retune-probe, src/wsdr_hop.cpp); both off by default.
   Marks *marks = nullptr;         // 8822B: timestamps of the start and stop phases
   std::vector<uint32_t> tab_words; // 8822B: written after the live-gain table; while the stream runs register
@@ -87,7 +94,7 @@ struct BankInfo {
   int bank = 0;            // 0 / 1 (seq & 1)
   double late_us = 0;      // shipping start - bank due time
   double ship_us = 0;      // data packets, start to end
-  double end_us = 0;       // end - due time; must stay below period - guard
+  double end_us = 0;       // end - due time; past period - guard the bank two later may come stale (below)
   bool stale = false;      // live: a stale descriptor survived (bank not rewritten by the ADC)
   bool pattern_bad = false; // synthetic: payload differs from the fill pattern
   int igi = -1;            // fixed gain the bank was captured at, both paths (-1: chip AGC, or a live
@@ -103,20 +110,23 @@ struct StreamStats {
   unsigned depth = 0;      // bulk-IN transfers posted: below StreamCfg::depth when usbfs memory ran short
   unsigned drops = 0;      // banks dropped instead of ending the run (StreamCfg::drop_late), skipped ones included
   unsigned skipped = 0;    // banks the on-chip program skipped (StreamCfg::skip_late_us)
+  unsigned stalls = 0;     // timeouts with the C2H request still pending in 0x294: the RX-DMA stall
+  unsigned rx_pulses = 0;  // RX DMA pulses the onboard program gave (StreamCfg::rxdma_pulse_us), as of the last trailer
+  unsigned mended = 0;     // packets that came with their start twice after such a pulse, put back together
   double late_max_us = 0, ship_max_us = 0, end_max_us = 0;
   double wall_s = 0;
   std::string error;       // empty unless the stream stopped on a fault
 };
 
 // What the on-chip program writes behind the trailer's prefix (stream8822b.S, "Trailer payload"). Times are
-// 5 x REG 0x568, fifths of a us. The layout is fpvDROID's (Play RX's fork): the reserved words are its RX DMA
-// pulse count and the times each data packet was taken; this program leaves them 0.
+// 5 x REG 0x568, fifths of a us. The layout is fpvDROID's (Play RX's fork).
 struct TrailerStamps {
   uint32_t seq;         // the bank's number in the run
   uint32_t target5;     // when it was due
   uint32_t start5;      // when its first data packet started
   uint32_t end5;        // when its last one had gone
-  uint32_t reserved[5]; // (fpvDROID: pulses, taken5[4])
+  uint32_t pulses;      // RX DMA pulses given so far this run (StreamCfg::rxdma_pulse_us)
+  uint32_t taken5[4];   // when each data packet had been taken (packet k + 1 starts then)
   uint32_t skipped;     // +36: banks skipped so far this run (StreamCfg::skip_late_us)
 };
 static_assert(sizeof(TrailerStamps) == 40, "the trailer carries ten words");
