@@ -32,19 +32,22 @@ static_assert(kFp >= 4 && 10 + kSlotLines + kH <= kFieldLines + 1, "picture and 
 static_assert(kKeys * kBuf % 4 == 0, "the picture region must be whole words");
 enum Kind { kEq, kBroad, kBlank, kPic };
 
-// Picture line i is shown from buffer buf_key(i); lines i and i+2 (same subcarrier phase) share one.
-constexpr int buf_key(int i) { return i / (2 * kShare) * 2 + i % 2; }
+// Picture line i is shown from buffer buf_key(i); lines i and i+2 (same subcarrier phase) share one. Without
+// colour the phase does not matter, so lines i and i+1 do: no zigzag on edges (A A B B, not A B A B).
+constexpr int buf_key(int i, bool mono) { return mono ? i / kShare : i / (2 * kShare) * 2 + i % 2; }
 
 } // namespace
 
 // The level on the carrier (0 Hz, no phase steps) and the sync-tip-to-white swing. Between two writes the
 // phase stands still, so a fast analog discriminator (goggles) reads 0 Hz for most of each 200 ns: only a sync
 // tip there lets its sync separator lock (goggles 2026-12-10: locked at -40 IRE, never at 30). The swing is
-// then the most that fits below 2.5 MHz with colour. Mid-grey (30 IRE) on the carrier keeps the 5 MHz ripple
-// small across the picture: a cleaner picture for a digital decoder (wsdr-studio), but goggles do not lock.
+// then the most that fits below 2.5 MHz with colour; without colour (G = 0) 2.0 MHz: fewer FM clicks on white
+// on a weak signal (README). Mid-grey
+// (30 IRE) on the carrier keeps the 5 MHz ripple small across the picture: a cleaner picture for a digital
+// decoder (wsdr-studio), but goggles do not lock.
 NtscComposer::NtscComposer(const NtscOpts &o)
     : _G(o.G), _pol(o.invert ? -1 : 1), _zero(o.mid_grey ? 30 : -40),
-      _hz_per_ire((o.mid_grey ? 2.5 : 2.2) * 1e6 / 140.0) {
+      _hz_per_ire((o.mid_grey ? 2.5 : o.G == 0 ? 2.0 : 2.2) * 1e6 / 140.0) {
   if (!(_G >= 0 && _G <= 3))
     throw std::invalid_argument("ntsc: G 0..3");
   // The subcarrier phase of sample n depends only on n and the line's parity (226.5 cycles per line).
@@ -97,18 +100,24 @@ std::vector<int8_t> NtscComposer::line_steps(int l, int kind, const float *rgb) 
 std::vector<uint8_t> NtscComposer::frame(const uint8_t *rgb) const {
   std::vector<uint8_t> out(static_cast<size_t>(kKeys) * kBuf);
   std::vector<float> row(static_cast<size_t>(kW) * 3);
+  std::vector<bool> done(kKeys);
   for (int i = 0; i < kH; i++) {
-    if (i != i / (2 * kShare) * 2 * kShare + i % 2)
-      continue; // not the first line of its buffer
+    const int k = buf_key(i, mono());
+    if (done[k])
+      continue;
+    done[k] = true;
     int nrows = 0;
     std::fill(row.begin(), row.end(), 0.0f);
-    for (int r = i; r < i + 2 * kShare && r < kH; r += 2, nrows++)
-      for (int j = 0; j < kW * 3; j++)
-        row[j] += static_cast<float>(rgb[static_cast<size_t>(r) * kW * 3 + j]) / 255.0f;
+    for (int r = i; r < std::min(kH, i + 2 * kShare); r++) // the rows that share buffer k
+      if (buf_key(r, mono()) == k) {
+        for (int j = 0; j < kW * 3; j++)
+          row[j] += static_cast<float>(rgb[static_cast<size_t>(r) * kW * 3 + j]) / 255.0f;
+        nrows++;
+      }
     for (float &c : row)
       c /= static_cast<float>(nrows);
     const auto st = line_steps(10 + kSlotLines + i, kPic, row.data());
-    std::copy(st.begin() + kNa, st.end(), out.begin() + static_cast<ptrdiff_t>(buf_key(i)) * kBuf);
+    std::copy(st.begin() + kNa, st.end(), out.begin() + static_cast<ptrdiff_t>(k) * kBuf);
   }
   return out;
 }
@@ -126,7 +135,7 @@ VtxField NtscComposer::field(const uint8_t *rgb) const {
     const auto st = line_steps(l, kind == kPic ? kBlank : kind, nullptr);
     segs.push_back({-1, std::vector<int8_t>(st.begin(), st.begin() + kNa)});
     if (kind == kPic)
-      segs.push_back({buf_key(l - p0l), {}});
+      segs.push_back({buf_key(l - p0l, mono()), {}});
     else
       segs.push_back({-1, std::vector<int8_t>(st.begin() + kNa, st.end())});
   }
