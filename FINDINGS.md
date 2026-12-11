@@ -755,6 +755,14 @@ One unit, desktop, USB 3 and USB 2 alike (`wsdr_probe shipbench`, 200 reps each)
   stale bank starts (1.9 % of samples). At 20, 8 and 4 us here: 0 stale banks in 293k each, no faults; 4 us
   leaves 20 us to spare. The Receiver uses 4 us for continuous 40 MS/s on the 8812BU (fpvDROID PR 58: 0.04 %
   on the G7; 2 us broke a run on a Pixel 8 Pro), 20 elsewhere.
+- **Where a bank's 177 us go** (2026-12-11, the per-packet stamps, 40 MS/s, ~100k banks a run): 50.7 us from
+  the start to packet 0 taken, then 42.3, 42.2 and 41.9 us for packets 1-3, 0.3 us to the end. A packet is
+  ~42 us (16376 B at ~387 MB/s: the C2H engine), so ~8.5 us of the first part was the CPU copying the bank's
+  first 128 bytes to the trailer, 32 words over the peripheral bus. The copy now goes to DMEM (unrolled) and
+  on to the trailer while packet 0 is in flight: **177.5 -> 174.4 us mean, worst 183-184 -> 180-181 us**, every
+  run alike. Packets 1-3 and the data are unchanged (synthetic banks bit-exact at 40, 20 and 2.5 MS/s); 0 drops
+  and 0 stale in 150 s at 40 MS/s. With a 30 us guard (banks ending past the old limit, as fpvDROID's LG G7+)
+  9394 stale banks of 73242 instead of 30368.
 
 ### The Receiver in a browser (WebUSB, 8812BU, 2026-12-09, `web/`, `evidence/web/`)
 - The Receiver runs unchanged as WebAssembly. Control transfers go through libusb's Emscripten backend; the

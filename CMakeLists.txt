@@ -73,7 +73,8 @@ target_compile_options(wsdrcore PRIVATE -Wall -Wextra)
 find_package(Threads REQUIRED)
 add_library(iqdsp STATIC src/iqdsp.cpp)
 target_include_directories(iqdsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_compile_options(iqdsp PRIVATE -Wall -Wextra)
+# -fno-math-errno: else lrint, twice a sample (to_u8), is a libm call instead of one instruction
+target_compile_options(iqdsp PRIVATE -Wall -Wextra -fno-math-errno)
 
 # Tools, tests and the Soapy module only when wifi-sdr is the top-level project.
 if(NOT PROJECT_IS_TOP_LEVEL)
