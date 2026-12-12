@@ -498,13 +498,23 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
     6 runs of 4-5 min, against 13 restarts and 39.39 MS/s per 5 min with restarts alone (above).
   - **Intact:** synthetic banks, 240 s (1 171 875 banks): 4 pulses, 4 packets put back together, 0 pattern errors,
     0 stale.
-  - **What a pulse still costs:** the bank after it starts too late and the chip skips it (1 bank). Now and then
-    (0-2 a run) the freed packet comes in a shape the re-join does not know, a 16384-byte transfer plus 2162-14328
-    bytes or pieces (4127-12312 bytes), and its bank is dropped too. Open: what those shapes are.
-  - **Pulse storms:** in 2 of the 6 runs, a burst with nothing put back together: 1953 pulses and 1029 banks lost in
-    about a minute (78 and 49 in the other), no restart, over by itself. A host pause does the same (30 ms every
-    0.5 s: 12-24k pulses in 120 s) without more banks lost than the pauses cost on a port that does not stall
-    (bus 2): the pulse fires whenever a packet waits 100 us, for whatever reason. The storms' trigger is not known.
+  - **What a pulse costs (2026-12-12, 114 pulses in 7 x 300 s, instrumented):** 1.85 banks a stall (0.38 ms),
+    against ~250 ms for a restart. The bank after it always goes: the pulsed bank ships in 239-283 us and the chip
+    skips the next one. The pulsed bank itself survives 25 times in 114. A stall in packet 0 or 1 is put back
+    together (53 of 53), but the bank is still late. One in packet 2 or 3 almost never is (4 of 61): a packet comes
+    out cut (strays of ~4.1k, 8.2k or 12.3k bytes), then "the trailer after 3 of 4 data parts". Re-joining those
+    would not save the bank, since it ends ~50-80 us after the ADC is back in it.
+  - **Ordinary pulses are the chip's:** the host was reaping in step at every one (1-3 transfers a reap, nothing
+    behind). Its longest gap outside a restart was 3.7 ms, against a 10.5 ms ring of 256 transfers.
+  - **Pulse storms are the host pausing for longer than the ring.** A storm (2 of 6 runs) looked like 1953 pulses and
+    1029 banks lost in about a minute, no restart. Its run's end line shows a bank reaching the sink 27 ms old
+    (`stamp_age_max_us`; 13.6 ms in the smaller storm, 3.2-9.3 ms in the runs without one). Every 100 us of a
+    starved packet's wait is one pulse, so it comes to ~2 pulses a lost bank: 1.90 in the storm, 1.97 with a
+    30 ms pause every 0.5 s (`--sink-stall 30:500`). The pulse adds no loss to the pause: 190 banks/s lost before
+    the pulse came on, 186 after. What held the thread is not known. No storm in 7 x 300 s on a quiet host.
+  - **Open:** pulses cluster (24 of 107 intervals under 1 s against ~7 for random times, at most 4 in a row). The
+    pulse may raise the chance of the next stall a little, or stalls come in bursts. The first bank after the
+    restart was pulsed in 7 of 7 runs; whether every start with the pulse on does that (sweeps) is not known.
   - **Stalls with the pulse off**, 240 s runs, `stallfix`: 4-5 per run (2-13 the evening before), the same before
     and after PR #54's earlier packet 0 (5 runs each, alternated: 22 and 20).
 
