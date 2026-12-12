@@ -492,6 +492,21 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   Hypothesis: the stall is set off by when the host's requests reach the chip relative to its packets (the
   worst case had them arrive as a bank starts), more than by the link. A test here: count stalls on bus 6
   against a host pause (`wsdr_rxtest --sink-stall`) and against the posted depth.
+- **The RX DMA pulse on the stalling port (PR #34, run 2026-12-11/12 on bus 6, 40 MS/s, receive only).** After a
+  cold plug the adapter comes up at USB 2 (bus 5); `build/wsdr_usbmode --bus 5 --port 1 --to 3` puts it on bus 6.
+  - **The Receiver** (pulse on from its first stall): 39.91-39.96 MS/s and 1 restart (that first stall) in each of
+    6 runs of 4-5 min, against 13 restarts and 39.39 MS/s per 5 min with restarts alone (above).
+  - **Intact:** synthetic banks, 240 s (1 171 875 banks): 4 pulses, 4 packets put back together, 0 pattern errors,
+    0 stale.
+  - **What a pulse still costs:** the bank after it starts too late and the chip skips it (1 bank). Now and then
+    (0-2 a run) the freed packet comes in a shape the re-join does not know, a 16384-byte transfer plus 2162-14328
+    bytes or pieces (4127-12312 bytes), and its bank is dropped too. Open: what those shapes are.
+  - **Pulse storms:** in 2 of the 6 runs, a burst with nothing put back together: 1953 pulses and 1029 banks lost in
+    about a minute (78 and 49 in the other), no restart, over by itself. A host pause does the same (30 ms every
+    0.5 s: 12-24k pulses in 120 s) without more banks lost than the pauses cost on a port that does not stall
+    (bus 2): the pulse fires whenever a packet waits 100 us, for whatever reason. The storms' trigger is not known.
+  - **Stalls with the pulse off**, 240 s runs, `stallfix`: 4-5 per run (2-13 the evening before), the same before
+    and after PR #54's earlier packet 0 (5 runs each, alternated: 22 and 20).
 
 ### The band of the bring-up (8822B, 2026-11-30)
 - **The receive level followed the band the adapter was opened in, not the band it was tuned to.**
