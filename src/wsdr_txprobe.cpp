@@ -4,7 +4,7 @@
 // Every TX mode is gated on lab/test-setup.conf (cabled=yes, attenuation > 0,
 // tx_paths non-empty, tx_adapter bus/port match) and lab/allowed_channels.txt.
 // radiated_ack=yes instead of cabled=yes permits over-the-air runs (antennas, no
-// attenuator): channel 161 only, same 10 s cap; the session line says "setup".
+// attenuator): channels 161, 199 and 229 only, same 10 s cap; the session line says "setup".
 // All register writes after bring-up are logged as JSONL (address, mask, old,
 // new, timestamp) and restored in reverse order on exit. The hold is capped at
 // 10 s; SIGINT/SIGTERM and a hard alarm end it, and the supervisor also resets
@@ -222,10 +222,16 @@ bool load_lab(const std::string &conf_path, const std::string &chan_path, LabCfg
       c.channels.insert(std::stoi(chan_line.substr(j, i - j)));
     }
   }
-  if (c.radiated) // over the air: ch 161 (5805 MHz) only, whatever the list says
-    c.channels = c.channels.count(161) ? std::set<int>{161} : std::set<int>{};
+  if (c.radiated) { // over the air: ch 161 (5805 MHz), and 199 / 229 (5995 / 6145 MHz on the 5 GHz
+                    // raster, inside 6 GHz) for MT7922 6 GHz receive tests; only those the list has
+    std::set<int> ok;
+    for (const int ch : {161, 199, 229})
+      if (c.channels.count(ch))
+        ok.insert(ch);
+    c.channels = ok;
+  }
   if (c.channels.empty()) {
-    err = c.radiated ? "radiated_ack=yes needs 161 in the allowed_channels list"
+    err = c.radiated ? "radiated_ack=yes needs 161, 199 or 229 in the allowed_channels list"
                      : "allowed_channels list is empty";
     return false;
   }
