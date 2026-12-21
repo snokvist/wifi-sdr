@@ -102,8 +102,11 @@ bool dc_block() {
   DcBlock dc;
   dc.process(a.data(), a.size());
   dc.process(b.data(), b.size());
-  const double e1 = std::abs(mean(a)), e2 = std::abs(mean(b) - 0.95 * (mb - ma));
-  const bool ok = e1 < 1e-5 && e2 < 1e-5;
+  std::vector<cf> c{{2, 1}, {4, 3}, {0, -1}}; // (shorter than the lanes: the tail alone)
+  DcBlock dc3;
+  dc3.process(c.data(), c.size());
+  const double e1 = std::abs(mean(a)), e2 = std::abs(mean(b) - 0.95 * (mb - ma)), e3 = std::abs(mean(c));
+  const bool ok = e1 < 1e-5 && e2 < 1e-5 && e3 < 1e-6;
   std::printf("%-34s off by %.1e, after a step %.1e  %s\n", "DC block", e1, e2, ok ? "PASS" : "FAIL");
   return ok;
 }
