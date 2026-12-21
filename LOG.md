@@ -572,3 +572,9 @@ loss is reported and the stream restarts once.
 ## 2026-12-20 — MediaTek: 5 GHz up to 5945 MHz
 - Centres up to 5945 MHz on the MT7921 and without the gap at 5850-5925 on the MT7922; needs mt-wifi-sdr 0228e70 (older modules refuse them, and the Receiver ends with an error). On both cards 5855 to
   5945 MHz streamed at 40 and 80 MS/s without a loss, and analog video at 5806 MHz came in on frequency from every centre tried (mt-wifi-sdr FINDINGS "The top of 5 GHz"). Nothing sent above 5850 received yet.
+
+## 2026-12-21 — DcBlock: the mean summed in 8 lanes
+- `DcBlock::process` summed the block's mean in one running complex sum, which the compiler cannot vectorize without
+  reordering the additions (fast-math): most of the block's time. Now 8 lanes, added up after: 0.73 -> 0.43 ns a
+  sample (x86-64), 0.12 ns with x86-64-v3; for two adapters at 40 MS/s about 2.4 % of a core less (4.6 % with v3).
+  The result differs in the last bits only; `iqdsp_test` checks it (new "DC block": the mean, and one IIR step).

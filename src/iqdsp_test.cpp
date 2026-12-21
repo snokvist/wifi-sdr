@@ -82,6 +82,32 @@ bool u8_bias() {
 
 } // namespace
 
+// A block with a DC offset (odd length: the lanes' tail too) comes out with its mean at 0; after a step in the DC the
+// next block's mean is what the IIR leaves of it (0.95 of the step).
+bool dc_block() {
+  uint32_t r = 7;
+  auto u = [&] { r = r * 1664525u + 1013904223u; return (r >> 8) / 16777216.0f - 0.5f; };
+  auto mean = [](const std::vector<cf> &x) {
+    std::complex<double> m = 0;
+    for (const cf v : x)
+      m += std::complex<double>(v);
+    return m / static_cast<double>(x.size());
+  };
+  std::vector<cf> a(10007), b(a.size());
+  for (auto &v : a)
+    v = cf(0.3f + u(), -0.2f + u());
+  for (auto &v : b)
+    v = cf(1.3f + u(), -0.2f + u());
+  const auto ma = mean(a), mb = mean(b);
+  DcBlock dc;
+  dc.process(a.data(), a.size());
+  dc.process(b.data(), b.size());
+  const double e1 = std::abs(mean(a)), e2 = std::abs(mean(b) - 0.95 * (mb - ma));
+  const bool ok = e1 < 1e-5 && e2 < 1e-5;
+  std::printf("%-34s off by %.1e, after a step %.1e  %s\n", "DC block", e1, e2, ok ? "PASS" : "FAIL");
+  return ok;
+}
+
 int main() {
   bool ok = true;
   ok &= check("passthrough 2.5M, shift 300k", 2.5e6, 2.5e6, 700e3, 300e3, 400e3, {-400e3, 700e3});
@@ -90,5 +116,6 @@ int main() {
   ok &= reject("5M -> 2.4M, 2.0M tone rejected", 5e6, 2.4e6, 2.0e6, 2.0e6 - 2.4e6, -60);
   ok &= check("2.5M -> 3.2M upsample, tone -0.95M", 2.5e6, 3.2e6, -0.95e6, 0, -0.95e6, {0.95e6, 0});
   ok &= u8_bias();
+  ok &= dc_block();
   return ok ? 0 : 1;
 }
