@@ -9,8 +9,18 @@ namespace wsdr {
 void DcBlock::process(cf *x, size_t n) {
   if (!n)
     return;
+  // The mean, summed in 8 complex lanes (16 floats) and then added up: one running sum cannot be vectorized without
+  // reordering the additions (fast-math), and at 40 MS/s it was most of this block's time
+  float s[16] = {};
+  const float *f = reinterpret_cast<const float *>(x);
+  size_t i = 0;
+  for (; i + 8 <= n; i += 8)
+    for (int k = 0; k < 16; k++)
+      s[k] += f[2 * i + k];
   cf m = 0;
-  for (size_t i = 0; i < n; i++)
+  for (int k = 0; k < 16; k += 2)
+    m += cf(s[k], s[k + 1]);
+  for (; i < n; i++)
     m += x[i];
   m /= static_cast<float>(n);
   _dc = _init ? _dc + _a * (m - _dc) : m;
