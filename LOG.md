@@ -575,6 +575,6 @@ loss is reported and the stream restarts once.
 
 ## 2026-12-21 — DcBlock: the mean summed in 8 lanes
 - `DcBlock::process` summed the block's mean in one running complex sum, which the compiler cannot vectorize without
-  reordering the additions (fast-math): most of the block's time. Now 8 lanes, added up after: 0.73 -> 0.43 ns a
+  reordering the additions (fast-math): most of the block's time. Now 8 lanes, added up after: 0.73 → 0.43 ns a
   sample (x86-64), 0.12 ns with x86-64-v3; for two adapters at 40 MS/s about 2.4 % of a core less (4.6 % with v3).
   The result differs in the last bits only; `iqdsp_test` checks it (new "DC block": the mean, and one IIR step).
