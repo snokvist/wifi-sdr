@@ -9,8 +9,8 @@
 // handle the stream belongs to; the 8812BU's serial is the same on every unit).
 
 // The adapters the reader looks for among the opened WebUSB devices (vendor, product).
-export const ADAPTERS = [[0x0bda, 0xb812], [0x0bda, 0xc812], [0x0bda, 0xa81a], [0x2357, 0x0115], [0x2357, 0x012d],
-  [0x2357, 0x0138]];
+export const ADAPTERS = [[0x0bda, 0xb812], [0x0bda, 0xc812], [0x0bda, 0xa81a], [0x2357, 0x0115], [0x2357, 0x0116],
+  [0x2357, 0x012d], [0x2357, 0x0138]];
 // As the native reader's kMinDepth: a run whose first reads hit the browser's (the kernel's usbfs) memory limit keeps
 // what it posted, if that is this many or more.
 const MIN_DEPTH = 64;
