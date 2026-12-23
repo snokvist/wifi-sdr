@@ -106,6 +106,10 @@ public:
   // 3.8 dB once seen came from a live-hop replica, not from FastRetune); the level settles within about
   // 2 ms of a hop. The 8822C/E path is not measured: Receiver uses this on the 8822B only.
   void hop(int channel, int bw, int offset);
+  // USB 3 link sleep (U1 / U2) on a SuperSpeed 8822B: refused by open(), allowed again by the destructor. A reset of
+  // the USB port allows it too, so the Receiver refuses it again after a fault. Nothing on other chips or at USB 2.
+  // Only between stream runs; throws UsbError.
+  void allow_link_sleep(bool allow);
 
 private:
   Logger_t _log;
@@ -117,9 +121,6 @@ private:
   int _bw = -1, _offset = -1; // as last tuned (-1: unknown, after a tune that failed part-way)
   bool _j3 = false; // 8822C / 8822E: no narrowband widths (Stream8822c keeps the full LA clock)
   bool _thermal = true;
-  // USB 3 link sleep (U1 / U2) on a SuperSpeed 8822B: refused by open(), allowed again by the destructor.
-  // Nothing on other chips or at USB 2.
-  void allow_link_sleep(bool allow);
 };
 
 } // namespace wsdr
