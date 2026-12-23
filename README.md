@@ -54,7 +54,8 @@ width is the anti-alias filter, 4.8 dB lower floor than the 20 MHz channel folde
 OEM-branded 8812BU: the **TP-Link Archer T3U Plus** (`2357:0138`), **Archer T4U v3** (`2357:0115`, tested in
 [kepyur](https://github.com/gilankpam/kepyur)) and **Archer T3U** (`2357:012d`, reported working in [#23](https://github.com/snokvist/wifi-sdr/issues/23): 2.5 MS/s on
 USB 2 and 40 MS/s continuous on USB 3, Intel Alder Lake xHCI) are RTL8812BUs under TP-Link's vendor id and work as the
-8812BU rows above. Select them as `--pid 0xb812` (the
+8812BU rows above. The **Archer T5U Plus** (`2357:0116`) is taken as one too: Linux's 8822BU driver lists its id, but
+nobody has tested it here yet. Select them as `--pid 0xb812` (the
 alias table in `src/session.h`), not by the id that `lsusb` shows; each needs its own line in `tools/70-wsdr.rules`.
 
 Not supported: the **RTL8812AU** (`0bda:8812`, RTL8812A, Jaguar1) and the RTL8821AU have no LA block
