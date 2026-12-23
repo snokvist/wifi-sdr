@@ -860,9 +860,12 @@ One unit, desktop, USB 3 and USB 2 alike (`wsdr_probe shipbench`, 200 reps each)
   USB reset (below), so the bits stayed clear after the app had let the adapter go, and an adapter left plugged
   into a phone held its idle link awake. LG G7+ with the screen off and the adapter idle after a session, the
   phone's battery current (medians): 285 mA as before; 165 mA with devourer powering the chip down as the
-  device goes (OpenIPC/devourer#624, merged 2026-12-21; not in the pin yet); 111-113 mA with that and the bits set
+  device goes (OpenIPC/devourer#624, in the pin since c3dca1a); 111-113 mA with that and the bits set
   back. A freshly plugged adapter: 95 mA (it linked at USB 2 that time). Not measured: the bits set back
   without the power-down, the Pixel 8 Pro, Linux. The next open clears them again after its bring-up.
+- **The chip powered down at close, on this PC** (devourer c3dca1a, 2026-12-23): two 8812BUs, three sessions each at
+  40 MS/s, one opened by path and two by fd (no USB reset): 0 drops, opens in 1.3-1.4 s as before, close 1.4-1.7 ms
+  in place of ~0.2; the adapter stays at USB 3 under the same device number. Its power draw was not measured here.
 - **Refused again after a fault** (the Receiver, 2026-12-23). When the kernel resets the port under a stream, the
   Receiver starts again on the open adapter, but the reset had set the bits, and link sleep stayed allowed for the
   rest of the session. MEASURED on two 8812BUs here (40 MS/s, USBDEVFS_RESET under the stream, 4 times each, one
