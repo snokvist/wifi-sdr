@@ -860,9 +860,16 @@ One unit, desktop, USB 3 and USB 2 alike (`wsdr_probe shipbench`, 200 reps each)
   USB reset (below), so the bits stayed clear after the app had let the adapter go, and an adapter left plugged
   into a phone held its idle link awake. LG G7+ with the screen off and the adapter idle after a session, the
   phone's battery current (medians): 285 mA as before; 165 mA with devourer powering the chip down as the
-  device goes (fpvDROID's devourer patch; not upstream when written); 111-113 mA with that and the bits set
+  device goes (OpenIPC/devourer#624, merged 2026-12-21; not in the pin yet); 111-113 mA with that and the bits set
   back. A freshly plugged adapter: 95 mA (it linked at USB 2 that time). Not measured: the bits set back
   without the power-down, the Pixel 8 Pro, Linux. The next open clears them again after its bring-up.
+- **Refused again after a fault** (the Receiver, 2026-12-23). When the kernel resets the port under a stream, the
+  Receiver starts again on the open adapter, but the reset had set the bits, and link sleep stayed allowed for the
+  rest of the session. MEASURED on two 8812BUs here (40 MS/s, USBDEVFS_RESET under the stream, 4 times each, one
+  opened by path and one by fd): 0xFF08 read 0x19 after every restart before the change, 0x01 with it; the hole is
+  0.12-0.16 s either way. This xHC never asks for sleep, so there was nothing stale to gain here; fpvDROID saw
+  ~600 stale banks in runs of five resets on an LG G7+ with the bits left set, 0-1 with them cleared. Not covered: a
+  reset during a retune that fails nothing (no fault, so nothing is refused again until the next one).
 - **Not the RX-DMA stall.** With U1 flapping (before the change) there was no stall in 120 s at 20 MS/s or at
   5 MS/s on a port that does not stall. Not run: the 8822C and the 8812EU (the register is not checked there, so
   they are left alone).

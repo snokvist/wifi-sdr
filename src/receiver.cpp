@@ -720,6 +720,10 @@ void Receiver::worker() {
     };
     StreamStats ss;
     try {
+      // The fault may have been the kernel resetting the USB port, after which the chip accepts link sleep again
+      // (Session::allow_link_sleep). A re-open refuses it too; the restarts and retunes in place are why it is here.
+      if (consecutive_faults > 0)
+        _s->allow_link_sleep(false);
       ss = run_stream(*_s, _caps.cu, c, on_bank, &_restart);
     } catch (const std::exception &e) {
       ss.error = e.what();
