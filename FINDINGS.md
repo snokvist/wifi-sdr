@@ -63,7 +63,8 @@ Tool: devourer `rxdemo` with `DEVOURER_LA_CAPTURE` (src/LaCapture.cpp); analysis
 - CFO of the ch36 AP vs each unit: 8812BU +77…+95 kHz, 8812CU +28…+48 kHz (≈15 and ≈7 ppm at 5180 MHz;
   partly the AP's own offset).
 
-### 8822C two-path coherence (verified)
+### 8822C two-path coherence (WRONG: one antenna, twice)
+*(2026-12-24: "path B" here is path A before its filter, and the skew that filter's delay: "8822C: both antennas".)*
 - Path B **leads** path A by a fixed **≈7.4 samples at 20 Msps (≈370 ns)** in every capture (integer
   part 7 or 8, per-tone phase-slope residual −0.35 / +0.6 respectively). Not physical (≈110 m of path);
   a capture-pipeline skew → **delay B by ~7.4 samples** before any coherent combining.
@@ -335,7 +336,7 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
 - **Offline** (`tools/stream_check.py`, now 8822C-layout aware): 567 / 552 beacons of the ch36 AP on
   the 102.4 ms grid (median residual 0 samples), 0 bank slips, 0 duplicate banks; steps at bank,
   chunk and prefix boundaries equal the overall mean. sha256 in `evidence/phase5-cu-stream-60s.sha256`.
-- **Two paths for free:** `--path ab` writes both. B leads A by **2.0 samples = 401 ns** at 5 MS/s
+- **Two paths for free** (wrong with dma 0, see "8822C: both antennas"): `--path ab` writes both. B leads A by **2.0 samples = 401 ns** at 5 MS/s
   (Phase 1: ≈370 ns); single-tap coherence 0.58 in frame bursts vs 0.02 in noise
   (`tools/cu_twopath.py`, `evidence/phase5-cu-stream-5m-ab-twopath.json`).
 - **Host queue depth matters:** with 32 queued transfers and two output files one bank ended 26 ms
@@ -360,7 +361,7 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   The "skew" of 7.38 samples at 20 MS/s, 8.75 at 40 and 1.97 at 5 is the filter's delay, and the "higher out-of-band
   floor of path B" what the filter takes away. What lies outside the stream folds into [55:32]: a transmitter at
   5843 MHz stood at -7 MHz in a 20 MS/s stream at 5810, in that half alone.
-- **dma 4 has both**, as on the 8822B: A [23:0], B [47:24], post-DFIR ([59:48] a small signed value, [63:60] any). On a
+- **dma 4 has both**, as on the 8822B: A [23:0], B [47:24], post-DFIR ([59:48] looks like A's Q before the filter: it matches that 9 samples off at 40 MS/s; [63:60] unknown). On a
   8812CU, channel 36: B 4 to 5 dB over A on the AP's packets with another phase; the noise -2 dB, coherence 0.25 to
   0.33 (dma 0: 0.94), and its offset 0.00 to 0.12 samples at 2.5, 5, 20 and 40 MS/s. dma 5: the same samples, other upper bits.
 - Rate and word size do not change (`wsdr_cu latime`: 5.00, 20.03, 40.16 MS/s; 12 s at 5 MS/s: no gap, no stale bank).
@@ -451,7 +452,7 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   Streaming at 20/10/5/2.5 MS/s and gapped at 40 MS/s: clean, 0 stale.
 - **Path B leads path A by ~146 ns** (5.9 samples at 40 MS/s), from L-LTF channel estimates on frames
   found on both paths: −148 ns (ch 36 half, 82 frames) and −144 ns (ch 40 half, 24 frames), IQR about
-  ±1 ns across transmitters. Delay B by that before combining (the 8822C needs ~370–400 ns).
+  ±1 ns across transmitters. Delay B by that before combining (on the 8822C, dma 4, by nothing).
 - **Coherent where the filter sets the band.** Frame coherence median (p10) against noise stretches of
   the same lengths, median (p90), 6.4 µs segments: 40 MS/s at BW40 0.72 (0.33) vs 0.41 (0.45) and, in a
   second run, 0.64 (0.48) vs 0.44 (0.67); 20 MS/s at BW20 0.92 (0.83) vs 0.36 (0.44); gapped 40 MS/s

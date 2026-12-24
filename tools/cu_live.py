@@ -4,8 +4,7 @@
 
 Panels: spectrum of both paths (mean and max hold), a waterfall per path (max over the samples since
 the previous update), and the A/B magnitude-squared coherence and phase across the band, accumulated
-(decaying) over frame bursts only (segments >= 6 dB above the median power). The ~400 ns
-B-before-A skew shows up as a linear phase slope.
+(decaying) over frame bursts only (segments >= 6 dB above the median power).
 Usage: SOAPY_SDR_PLUGIN_PATH=build-soapy tools/cu_live.py [--freq 5180e6] [--rate 5e6] [--gain 28]
        [--seconds N --png FILE]   (close after N s and save a snapshot)
 """

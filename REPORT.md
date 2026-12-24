@@ -15,10 +15,10 @@ source citation in [FINDINGS.md](FINDINGS.md).
 - Both adapters come up cleanly under devourer (doctor: HEALTHY) and deliver the chip's LA-mode ADC
   samples (12-bit I/Q) to the host.
 - **Sample format verified on both chips:** one complex sample per u64, path A I[11:0] / Q[23:12]. On
-  the 8822C, path B is Q[43:32] / I[55:44]. There is no spectral inversion (13 of 13 L-LTF detections
+  the 8822C, path B is Q[43:32] / I[55:44]. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)* There is no spectral inversion (13 of 13 L-LTF detections
   correct), and frequency placement is correct: tuned 5 MHz off an AP, it appears exactly at −5 MHz.
 - **The 8812CU's two receive paths are phase-coherent** once a fixed ≈7.4-sample (≈370 ns) A/B skew
-  is removed. The per-tone phase is stable to 0.4–4.3° rms.
+  is removed. The per-tone phase is stable to 0.4–4.3° rms. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)*
 - **Fixed-gain receive on the 8812BU.** With OFDM carrier sense and CCK off, the per-frame AGC stops,
   and the gain follows one register (IGI) at **−0.94 dB per step over ≈45 dB** (fit residual
   ≤0.56 dB). Prior work (ac54_sdr) lists gain freezing as unsolved.
@@ -89,7 +89,7 @@ Quirks and traps:
   motivated the fixed-gain work in Phase 3.
 - At BW40 the 40M tap still shows a ±11 MHz passband centred at 0. Phase 3 measured why: both known
   taps sit after a ~20 MHz filter at every channel width (see Phase 3, "Channel width").
-- At 40 Msps, 8822C path B shows a ~20 dB higher out-of-band floor than path A. Open.
+- At 40 Msps, 8822C path B shows a ~20 dB higher out-of-band floor than path A. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)*
 
 Figures: `evidence/phase1-bu-offcentre.png`, `evidence/phase1-cu-offcentre.png`, per-capture
 `evidence/phase1-*.{png,json}`. Details: FINDINGS §2.

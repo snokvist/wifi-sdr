@@ -78,7 +78,7 @@ Read this first, then STATUS.md, REPORT.md and FINDINGS.md §4. LOG.md has the c
    `Stream8822c`.
    - Keep aggregation off (0x10c[2] = 0) and the vendor CPU halted.
    - Remember the 8822B hazard: never write into the bank the ADC is filling.
-5. **Budget:** USB2 at 44.7 MB/s → ≤5 MS/s at 8 B/sample. Path B shares the word (Q[43:32]/I[55:44]),
+5. **Budget:** USB2 at 44.7 MB/s → ≤5 MS/s at 8 B/sample. Path B shares the word (dma 4, [47:24]),
    so two coherent paths come at no transport cost.
 
 ## Rules that held all session

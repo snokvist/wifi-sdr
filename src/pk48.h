@@ -12,9 +12,9 @@
 //   0  RTL8822B: I/Q path A [11:0]/[23:12], path B (dma 4/5) [35:24]/[47:36]; [63:48] were zero in every
 //      word, and a bank with any of them set is stored raw
 //   1  RTL8822C: I/Q path A [11:0]/[23:12], path B [55:44]/[43:32]; flags [31:24] (receive state, non-zero
-//      in frames with CCA on) and [63:56] (0x20 in every word, more bits under AGC): dma 0, as recorded until
-//      2026-12-24, when [55:32] was taken for path B (it is path A before the filter). Read, not written
-//   2  RTL8822C, dma 4: I/Q as layout 0; [59:48] a small signed value, [63:60] any
+//      in frames with CCA on) and [63:56] (0x20 in every word, more bits under AGC): dma 0, recorded until
+//      2026-12-24. [55:32] is path A before the filter, not path B (FINDINGS "8822C: both antennas")
+//   2  RTL8822C, dma 4: I/Q as layout 0; [59:48] path A's Q before the filter, by its looks; [63:60] unknown
 //
 // File: a 12-byte header ("PK48", u16 version 2, u16 layout, u32 words per bank; version 1 is layout 0),
 // then the banks. Per bank: u32 header, bit 31 = raw (the 8*n bytes of words follow unchanged), bits
@@ -54,7 +54,7 @@ struct Layout {
 constexpr Layout kLayouts[] = {
     {4, {{0, 12, false}, {12, 12, false}, {24, 12, false}, {36, 12, false}}, 0xFFFF000000000000ull},
     {6, {{0, 12, false}, {12, 12, false}, {44, 12, false}, {32, 12, false}, {24, 8, true}, {56, 8, true}}, 0},
-    {6, {{0, 12, false}, {12, 12, false}, {24, 12, false}, {36, 12, false}, {48, 12, false}, {60, 4, true}}, 0},
+    {6, {{0, 12, false}, {12, 12, false}, {24, 12, false}, {36, 12, false}, {48, 12, false}, {60, 4, false}}, 0},
 };
 constexpr uint16_t kLayouts_n = sizeof kLayouts / sizeof kLayouts[0];
 inline uint16_t layout_for(bool cu) { return cu ? 2 : 0; }

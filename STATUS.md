@@ -40,11 +40,11 @@ Clients that send 5 GHz as a wrapped u32 (gr-osmosdr with "No limits", custom to
 
 ## What works (with evidence)
 - **Phase 1, LA baseline on both chips:**
-  - Layout: I[11:0]/Q[23:12], plus 8822C path B at Q[43:32]/I[55:44].
+  - Layout: I[11:0]/Q[23:12], plus 8822C path B at Q[43:32]/I[55:44]. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)*
   - Orientation correct (L-LTF test, 13/13 detections).
   - Off-centre placement correct ([BU](evidence/phase1-bu-offcentre.png),
     [CU](evidence/phase1-cu-offcentre.png)).
-  - The 8822C's two paths are phase-coherent after a fixed ≈7.4-sample A/B skew.
+  - The 8822C's two paths are phase-coherent after a fixed ≈7.4-sample A/B skew. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)*
 
   Details: FINDINGS §2.
 - **Phase 2, data path documented** (FINDINGS §3–4, `notes/ac54-analysis.md`). The "vendor IMEM" is
@@ -62,7 +62,7 @@ Clients that send 5 GHz as a wrapped u32 (gr-osmosdr with "No limits", custom to
 - **Phase 5, 8812CU (RTL8822C) streaming** (FINDINGS §4 "Continuous streaming on the 8822C"):
   `wsdr_cu stream` + `src/fw/stream8822c.S`, five C2H packets per bank around the 0x6000 segment
   split. 60 s at 5 MS/s and 60 s at 2.5 MS/s, zero faults; offline 567/552 beacons on the grid, 0
-  slips. Path B rides in the same word: B leads A by 401 ns, coherent in bursts
+  slips. Path B rides in the same word (dma 4 since 2026-12-24; before, "B leads A by 401 ns" was path A twice)
   (`evidence/phase5-cu-stream*`). Fixed gain (CCA off, ~1.0 dB per IGI step). **SoapySDR:**
   `soapy=0,driver=wsdr,pid=0xc812`, two coherent channels (A/B), 2.5/5 MS/s.
 - **Firmware study** `notes/fw-disasm.md`: the 8822B PSD engine, the 8822C IQK read-out and the

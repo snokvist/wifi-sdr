@@ -309,7 +309,7 @@ bool RecFile::write_meta(bool final, const std::string &extra) {
                         "{\"global\":{" + g + "},\"captures\":[{\"core:sample_start\":0,\"core:frequency\":" + num(o.centre_hz) +
                             ",\"core:datetime\":" + json_str(_datetime) + "}],\"annotations\":[]}\n");
   }
-  const std::string words = std::string("little-endian u64, path A I/Q bits [11:0]/[23:12], path B (dma 4/5) I/Q [35:24]/[47:36], 12-bit signed");
+  const std::string words = "little-endian u64, path A I/Q bits [11:0]/[23:12], path B (dma 4/5) I/Q [35:24]/[47:36], 12-bit signed";
   const std::string layout = o.format == RecFormat::pk48 ? "LA words packed losslessly (README Recording format, src/pk48.h); unpacked: " + words
                              : o.format == RecFormat::u64 ? "LA words as shipped, " + words
                                                           : std::string("int16 I,Q interleaved, 12-bit LA value << 4");

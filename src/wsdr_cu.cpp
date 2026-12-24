@@ -83,7 +83,7 @@ struct Args {
   int depth = 16;
   int rx_off = 0x1000;
   int rate = -1;             // LA rate index (80 MHz >> rate)
-  int dma = kDmaBothPaths; // (what is written and printed about path B holds for this one alone)
+  int dma = kDmaBothPaths; // (rms_b is path B with 4 and 5 alone)
   uint32_t dbg = 0x880;
   int igi = -1;
   bool no_cca = false;       // fixed gain: OFDM RX CCA off (0x1D58)
@@ -819,8 +819,13 @@ int cmd_stream(Session &s, const Args &a) {
       std::fprintf(stderr, "stream: --path is a, b or ab\n");
       return 1;
     }
+    const bool both = a.dma == 4 || a.dma == 5;
+    if (!both && (ro.path != RecPath::a || ro.format == RecFormat::pk48)) { // (pk48: its layout is dma 4's)
+      std::fprintf(stderr, "stream: --path b|ab and --raw need --dma 4 or 5\n");
+      return 1;
+    }
     ro.cu = true;
-    ro.paths = 2;
+    ro.paths = both ? 2 : 1;
     ro.bank_samples = Stream8822c::kBankSamples;
     ro.fs = st.fs();
     ro.centre_hz = Receiver::centre_of(Receiver::centre_of_primary(a.open.channel, a.open.bw, a.open.offset));
@@ -883,7 +888,7 @@ int cmd_stream(Session &s, const Args &a) {
   std::printf("%s\n", summary);
   if (rec.dropped() && !rec.failed())
     std::fprintf(stderr, "stream: the disk fell behind: the file ends at the first lost bank\n");
-  if (!rec.stop("\"channel\":" + std::to_string(a.open.channel) + ",\"igi\":" + std::to_string(a.igi) +
+  if (!rec.stop("\"dma\":" + std::to_string(a.dma) + ",\"channel\":" + std::to_string(a.open.channel) + ",\"igi\":" + std::to_string(a.igi) +
                 ",\"result\":" + summary)) {
     std::fprintf(stderr, "stream: writing %s failed: %s\n", a.out.c_str(), rec.info().error.c_str());
     return 1;
