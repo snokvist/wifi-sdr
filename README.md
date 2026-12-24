@@ -260,13 +260,13 @@ and the adapters' relative crystal offset.
 words per bank; version 1 files are layout 0), then per bank a u32 header (bit 31: the bank's words follow
 unchanged; bits [30:0]: the payload's bytes) and the payload. The layout lists the word's fields: 0, the
 8812BU's four 12-bit samples (a bank with any of bits [63:48] set is stored raw); 1, the 8812CU's words
-up to 2026-12-24 (dma 0), with two flag bytes; 2, its words since (dma 4), with 16 more bits of samples. A bank that would not pack below its words' size is stored raw too. Each field is cut into blocks of 32 values stored at the bit width of the block's largest: samples
+up to 2026-12-24 (dma 0), with two flag bytes; 2, its words since (dma 4), with 16 more bits above the samples. A bank that would not pack below its words' size is stored raw too. Each field is cut into blocks of 32 values stored at the bit width of the block's largest: samples
 zigzagged, flag bytes XORed with the bank's most common value (one base byte per flag field per bank).
 The payload is the base bytes, the widths as nibbles (field-major, low nibble first), then the blocks, LSB
 first, 4w bytes each.
 
-`wsdr_probe pack IN.u64 OUT.pk48 [cu]` and `wsdr_probe unpack IN.pk48 OUT.u64` convert between the two (`cu`:
-8812CU words).
+`wsdr_probe pack IN.u64 OUT.pk48 [cu|cu0]` and `wsdr_probe unpack IN.pk48 OUT.u64` convert between the two (`cu`:
+8812CU words; `cu0`: those of recordings up to 2026-12-24, dma 0).
 `tools/pk48.py` reads `.pk48` from Python (`Pk48File(path).words(start, count)`, `iq(words)`), with
 `build/libpk48.so` through ctypes (2.2 GB/s of words) or numpy alone (~150 MB/s; both reject a malformed bank);
 `python3 tools/pk48.py PREFIX` summarises a recording and `--selftest` checks the round trip.

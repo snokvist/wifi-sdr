@@ -28,7 +28,7 @@ locks they use.
 2. **`FINDINGS.md`**: the technical record. Every claim has a measurement or a citation.
    - §1 Bench units: chip cut, RFE type and USB link speed of each adapter.
    - §2 LA-mode sample path, measured: bit layout on both chips, I/Q orientation test, off-centre
-     placement test, 8822C two-path coherence (≈7.4-sample A/B skew), and quirks (CCK freezes
+     placement test, 8822C "two-path" coherence (wrong: one path twice), and quirks (CCK freezes
      the bus at 2.4 GHz, the BW40 tap anomaly).
    - §3 Firmware images and the embedded CPU: image identity (the "vendor IMEM" ac54 uses is the
      linux-firmware `rtw8822b_fw.bin`), load addresses, and the CPU/ISA subset measured on

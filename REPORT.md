@@ -76,7 +76,7 @@ Captured with devourer `rxdemo` (`DEVOURER_LA_CAPTURE`) and analysed with `tools
 
 | Check | 8812BU | 8812CU |
 |---|---|---|
-| Layout | A: I[11:0], Q[23:12]; high dword zero | A as BU; B: Q[43:32], I[55:44] |
+| Layout | A: I[11:0], Q[23:12]; high dword zero | A as BU; Q[43:32], I[55:44]: A before its filter |
 | I/Q orientation (L-LTF x vs conj x) | 4/4 correct (0.69–0.78 vs ≤0.44) | 9/9 correct, both paths (0.78–0.97 vs ≤0.46) |
 | Off-centre test (tuned ch37, AP on ch36) | AP found only at −5 MHz | same, both paths |
 | CFO vs the ch36 AP | +77…+95 kHz | +28…+48 kHz |
@@ -273,8 +273,8 @@ sudo tools/rtw88_guard.sh off         # restore the normal drivers
 - **Long-run 40 Msps tail statistics** (hours, host load), and a recovery path for a late bank.
 - **Tuning table:** the IGI gain map across channels in both bands; a CW or known-level source (N2)
   would make it absolute.
-- **Phase 5, 8812CU:** the 8822C LA ring dialect, fixed gain in Jaguar3 form, two-path output with the
-  ≈7.4-sample skew compensated, and its streaming entry/memory map (FINDINGS §3–4). USB 2 only on this
+- **Phase 5, 8812CU:** the 8822C LA ring dialect, fixed gain in Jaguar3 form, two-path output (dma 4)
+  and its streaming entry/memory map (FINDINGS §3–4). USB 2 only on this
   board so far.
 - **Phase 6, 8812EU:** once an adapter is available (N5).
 - **Analysis threads:** decode the [31:24] receive-state bits; path-B out-of-band floor; 8822C IQK
@@ -287,7 +287,7 @@ Small, independently reviewable pieces, each with its evidence:
    - CCK freezes the 8822B bus;
    - `0x808[29] = 0` freezes the writer;
    - debug port 0x0 is live on an 8812BU cut 3;
-   - the 8822C path-B skew (≈7.4 samples at 20 Msps) and two-path coherence;
+   - on the 8822C dma 0 is path A twice, after and before its filter; dma 4 has both paths;
    - the IGI gain map.
 2. **LaCapture: optional fixed-gain mode for the 8822B** (CCA off, CCK off, pinned IGI), with snapshot
    and restore of every register it touches.

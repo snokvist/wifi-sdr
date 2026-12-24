@@ -365,7 +365,11 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   8812CU, channel 36: B 4 to 5 dB over A on the AP's packets with another phase; the noise -2 dB, coherence 0.25 to
   0.33 (dma 0: 0.94), and its offset 0.00 to 0.12 samples at 2.5, 5, 20 and 40 MS/s. dma 5: the same samples, other upper bits.
 - Rate and word size do not change (`wsdr_cu latime`: 5.00, 20.03, 40.16 MS/s; 12 s at 5 MS/s: no gap, no stale bank).
-- Not tried: the 8812EU (it runs the same code), and which connector is which path.
+- **8812EU (RTL8822E): the same.** dma 0: [55:32] is A again, 7.50 samples off at 20 MS/s, phase 0, coherence 0.97. dma 4: B at 60 deg to
+  A, noise coherence 0.21 to 0.24, its offset 0.00 to 0.18 samples at 5, 20 and 40 MS/s; 10 s at 5 MS/s and 4 s at 2.5 without
+  a gap. Nine in ten packets on channel 36 came 175 to 200 ns apart on its two antennas, the others and the noise in step:
+  so not the chip's, and what 802.11n transmitters put between their own antennas (cyclic shift, 200 ns).
+- Not tried: which connector is which path.
 
 ### Gapped wide spans on the 8822C over USB 2 (2026-10-25)
 - **Working:** `stream8822c.S` gapped mode (DMEM +0x20 = 1): arm the LA (0x7C0 = 0xCB), wait one bank
@@ -1045,7 +1049,7 @@ on channel 36 and on 2.4 GHz channel 1, nothing transmitted. Adapter A 40:a5:ef:
    **Partly resolved:** code spliced at 0x230 runs on our unit; the implemented MIPS16e2 subset is
    characterized above.
 7. 8822C: custom-code entry without vectors (ROM), EMEM layout, C2H register/addresses, LA ring at
-   0x20000..0x40000 (devourer: same window), the 7.4-sample A/B skew, USB-2 bandwidth.
+   0x20000..0x40000 (devourer: same window), the 7.4-sample A/B skew (**resolved:** a filter's delay), USB-2 bandwidth.
 8. BW40/80 taps (80/160 Msps?) and dma_type 4–15 formats (dual-path packing) — undecoded.
    **Partly resolved (8822B):** dma 4 is A + B, 12-bit each, in one word (above); BW40/80 taps in
    `notes/wide-tap.md`. dma 6–10 are still inferred only.
