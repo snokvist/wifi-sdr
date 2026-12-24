@@ -598,7 +598,23 @@ One unit (T4U v3, 2357:0115), USB 3, CCA off, ch 130 / 40 MHz. Levels are the no
 - With an HDZero VTX at 3 m (5658 MHz): 8 s with a 6 dB step every second (IGI 0x43 <-> 0x3D); the
   kepyur-hd decoder found 479 frames, never lost lock, constellation error -20.4 to -20.7 dB in 100 ms
   windows across a step, as without one.
-- Open: the 8822C (its stream still restarts), gapped mode (restarts), steps over 6 dB under a signal.
+- Open: gapped mode (restarts), steps over 6 dB under a signal.
+- **8822C (2026-12-24, one 8812CU, USB 2, CCA off, ch 130):** a plain register write lands while the
+  streamer runs: 508 of 508 at 5 MS/s, whether the last control-IN data was the old value or another
+  register's. No table needed. Both paths' IGI is in 0x1D70 ([6:0], [14:8]), so a change is one write and one
+  read-back, a bank apart (`Stream8822c`). The new level (16 dB steps, noise floor) is there from the 2nd bank
+  after the write, 3rd at the latest; shipping time unchanged (1484 us of 1618).
+  `wsdr_rxtest --rate 4 --gain 48 --gain-hop 32:100`: 10 s, 0 restarts, 0 banks lost, both paths follow; the
+  same at 2.5 MS/s. Before: a new run per change, 18 changes in 5 s left 1.6 s of samples (~0.2 s each). With
+  the read-back pointed at another register the run ends and restarts at the new gain, as before. Not run:
+  PCIe, under a signal, the 8812EU (live gain is off there until it is).
+- **Which banks have the new gain, after a host pause:** libusb hands over at most 26 transfers a poll, so one
+  poll undercounts the banks that wait. 8812CU, 45 ms pauses (`--sink-stall 45:250`): banks labelled 48 dB went
+  down to 13.5 LSB rms and those labelled 32 dB up to 303; polling until no more come, 80.7 and 53.3 at the
+  worst. `Stream8822b` still polls once (not measured there).
+- **The DC offset moves with the gain** (8812CU, 5 MS/s, IGI 0x30 -> 0x20: path B -4.0+0.4j -> -42.3-19.8j LSB),
+  so the Soapy module starts its DC estimate over at a gain change. Left over on path B after a 32 -> 48 dB
+  step: 47 LSB at 7 ms, 22 at 31 ms, 2 at 105 ms without that; 1-2 from the start with it.
 - `wsdr_probe stream --igi-hop N --hop-ms MS --hop-mode 0..7` is the experiment (7 = the method above).
 
 ### Sweep steps in milliseconds (8822B, USB 3, 2026-12-05, `evidence/fast-retune/`)
