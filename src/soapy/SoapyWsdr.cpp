@@ -181,7 +181,9 @@ public:
     if (m.gen != _gen || m.gain_db != _gain) {
       for (auto &d : _dc)
         d.reset();
-      _gain = m.gain_db;
+      // -1 within a fixed-gain run: a change is under way, so every bank starts over up to the first at the new gain
+      // (NaN equals nothing). A run with the chip's AGC is -1 from its first bank on.
+      _gain = m.gen != _gen || m.gain_db >= 0 ? m.gain_db : NAN;
     }
     if (m.gen != _gen || m.shift_hz != _shift || m.fs != _fs) {
       for (auto &o : _nco)

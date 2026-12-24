@@ -622,6 +622,8 @@ One unit (T4U v3, 2357:0115), USB 3, CCA off, ch 130 / 40 MHz. Levels are the no
 - **The DC offset moves with the gain** (8812CU, 5 MS/s, IGI 0x30 -> 0x20: path B -4.0+0.4j -> -42.3-19.8j LSB),
   so the Soapy module starts its DC estimate over at a gain change. Left over on path B after a 32 -> 48 dB
   step: 47 LSB at 7 ms, 22 at 31 ms, 2 at 105 ms without that; 1-2 from the start with it.
+  The banks labelled -1 during a change start over one by one: with one start for all of them, an 8812BU (5 MS/s,
+  30 <-> 48 dB) had 3 LSB left on two banks of every change, now none.
 - `wsdr_probe stream --igi-hop N --hop-ms MS --hop-mode 0..7` is the experiment (7 = the method above).
 
 ### Sweep steps in milliseconds (8822B, USB 3, 2026-12-05, `evidence/fast-retune/`)
