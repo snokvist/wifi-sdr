@@ -607,7 +607,14 @@ One unit (T4U v3, 2357:0115), USB 3, CCA off, ch 130 / 40 MHz. Levels are the no
   `wsdr_rxtest --rate 4 --gain 48 --gain-hop 32:100`: 10 s, 0 restarts, 0 banks lost, both paths follow; the
   same at 2.5 MS/s. Before: a new run per change, 18 changes in 5 s left 1.6 s of samples (~0.2 s each). With
   the read-back pointed at another register the run ends and restarts at the new gain, as before. Not run:
-  PCIe, under a signal, the 8812EU (live gain is off there until it is).
+  the 8812EU (live gain is off there until it is).
+- **The same code on an 8822CE** (2026-12-24, one Steam Deck LCD, PCIe, through a separate bring-up that is not in
+  this repo), 20 MS/s: 100 of 100 changes of 16 dB in 5 s, 0 restarts, no silence, no stale bank, shipping
+  unchanged (371.6 us of 409.6); a restart per change cost 31 ms each. With the host held up 4 ms at each change,
+  99 landed (the run ended before the last) and no bank labelled with a higher gain was at the old level; in 22-23
+  of the 99 the first labelled bank was also the first one at the new level, so the +3 banks are needed. With a
+  weak analog video signal (6 dB steps every 100 ms, 190 changes in 5 clips) line lock did not dip after a change;
+  clips differ by up to 13 % with or without changes, so a small effect would not show.
 - **Which banks have the new gain, after a host pause:** libusb hands over at most 26 transfers a poll, so one
   poll undercounts the banks that wait. 8812CU, 45 ms pauses (`--sink-stall 45:250`): banks labelled 48 dB went
   down to 13.5 LSB rms and those labelled 32 dB up to 303; polling until no more come, 80.7 and 53.3 at the
