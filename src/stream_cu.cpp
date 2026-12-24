@@ -28,6 +28,7 @@ constexpr uint32_t kBankCpu[2] = {0xB87A0000u, 0xB87B0000u};
 // C2H address of bank offset 0 in segment A and of offset 0x6000 in segment B (c2hmap).
 constexpr uint32_t kSegAC2h[2] = {0x20000u, 0x10000u};
 constexpr uint32_t kSegBC2h[2] = {0x16000u, 0x06000u};
+constexpr uint16_t kIgiReg = 0x1D70; // IGI: path A [6:0], path B [14:8]
 constexpr uint8_t kSentinel[8] = {0xE1, 0xF1, 0x47, 0x5E, 0xA5, 0xA5, 0xA5, 0xA5}; // stream8822c.S
 
 using S = Stream8822c;
@@ -88,6 +89,46 @@ StreamStats Stream8822c::run(const std::function<bool(const uint8_t *, const Ban
   desc(trl_desc, kTrailerPayload);
   std::vector<uint8_t> bank(kBankBytes);
   bool seen[2] = {false, false};
+  // Live gain. Both paths' IGI is in one register, and a plain write lands while the stream runs (MEASURED, unlike
+  // the 8822B's: FINDINGS "Gain changes while streaming"). One transfer per bank: the write, then a read-back;
+  // again if it does not hold.
+  const bool live = _c.live_igi && _c.la.igi >= 0 && !_c.gapped && !_c.synthetic;
+  uint32_t igi_keep = 0; // the register's other bits
+  int applied = _c.la.igi, want = applied, fails = 0;
+  bool written = false;     // `want` is written, not yet read back
+  uint64_t write_bound = 0; // the first bank captured after the last write (BankInfo::igi is -1 up to it)
+  const auto live_gain = [&](uint64_t seq) {
+    if (want == applied)
+      want = _c.live_igi->load(std::memory_order_relaxed) & 0x7F;
+    if (want == applied)
+      return;
+    const uint32_t word = igi_keep | static_cast<uint32_t>(want) * 0x101u;
+    try {
+      if (!written) {
+        r.w32(kIgiReg, word);
+        written = true;
+        // The banks waiting here, and up to two after them, are from before the write. One poll takes at most 26
+        // transfers from libusb, so poll until no more come (MEASURED: FINDINGS).
+        size_t waiting = 0;
+        for (size_t n; (n = rd.ready()) > waiting;)
+          waiting = n;
+        write_bound = seq + waiting / (kChunks + 1) + 3;
+        return;
+      }
+      written = false;
+      if (r.r32(kIgiReg) == word) {
+        applied = want;
+        fails = 0;
+      } else if (++fails > 16) {
+        throw std::runtime_error("live gain: the IGI write does not hold"); // a restart sets it (la.igi)
+      }
+    } catch (const UsbError &e) {
+      if (e.code != LIBUSB_ERROR_PIPE || ++fails > 16) // (a refused transfer goes again, as on the 8822B)
+        throw;
+      if (_c.gain_retries)
+        _c.gain_retries->fetch_add(1, std::memory_order_relaxed);
+    }
+  };
   const auto t0 = clk::now();
   try {
     rx.emplace(r);
@@ -96,6 +137,8 @@ StreamStats Stream8822c::run(const std::function<bool(const uint8_t *, const Ban
     LaRingCfg la_cfg = _c.la;
     la_cfg.filter_rx = false; // (rx->apply just set the same MAC RX path)
     la.configure(la_cfg);
+    if (live)
+      igi_keep = r.r32(kIgiReg) & ~0x7F7Fu;
     if (_c.synthetic) {
       std::vector<uint8_t> pat(kBankBytes);
       for (int b = 0; b < 2; b++) {
@@ -137,7 +180,6 @@ StreamStats Stream8822c::run(const std::function<bool(const uint8_t *, const Ban
       int part = 0;
       BankInfo bi;
       bi.seq = seq;
-      bi.igi = _c.la.igi;
       bi.bank = b;
       while (part <= kChunks) {
         InOrderReader::Done d;
@@ -193,6 +235,9 @@ StreamStats Stream8822c::run(const std::function<bool(const uint8_t *, const Ban
         bi.stale |= std::memcmp(bank.data() + kBankBytes - 8, kSentinel, 8) == 0;
       }
       seen[b] = true;
+      bi.igi = want != applied || seq < write_bound ? -1 : applied;
+      if (live)
+        live_gain(seq);
       st.banks++;
       st.stale += bi.stale;
       st.pattern_bad += bi.pattern_bad;

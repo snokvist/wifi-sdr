@@ -131,7 +131,7 @@ struct BankMeta {
                          // a glitch. A run's first two banks are not checked (the ring has no previous contents
                          // the stream knows), so they come with false.
   double gain_db = -1;   // fixed gain this bank was captured at, as the chip has it (gain_step steps); < 0:
-                         // chip AGC, or a gain change was under way (the 8812BU applies a gain change while
+                         // chip AGC, or a gain change was under way (the 8812BU and 8812CU apply a gain change while
                          // it streams: see Receiver::set)
   // When the bank's first sample was captured (system clock, s since the Unix epoch: comparable between
   // hosts as far as their clocks are synchronised, e.g. chrony): CaptureClock's stamp plus utc_ahead(), so it
@@ -273,8 +273,8 @@ public:
   void stop();               // joins the worker
   // Takes effect between stream runs. A change that leaves the hardware as it is (e.g. a frequency
   // inside the same 5 MHz synthesizer step) is recorded without restarting the stream. So is a change
-  // of gain_db alone on an 8812BU that streams continuously at fixed gain, not sweeping: the stream
-  // applies it while it runs, about 6 banks later (1.2 ms at 40 MS/s), and gen / cfg stay as they are
+  // of gain_db alone on an 8812BU or 8812CU that streams continuously at fixed gain, not sweeping: the
+  // stream applies it while it runs, about 6 banks later (1.2 ms at 40 MS/s; 8812CU: 3 banks), and gen / cfg stay as they are
   // (BankMeta::igi tells which banks have it).
   void set(const RxSettings &s);
   RxSettings settings() const;
@@ -372,9 +372,9 @@ private:
 
   OpenOpts _oo; // as opened (bus/port of the device that came up), for reopen()
   // The stream run for these settings follows _live_igi (StreamCfg::live_igi).
-  // Not in a sweep: a step's banks keep one gain, as a set() restarts the step.
+  // Not in a sweep: a step's banks keep one gain, as a set() restarts the step. Not on the 8812EU: not tried.
   bool live_gain(const RxSettings &x, bool sweeping) const {
-    return !_caps.cu && _mt_fd < 0 && !x.agc && x.rate_sel >= _caps.min_rate_sel && !sweeping;
+    return _mt_fd < 0 && _caps.pid != kPid8812eu && !x.agc && x.rate_sel >= _caps.min_rate_sel && !sweeping;
   }
   // MT7922, MT7921 (receiver_mt7922.cpp): open() and the worker for /dev/mt7921_sdr
   void mt_open(uint16_t pid);

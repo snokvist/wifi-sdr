@@ -44,8 +44,8 @@ struct StreamCfg {
   bool gapped = false;     // capture one bank, stop, ship, re-arm (banks not contiguous)
   int clk_shift = 0;       // the narrowband widths divide the LA clock: 1 at 10 MHz, 2 at 5 MHz (measured)
   unsigned pkt_timeout_ms = 200;
-  // 8822B, continuous, la.igi >= 0: the stream follows this IGI while it runs, no restart (FINDINGS
-  // "Gain changes while streaming"). Stream8822c ignores it.
+  // Continuous, la.igi >= 0: the stream follows this IGI while it runs, no restart (FINDINGS "Gain changes
+  // while streaming").
   const std::atomic<int> *live_igi = nullptr;
   std::atomic<unsigned> *gain_retries = nullptr; // counts live-gain transfers the chip refused (each sent again)
   // 8822B: bulk-IN is drained this long after the transfers are posted, before the CPU starts. 30 ms

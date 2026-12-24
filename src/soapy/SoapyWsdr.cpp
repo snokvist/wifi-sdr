@@ -54,8 +54,8 @@
 //                unless DC offset mode is turned off
 // The radio is a wsdr::Receiver: a setting change restarts the stream (tens of ms; ~150 ms for a
 // retune) unless the hardware stays as it is (a frequency inside the same 5 MHz step, DC offset mode,
-// a gain on the 8812BU, which applies it while streaming). A stream fault restarts the run; repeated
-// faults re-open the adapter in place (the 8812BU's RX-DMA stall); a lost adapter, or one that keeps
+// a gain on the 8812BU or 8812CU, which a continuous stream takes while it runs). A stream fault restarts
+// the run; repeated faults re-open the adapter in place (the 8812BU's RX-DMA stall); a lost adapter, or one that keeps
 // failing, ends the stream with SOAPY_SDR_STREAM_ERROR. USB 3 works on a good host controller (here
 // xHCI 67:00.3; 65:00.3 wedges C2H, FINDINGS §4).
 #include <SoapySDR/Device.hpp>
@@ -171,16 +171,21 @@ struct WsdrStream {
 };
 
 // readStream's side: a bank -> the client's channels (unpack, DC block, the requested frequency shifted
-// to 0 Hz). DSP state starts over with every stream run (BankMeta::gen).
+// to 0 Hz). DSP state starts over with every stream run (BankMeta::gen), the DC estimate with a gain change
+// too: the offset moves with the gain (FINDINGS).
 class BankDsp {
 public:
   explicit BankDsp(std::vector<size_t> chans)
       : _chans(std::move(chans)), _x(_chans.size(), std::vector<cf>(kN)), _dc(_chans.size()), _nco(_chans.size()) {}
   void operator()(const uint8_t *bank, const BankMeta &m, bool dc) {
+    if (m.gen != _gen || m.gain_db != _gain) {
+      for (auto &d : _dc)
+        d.reset();
+      // -1 within a fixed-gain run: a change is under way, so every bank starts over up to the first at the new gain
+      // (NaN equals nothing). A run with the chip's AGC is -1 from its first bank on.
+      _gain = m.gen != _gen || m.gain_db >= 0 ? m.gain_db : NAN;
+    }
     if (m.gen != _gen || m.shift_hz != _shift || m.fs != _fs) {
-      if (m.gen != _gen)
-        for (auto &d : _dc)
-          d.reset();
       for (auto &o : _nco)
         o.set(m.shift_hz, m.fs);
       _gen = m.gen;
@@ -216,7 +221,7 @@ private:
   std::vector<DcBlock> _dc;
   std::vector<Nco> _nco;
   uint32_t _gen = 0, _cfg = 0;
-  double _shift = 0, _fs = 0;
+  double _shift = 0, _fs = 0, _gain = -1;
 };
 
 SoapySDR::KwargsList find_wsdr(const SoapySDR::Kwargs &args);
@@ -686,7 +691,7 @@ private:
   size_t nch() const { return static_cast<size_t>(_caps.paths); } // A and B (8812BU: LA dma_type 4)
 
   // The Receiver applies a change between stream runs, or while streaming when the hardware stays as
-  // it is (a frequency inside the same 5 MHz step; a gain on the 8812BU). Serialized: two setters on
+  // it is (a frequency inside the same 5 MHz step; a gain on the 8812BU or 8812CU). Serialized: two setters on
   // different threads (a client's UI and its stream thread) must not drop each other's change. Warns
   // when the frequency sits off the capture's centre (the band edge on that side is aliased) or
   // outside it, for every setting that moves it (frequency, rate, bandwidth).
