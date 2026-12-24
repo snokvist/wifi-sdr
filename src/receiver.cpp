@@ -101,8 +101,7 @@ static StreamCfg stream_cfg(const RxSettings &cur, int width, const RxCaps &caps
   c.la.igi = cur.agc ? -1 : Receiver::igi_for(cur.gain_db, caps.cu);
   c.la.no_cca = !cur.agc;
   c.la.dfir = caps.cu ? 0 : Receiver::dfir_for(width, cur.rate_sel, cur.agc); // (8822C: 0, devourer's follows the width)
-  if (!caps.cu)
-    c.la.dma_type = kDmaBothPaths8822b;
+  c.la.dma_type = kDmaBothPaths;
   c.gapped = cur.rate_sel < caps.min_rate_sel;
   if (!c.gapped)
     c.guard_us = continuous_guard_us(cur.rate_sel, caps.cu);
@@ -285,7 +284,7 @@ void Receiver::open(uint16_t pid, const RxSettings &initial, int bus, const std:
   // USB 3 streams every rate up to 40 MS/s and runs 80 MS/s gapped (33 % sampled), on USB 2 too (6 %;
   // both measured, evidence/gapped-80msps.txt).
   _caps.gapped_min_rate_sel = cu ? 1 : 0;
-  _caps.paths = 2; // the 8822B streams kDmaBothPaths8822b (path B costs no extra USB bandwidth)
+  _caps.paths = 2; // kDmaBothPaths (path B costs no extra USB bandwidth)
   _caps.gain_step = gain_step(cu);
   _caps.gain_max = gain_max(cu);
   _hw_channel = centre;

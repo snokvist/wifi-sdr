@@ -3,8 +3,8 @@
 // completed 64 KiB ring bank as five C2H data packets + one trailer (the 8822C's C2H window splits
 // every bank at offset 0x6000, and no packet may cross the split; see the .S header). Same checks as
 // Stream8822b (framing, trailer seq, deadline, staleness / synthetic pattern) and the same StreamCfg /
-// BankInfo / StreamStats (start_retries stays 0: no first-packet retry here yet, issue #2). Each LA word carries both RX paths (A: I[11:0] Q[23:12], B: Q[43:32]
-// I[55:44]). USB 2 only on this board: ~44.7 MB/s C2H, so rate_sel 5 (2.5 MS/s) or 4 (5 MS/s).
+// BankInfo / StreamStats (start_retries stays 0: no first-packet retry here yet, issue #2). Each LA word carries both RX paths
+// (kDmaBothPaths). USB 2 only on this board: ~44.7 MB/s C2H, so rate_sel 5 (2.5 MS/s) or 4 (5 MS/s).
 // Preconditions (notes/cu-custom-code.md): devourer's Jaguar3 runtime thread off (Session does it),
 // RX-DMA aggregation off, EP0 block cap 4.
 #pragma once
@@ -45,13 +45,9 @@ private:
   StreamCfg _c;
 };
 
-// LA word -> 12-bit path B I / Q (8822C, dma_type 0).
-inline int la_ib(uint64_t w) { return static_cast<int>(static_cast<int32_t>(static_cast<uint32_t>((w >> 44) & 0xFFF) << 20) >> 20); }
-inline int la_qb(uint64_t w) { return static_cast<int>(static_cast<int32_t>(static_cast<uint32_t>((w >> 32) & 0xFFF) << 20) >> 20); }
-
-// LA word -> path B for either chip: the 8822C (dma_type 0) at [55:32]; the 8822B with
-// kDmaBothPaths8822b at [47:24], in path A's 12+12 layout.
-inline int path_b_i(uint64_t w, bool cu) { return cu ? la_ib(w) : la_i(w >> 24); }
-inline int path_b_q(uint64_t w, bool cu) { return cu ? la_qb(w) : la_q(w >> 24); }
+// LA word (kDmaBothPaths) -> path B, in path A's 12+12 layout. (bool: the chip, which the programs using this pass: it
+// makes no difference since the 8822C streams kDmaBothPaths too.)
+inline int path_b_i(uint64_t w, bool = false) { return la_i(w >> 24); }
+inline int path_b_q(uint64_t w, bool = false) { return la_q(w >> 24); }
 
 } // namespace wsdr

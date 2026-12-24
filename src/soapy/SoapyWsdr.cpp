@@ -43,9 +43,8 @@
 //                (2048 to 262144; 4096 is a good start). The card's own reserve (4.9 ms at 5 MS/s, 7.4 at 2.5, 16 at 1) comes on top. The client
 //                then has to come back in time, or silence goes out.
 //   MT7921       as the MT7922, without 6 GHz and transmitting; gain 0..47.8 dB
-//   channels     two RX channels on both chips: 0 = path A, 1 = path B, from the same LA word (the
-//                8812BU streams LA dma_type 4 for that). B leads A, not compensated: ~146 ns on the
-//                8812BU, ~370-400 ns on the 8812CU. On the 8812BU coherent at 40 MS/s; its lower rates
+//   channels     two RX channels on both chips: 0 = path A, 1 = path B, from the same LA word
+//                (dma_type 4). On the 8812BU B leads A by ~146 ns, not compensated; on the 8812CU by nothing. On the 8812BU coherent at 40 MS/s; its lower rates
 //                select samples without a filter, so there the two channels are separate receivers
 //   gain         one element "IGI", 0..49 dB in ~0.95 dB steps (8812CU: 0..52 dB, ~1.0 dB; fixed-gain
 //                mode, OFDM CCA off);
@@ -199,7 +198,7 @@ public:
       for (size_t k = 0; k < _chans.size(); k++)
         _x[k][i] = _chans[k] == static_cast<size_t>(m.chain)
                        ? cf(static_cast<float>(la_i(v)), static_cast<float>(la_q(v)))
-                       : cf(static_cast<float>(path_b_i(v, m.cu)), static_cast<float>(path_b_q(v, m.cu)));
+                       : cf(static_cast<float>(path_b_i(v)), static_cast<float>(path_b_q(v)));
     }
     for (size_t k = 0; k < _chans.size(); k++) {
       if (dc)
@@ -264,7 +263,7 @@ public:
     if (mt())
       return {{"chip", _caps.chip}, {"link", link()}, {"path", "chain 0 (ch 0), chain 1 (ch 1); both at once at 40 MS/s only"}};
     return {{"chip", _caps.chip}, {"link", link()},
-            {"path", std::string("A (ch 0), B (ch 1); B leads A by ") + (_caps.cu ? "~370-400 ns" : "~146 ns")},
+            {"path", std::string("A (ch 0), B (ch 1)") + (_caps.cu ? "" : "; B leads A by ~146 ns")},
             {"source", "LA ring, C2H bank streamer"}};
   }
 

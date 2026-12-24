@@ -84,9 +84,8 @@ packet receivers or as a `txdemo` test source. Of the Jaguar1 parts only the RTL
   gap between the UNII-2 groups (see FINDINGS). The residual (≤ 2.5 MHz) is shifted out digitally.
   `RxSettings::max_shift_hz` lets a dragged frequency keep the running centre for longer (the Soapy module
   uses fs / 8) instead of restarting the stream at each 5 MHz step.
-- **Two paths on both adapters:** paths A and B come from the same LA word (the 8812BU streams LA
-  dma_type 4 for that, at no extra USB cost). B leads A by ~146 ns on the 8812BU and ~370–400 ns on
-  the 8812CU, which the stream does not compensate. On the 8812BU the paths are coherent at 40 MS/s,
+- **Two paths on both adapters:** paths A and B come from the same LA word (dma_type 4, at no
+  extra USB cost). B leads A by ~146 ns on the 8812BU, which the stream does not compensate, and by nothing on the 8812CU. On the 8812BU the paths are coherent at 40 MS/s,
   at 20 MS/s at 20 MHz width (the 40 MHz width it now uses there: not measured yet), and gapped at 40
   and 80 MS/s; its lower rates select samples without a
   filter, so there A and B are two separate receivers.
@@ -224,7 +223,7 @@ thread, for a stream sink). Choose the format with `--format pk48|u64|cs16|sigmf
 | cs16 | `PREFIX.cs16` (+ `PREFIX-b.cs16`) + `PREFIX.json` | path A (or B with `--path b`; both with `--path ab`): int16 I, Q interleaved, the 12-bit LA value << 4 |
 | sigmf | `PREFIX.sigmf-data` + `PREFIX.sigmf-meta` | one path (`--path a` or `b`) as SigMF `ci16_le` (12-bit << 4), for other SDR tools |
 | pk48 | `PREFIX.pk48` + `PREFIX.json` | the LA words packed losslessly, every path: 2.8x smaller than the words on the 8812BU (writer 18 % of a core), 2.4x (fixed gain) and 1.7x (AGC) on the 8812CU (`evidence/pk48.txt`) |
-| u64 | `PREFIX.u64` + `PREFIX.json` | the LA words as shipped, little-endian u64: path A I/Q [11:0]/[23:12]; path B I/Q [35:24]/[47:36] on the 8812BU (dma 4/5), [55:44]/[43:32] on the 8812CU; 12-bit signed |
+| u64 | `PREFIX.u64` + `PREFIX.json` | the LA words as shipped, little-endian u64: path A I/Q [11:0]/[23:12]; path B I/Q [35:24]/[47:36] (dma 4/5); 12-bit signed. 8812CU recordings up to 2026-12-24 (`layout` says [55:44]/[43:32]) have no path B: that is path A before its filter |
 
 `PREFIX.json`: `format`, `layout`, `sample_rate`, `centre_hz`, `chip`, `paths`, `path`, `bank_samples`, `gain`,
 `hw`, `recorder`, `datetime`, `banks`, `samples`, `iq_bytes` (the data files' size), `error` if writing failed,

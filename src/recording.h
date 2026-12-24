@@ -50,7 +50,7 @@ struct RecOpts {
   std::string prefix;      // files at PREFIX.<ext>
   bool exclusive = false;  // fail with EEXIST (std::system_error) instead of replacing a data file
   RecPath path = RecPath::a;
-  bool cu = false;         // RTL8822C words (path B at [55:32]); else RTL8822B (with dma 4/5 at [47:24])
+  bool cu = false;         // RTL8822C words; else RTL8822B (path B at [47:24] in both)
   int paths = 1;           // paths the words carry
   size_t bank_samples = 8192;
   double fs = 0, centre_hz = 0;

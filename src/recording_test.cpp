@@ -33,7 +33,7 @@ void check(const char *name, bool ok, const std::string &detail = "") {
 
 constexpr size_t kN = 8192;
 
-// Banks of noise-like samples; RTL8822C words also carry the 0x20 tag and some receive-state flags.
+// Banks of noise-like samples; RTL8822C words also carry something above them.
 std::vector<uint64_t> banks(size_t nb, bool cu, uint32_t seed) {
   std::vector<uint64_t> w(nb * kN);
   uint32_t r = seed;
@@ -43,11 +43,9 @@ std::vector<uint64_t> banks(size_t nb, bool cu, uint32_t seed) {
   };
   for (size_t i = 0; i < w.size(); i++) {
     const int amp = i % 5000 < 300 ? 2047 : 40; // a strong "frame" now and then
+    w[i] = s12(amp) | s12(amp) << 12 | s12(amp) << 24 | s12(amp) << 36;
     if (cu)
-      w[i] = s12(amp) | s12(amp) << 12 | s12(amp) << 32 | s12(amp) << 44 | uint64_t(0x20) << 56 |
-             (amp > 40 ? uint64_t(0x83) << 24 | uint64_t(0xC0) << 56 : 0);
-    else
-      w[i] = s12(amp) | s12(amp) << 12 | s12(amp) << 24 | s12(amp) << 36;
+      w[i] |= s12(20) << 48 | (s12(8) & 15) << 60;
   }
   return w;
 }
@@ -128,7 +126,7 @@ void test_files(const fs::path &dir, bool cu) {
         for (size_t i = 0; same && i < w.size(); i++) {
           int16_t iq[2];
           std::memcpy(iq, d.data() + 4 * i, 4);
-          same = iq[0] == (b ? path_b_i(w[i], cu) : la_i(w[i])) * 16 && iq[1] == (b ? path_b_q(w[i], cu) : la_q(w[i])) * 16;
+          same = iq[0] == (b ? path_b_i(w[i]) : la_i(w[i])) * 16 && iq[1] == (b ? path_b_q(w[i]) : la_q(w[i])) * 16;
         }
       }
       const std::string meta = slurp(prefix + (f == RecFormat::sigmf ? ".sigmf-meta" : ".json"));

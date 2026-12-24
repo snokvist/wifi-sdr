@@ -18,9 +18,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from la_analyze import field, sext, unpack
 
 BLOCK, FILE_HEADER = 32, 12
-# (shift, bits, flags) per field, as src/pk48.h kLayouts: 0 RTL8822B, 1 RTL8822C
+# (shift, bits, flags) per field, as src/pk48.h kLayouts: 0 RTL8822B, 1 RTL8822C dma 0, 2 RTL8822C dma 4
 LAYOUTS = [[(0, 12, 0), (12, 12, 0), (24, 12, 0), (36, 12, 0)],
-           [(0, 12, 0), (12, 12, 0), (44, 12, 0), (32, 12, 0), (24, 8, 1), (56, 8, 1)]]
+           [(0, 12, 0), (12, 12, 0), (44, 12, 0), (32, 12, 0), (24, 8, 1), (56, 8, 1)],
+           [(0, 12, 0), (12, 12, 0), (24, 12, 0), (36, 12, 0), (48, 12, 0), (60, 4, 1)]]
 
 
 def load_lib():
@@ -67,7 +68,7 @@ class Pk48File:
         if ver == 1:
             self.layout = 0
         if magic != b"PK48" or ver not in (1, 2) or self.layout >= len(LAYOUTS) or not self.ns or self.ns % BLOCK:
-            raise ValueError(f"{path}: not a pk48 file (version 1 or 2, layout 0 or 1)")
+            raise ValueError(f"{path}: not a pk48 file (version 1 or 2, layout 0 to 2)")
         most = (self.buf.size - FILE_HEADER) // (4 + self.ns // 16) + 1  # (a packed bank is at least its widths)
         if lib is not None:
             offs, raw = np.empty(most, np.int64), np.empty(most, np.uint8)
@@ -150,7 +151,7 @@ class Pk48File:
 
 def selftest():
     """Noise, the 12-bit extremes, all-zero blocks and a bank with bits [63:48] set (stored raw, layout 0),
-    and RTL8822C words with flags plus a bank of random words that cannot pack (stored raw, layout 1), packed
+    and RTL8822C words with their upper bits plus a bank of random words that cannot pack (stored raw, layout 2), packed
     by build/wsdr_probe and read back by both decoders."""
     probe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "wsdr_probe")
     rng, NS = np.random.default_rng(1), 8192
@@ -161,11 +162,9 @@ def selftest():
     for k in range(4):
         w |= (f[..., k] & 0xFFF).astype(np.uint64) << np.uint64(12 * k)
     w[3, 7] |= np.uint64(1) << np.uint64(60)
-    cu = np.uint64(0x20 << 56) | w & np.uint64(0xFFFFFF)  # the 0x20 tag in every word, path A
-    for k, shift in ((2, 44), (3, 32)):                      # path B I, Q
-        cu |= (f[..., k] & 0xFFF).astype(np.uint64) << np.uint64(shift)
-    cu[2, 4000:4100] |= np.uint64(0x83 << 24) | np.uint64(0xC0 << 56)   # flags during a "frame"
-    cu[4, :] ^= np.uint64(0xA0 << 56)                                     # another base for a whole bank
+    cu = w & np.uint64((1 << 48) - 1) | (f[..., 0] // 4 & 0xFFF).astype(np.uint64) << np.uint64(48)
+    cu |= rng.integers(0, 16, cu.shape, dtype=np.uint64) << np.uint64(60)
+    cu[4, :] &= np.uint64((1 << 60) - 1)                   # one value there for a whole bank
     cu[5] = rng.integers(0, 1 << 64, NS, dtype=np.uint64, endpoint=False)  # words unlike the layout
     ok, ratios = [], []
     with tempfile.TemporaryDirectory() as d:
@@ -176,11 +175,11 @@ def selftest():
             ratios.append(json.loads(out)["ratio"])
             for lib in (LIB, None):
                 p = Pk48File(os.path.join(d, name + ".pk48"), lib)
-                ok.append(p.n == 6 * NS and p.raw.tolist() == raw and p.layout == len(extra) and
+                ok.append(p.n == 6 * NS and p.raw.tolist() == raw and p.layout == 2 * len(extra) and
                           np.array_equal(p.words(0, p.n), words.reshape(-1)) and
                           np.array_equal(p.words(NS - 3, 70), words.reshape(-1)[NS - 3:NS + 67]))
     good = all(ok)
-    print(f"{'ok  ' if good else 'FAIL'} pk48 round trip, layouts 0/1: {ratios[0]:.2f}x/{ratios[1]:.2f}x, "
+    print(f"{'ok  ' if good else 'FAIL'} pk48 round trip, layouts 0/2: {ratios[0]:.2f}x/{ratios[1]:.2f}x, "
           f"decoders (libpk48 {'present' if LIB else 'absent'}, numpy) {ok}")
     return good
 
@@ -194,7 +193,7 @@ def main():
     p = Pk48File(prefix + ".pk48")
     with open(prefix + ".json") as fp:
         meta = json.load(fp)  # (recordings before "paths": the 8812BU's dma 4/5 carry path B)
-        has_b = p.layout == 1 or meta.get("paths", 2 if meta.get("dma") in (4, 5) else 1) > 1
+        has_b = p.layout > 0 or meta.get("paths", 2 if meta.get("dma") in (4, 5) else 1) > 1
     e2 = np.zeros(4)
     for s in range(0, p.n, 1 << 22):
         w = p.words(s, min(1 << 22, p.n - s))

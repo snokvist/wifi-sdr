@@ -83,7 +83,7 @@ struct Args {
   int depth = 16;
   int rx_off = 0x1000;
   int rate = -1;             // LA rate index (80 MHz >> rate)
-  int dma = 0;
+  int dma = kDmaBothPaths; // (what is written and printed about path B holds for this one alone)
   uint32_t dbg = 0x880;
   int igi = -1;
   bool no_cca = false;       // fixed gain: OFDM RX CCA off (0x1D58)
@@ -728,7 +728,7 @@ int cmd_ring(Session &s, const Args &a) {
       same += x[i] == y[i];
       zero += x[i] == 0;
       ea += double(la_i(x[i])) * la_i(x[i]) + double(la_q(x[i])) * la_q(x[i]);
-      eb += double(la_ib(x[i])) * la_ib(x[i]) + double(la_qb(x[i])) * la_qb(x[i]);
+      eb += double(path_b_i(x[i])) * path_b_i(x[i]) + double(path_b_q(x[i])) * path_b_q(x[i]);
     }
     const double frac = double(same) / x.size();
     std::printf("{\"ev\":\"cu.ring\",\"live\":%d,\"identical\":%.4f,\"zero\":%zu,\"words\":%zu,\"rms_a\":%.1f,"
@@ -844,7 +844,7 @@ int cmd_stream(Session &s, const Args &a) {
         for (size_t i = 0; i < Stream8822c::kBankSamples; i++) {
           uint64_t w;
           std::memcpy(&w, bank + 8 * i, 8);
-          const int I = la_i(w), Q = la_q(w), Ib = la_ib(w), Qb = la_qb(w);
+          const int I = la_i(w), Q = la_q(w), Ib = path_b_i(w), Qb = path_b_q(w);
           acc += double(I) * I + double(Q) * Q;
           accb += double(Ib) * Ib + double(Qb) * Qb;
         }

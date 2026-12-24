@@ -46,7 +46,8 @@ Tool: devourer `rxdemo` with `DEVOURER_LA_CAPTURE` (src/LaCapture.cpp); analysis
 
 ### Layout (verified on both chips)
 - `dma0` + dbg port `0x880`: **one complex sample per u64**, 12-bit two's complement,
-  **path A: I = [11:0], Q = [23:12]**. 8822C additionally carries **path B: Q = [43:32], I = [55:44]**.
+  **path A: I = [11:0], Q = [23:12]**. 8822C additionally carries Q = [43:32], I = [55:44], taken for path B here
+  and in what follows until 2026-12-24: **it is path A again, before the filter** ("8822C: both antennas").
   8822B high dword is all zero at this setting.
 - Orientation: with this layout, ambient-frame L-LTFs correlate against the reference L-LTF and **not**
   against its mirror. 8812BU: 4/4 detections correct (peak 0.69–0.78 vs ≤0.44 conjugated). 8812CU: 9/9
@@ -351,6 +352,19 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   coherent RX channels (0 = path A, 1 = path B). 20 s two-channel at 5 MS/s with no overflows, a live
   retune and gain change, and a re-open; offline 190 beacons on the grid, 0 slips
   (`evidence/phase5-cu-soapy.txt`).
+
+### 8822C: both antennas (dma_type 4, 2026-12-24)
+- **dma 0 has one antenna twice.** [23:0] is path A after the DFIR, [55:32] path A before it. On a Deck's 8822CE an analogue
+  video transmitter has the same level (0.3 dB) and phase (0 deg) on both halves, in two rooms, at 5810 and 5850 MHz; on a
+  8812CU so have the packets of a channel 36 AP, 30 dB up and down. Two antennas do not do that (an 8812BU: 3 dB, -154 deg).
+  The "skew" of 7.38 samples at 20 MS/s, 8.75 at 40 and 1.97 at 5 is the filter's delay, and the "higher out-of-band
+  floor of path B" what the filter takes away. What lies outside the stream folds into [55:32]: a transmitter at
+  5843 MHz stood at -7 MHz in a 20 MS/s stream at 5810, in that half alone.
+- **dma 4 has both**, as on the 8822B: A [23:0], B [47:24], post-DFIR ([59:48] a small signed value, [63:60] any). On a
+  8812CU, channel 36: B 4 to 5 dB over A on the AP's packets with another phase; the noise -2 dB, coherence 0.25 to
+  0.33 (dma 0: 0.94), and its offset 0.00 to 0.12 samples at 2.5, 5, 20 and 40 MS/s. dma 5: the same samples, other upper bits.
+- Rate and word size do not change (`wsdr_cu latime`: 5.00, 20.03, 40.16 MS/s; 12 s at 5 MS/s: no gap, no stale bank).
+- Not tried: the 8812EU (it runs the same code), and which connector is which path.
 
 ### Gapped wide spans on the 8822C over USB 2 (2026-10-25)
 - **Working:** `stream8822c.S` gapped mode (DMEM +0x20 = 1): arm the LA (0x7C0 = 0xCB), wait one bank
