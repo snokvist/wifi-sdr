@@ -268,7 +268,7 @@ StreamCfg stream_cfg(const Args &a, const Tuning &t) {
   c.la.igi = Receiver::igi_for(a.gain, false);
   c.la.no_cca = true;
   c.la.dfir = Receiver::dfir_for(t.width, a.rate, false); // (fixed gain: no_cca)
-  c.la.dma_type = kDmaBothPaths8822b;
+  c.la.dma_type = kDmaBothPaths;
   c.drain_ms = static_cast<unsigned>(a.drain_ms);
   return c;
 }

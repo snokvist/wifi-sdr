@@ -71,7 +71,7 @@ struct RxSettings {
 
 struct RxCaps {
   uint16_t pid = 0;
-  bool cu = false;          // Jaguar3 (RTL8822C / RTL8822E: path B elsewhere in the LA word), USB 2 rates only
+  bool cu = false;          // Jaguar3 (RTL8822C / RTL8822E), USB 2 rates only
   bool superspeed = false;
   std::string chip;
   std::string mac;          // efuse MAC (Session::mac): the adapter's identity across ports and hosts; "" if unread
@@ -80,7 +80,7 @@ struct RxCaps {
                             // its due time (BankInfo::end_us; 0: not measured)
   int gapped_min_rate_sel = 6; // fastest rate in gapped mode (8812BU: 0; 8812CU: 1; MT7922: -1); 6 = none
   int max_rate_sel = 5;     // slowest rate (MT7922, MT7921: 1)
-  int paths = 1;            // 2: path A and path B (both chips; the 8812BU via kDmaBothPaths8822b)
+  int paths = 1;            // 2: path A and path B (kDmaBothPaths)
   double gain_max = 0, gain_step = 1;
   bool tx = false;          // Receiver::tx_start works (MT7922 whose module was loaded with transmit allowed)
   double tx_gain_max = 0;   // its gain_db goes from 0 to this

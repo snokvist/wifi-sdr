@@ -56,7 +56,7 @@ CMake via `cmake/cu.cmake`). [V] = measured here, [I] = inferred.
   [0xCAB8, 0x10000); trailer (RX SRAM 0x1000) = 128 B prefix + 24 B at 0x6000 + stamps. The CPU
   reads and writes TXFF at 0xB87A0000/0xB87B0000 and RX SRAM at 0xB8701000 as on the 8822B.
 - [V] 60 s at 5 MS/s and at 2.5 MS/s, zero faults, 1483 µs per bank on USB 2; offline beacon grid
-  clean. `--path ab` records both paths (B leads A by 401 ns). Use depth 256 (default).
+  clean. `--path ab` records both paths (since 2026-12-24: dma 4). Use depth 256 (default).
 - Run: `cmake -S . -B build-cu && cmake --build build-cu --target wsdr_cu`, then
   `sudo build-cu/wsdr_cu stream --pid 0xc812 --channel 36 --rate 4 --seconds 60 --path ab --out captures/x`.
 - [V] Fixed gain: `--no-cca --igi N` (0x1D58[11:3] = 0x1FF, 0x1A14[9:8] = 3, 0x1D70); ~1.0 dB/step.

@@ -15,10 +15,10 @@ source citation in [FINDINGS.md](FINDINGS.md).
 - Both adapters come up cleanly under devourer (doctor: HEALTHY) and deliver the chip's LA-mode ADC
   samples (12-bit I/Q) to the host.
 - **Sample format verified on both chips:** one complex sample per u64, path A I[11:0] / Q[23:12]. On
-  the 8822C, path B is Q[43:32] / I[55:44]. There is no spectral inversion (13 of 13 L-LTF detections
+  the 8822C, path B is Q[43:32] / I[55:44]. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)* There is no spectral inversion (13 of 13 L-LTF detections
   correct), and frequency placement is correct: tuned 5 MHz off an AP, it appears exactly at −5 MHz.
 - **The 8812CU's two receive paths are phase-coherent** once a fixed ≈7.4-sample (≈370 ns) A/B skew
-  is removed. The per-tone phase is stable to 0.4–4.3° rms.
+  is removed. The per-tone phase is stable to 0.4–4.3° rms. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)*
 - **Fixed-gain receive on the 8812BU.** With OFDM carrier sense and CCK off, the per-frame AGC stops,
   and the gain follows one register (IGI) at **−0.94 dB per step over ≈45 dB** (fit residual
   ≤0.56 dB). Prior work (ac54_sdr) lists gain freezing as unsolved.
@@ -76,7 +76,7 @@ Captured with devourer `rxdemo` (`DEVOURER_LA_CAPTURE`) and analysed with `tools
 
 | Check | 8812BU | 8812CU |
 |---|---|---|
-| Layout | A: I[11:0], Q[23:12]; high dword zero | A as BU; B: Q[43:32], I[55:44] |
+| Layout | A: I[11:0], Q[23:12]; high dword zero | A as BU; Q[43:32], I[55:44]: A before its filter |
 | I/Q orientation (L-LTF x vs conj x) | 4/4 correct (0.69–0.78 vs ≤0.44) | 9/9 correct, both paths (0.78–0.97 vs ≤0.46) |
 | Off-centre test (tuned ch37, AP on ch36) | AP found only at −5 MHz | same, both paths |
 | CFO vs the ch36 AP | +77…+95 kHz | +28…+48 kHz |
@@ -89,7 +89,7 @@ Quirks and traps:
   motivated the fixed-gain work in Phase 3.
 - At BW40 the 40M tap still shows a ±11 MHz passband centred at 0. Phase 3 measured why: both known
   taps sit after a ~20 MHz filter at every channel width (see Phase 3, "Channel width").
-- At 40 Msps, 8822C path B shows a ~20 dB higher out-of-band floor than path A. Open.
+- At 40 Msps, 8822C path B shows a ~20 dB higher out-of-band floor than path A. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)*
 
 Figures: `evidence/phase1-bu-offcentre.png`, `evidence/phase1-cu-offcentre.png`, per-capture
 `evidence/phase1-*.{png,json}`. Details: FINDINGS §2.
@@ -273,8 +273,8 @@ sudo tools/rtw88_guard.sh off         # restore the normal drivers
 - **Long-run 40 Msps tail statistics** (hours, host load), and a recovery path for a late bank.
 - **Tuning table:** the IGI gain map across channels in both bands; a CW or known-level source (N2)
   would make it absolute.
-- **Phase 5, 8812CU:** the 8822C LA ring dialect, fixed gain in Jaguar3 form, two-path output with the
-  ≈7.4-sample skew compensated, and its streaming entry/memory map (FINDINGS §3–4). USB 2 only on this
+- **Phase 5, 8812CU:** the 8822C LA ring dialect, fixed gain in Jaguar3 form, two-path output (dma 4)
+  and its streaming entry/memory map (FINDINGS §3–4). USB 2 only on this
   board so far.
 - **Phase 6, 8812EU:** once an adapter is available (N5).
 - **Analysis threads:** decode the [31:24] receive-state bits; path-B out-of-band floor; 8822C IQK
@@ -287,7 +287,7 @@ Small, independently reviewable pieces, each with its evidence:
    - CCK freezes the 8822B bus;
    - `0x808[29] = 0` freezes the writer;
    - debug port 0x0 is live on an 8812BU cut 3;
-   - the 8822C path-B skew (≈7.4 samples at 20 Msps) and two-path coherence;
+   - on the 8822C dma 0 is path A twice, after and before its filter; dma 4 has both paths;
    - the IGI gain map.
 2. **LaCapture: optional fixed-gain mode for the 8822B** (CCA off, CCK off, pinned IGI), with snapshot
    and restore of every register it touches.

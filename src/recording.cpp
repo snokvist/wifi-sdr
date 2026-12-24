@@ -229,8 +229,8 @@ bool RecFile::write(const uint8_t *bank, const RecBank *b) {
       for (size_t i = 0; i < n; i++) {
         uint64_t w;
         std::memcpy(&w, bank + 8 * i, 8);
-        iq[2 * i] = static_cast<int16_t>((b ? path_b_i(w, _o.cu) : la_i(w)) * 16);
-        iq[2 * i + 1] = static_cast<int16_t>((b ? path_b_q(w, _o.cu) : la_q(w)) * 16);
+        iq[2 * i] = static_cast<int16_t>((b ? path_b_i(w) : la_i(w)) * 16);
+        iq[2 * i + 1] = static_cast<int16_t>((b ? path_b_q(w) : la_q(w)) * 16);
       }
       ok = put(_out[f], iq, 4 * n);
     }
@@ -309,8 +309,7 @@ bool RecFile::write_meta(bool final, const std::string &extra) {
                         "{\"global\":{" + g + "},\"captures\":[{\"core:sample_start\":0,\"core:frequency\":" + num(o.centre_hz) +
                             ",\"core:datetime\":" + json_str(_datetime) + "}],\"annotations\":[]}\n");
   }
-  const std::string words = std::string("little-endian u64, path A I/Q bits [11:0]/[23:12], path B ") +
-                            (o.cu ? "I/Q [55:44]/[43:32]" : "(dma 4/5) I/Q [35:24]/[47:36]") + ", 12-bit signed";
+  const std::string words = "little-endian u64, path A I/Q bits [11:0]/[23:12], path B (dma 4/5) I/Q [35:24]/[47:36], 12-bit signed";
   const std::string layout = o.format == RecFormat::pk48 ? "LA words packed losslessly (README Recording format, src/pk48.h); unpacked: " + words
                              : o.format == RecFormat::u64 ? "LA words as shipped, " + words
                                                           : std::string("int16 I,Q interleaved, 12-bit LA value << 4");

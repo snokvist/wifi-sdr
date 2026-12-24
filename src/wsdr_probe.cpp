@@ -53,9 +53,9 @@
 //       (src/pk48.h, every path in the word, README "Recording format"), instead of the .cs16 files;
 //       --raw-u64: PREFIX.u64, the words as shipped; --format sigmf: the
 //       --path (a or b) as SigMF ci16 (PREFIX.sigmf-data + .sigmf-meta).
-//   wsdr_probe pack IN.u64 OUT.pk48 [cu] | unpack IN.pk48 OUT.u64
+//   wsdr_probe pack IN.u64 OUT.pk48 [cu|cu0] | unpack IN.pk48 OUT.u64
 //       Convert between the two raw formats (no adapter); unpack checks every bank. cu: the words are an
-//       RTL8822C's (pk48 layout 1).
+//       RTL8822C's; cu0: its dma 0 words (every 8812CU recording up to 2026-12-24).
 //   LA options (ring/snap/latime/stream/tapscan): --rate N --dbg 0xNNN --dma N --igi N --nocca --dfir 20|40|80
 //       (--dfir: vendor RX DFIR for that width; without it devourer's, the set for the channel width since
 //       OpenIPC/devourer#497, BW20 at every width before it. With --bw 80 --dfir 80 --rate 0 the dma-0 tap is
@@ -1464,7 +1464,7 @@ int cmd_stream(Session &s, const Args &a) {
 }
 
 // wsdr_probe pack|unpack IN OUT: the raw formats, both ways, bank by bank.
-int convert(bool pack, const char *in, const char *out, bool cu) {
+int convert(bool pack, const char *in, const char *out, uint16_t layout) {
   FILE *fi = std::fopen(in, "rb"), *fo = fi ? std::fopen(out, "wb") : nullptr;
   if (!fi || !fo) {
     std::fprintf(stderr, "cannot open %s\n", fi ? out : in);
@@ -1474,7 +1474,6 @@ int convert(bool pack, const char *in, const char *out, bool cu) {
   }
   uint8_t fh[pk48::kFileHeader];
   size_t n = Stream8822b::kBankSamples; // .u64 files carry no bank size: the 8822B's
-  uint16_t layout = pk48::layout_for(cu);
   uint64_t banks = 0, bytes_in = 0, bytes_out = 0;
   int rc = 0;
   if (pack) {
@@ -1535,8 +1534,9 @@ int convert(bool pack, const char *in, const char *out, bool cu) {
 } // namespace
 
 int main(int argc, char **argv) {
-  if ((argc == 4 || (argc == 5 && !std::strcmp(argv[4], "cu"))) && (!std::strcmp(argv[1], "pack") || !std::strcmp(argv[1], "unpack")))
-    return convert(argv[1][0] == 'p', argv[2], argv[3], argc == 5);
+  const bool cu0 = argc == 5 && !std::strcmp(argv[4], "cu0");
+  if ((argc == 4 || cu0 || (argc == 5 && !std::strcmp(argv[4], "cu"))) && (!std::strcmp(argv[1], "pack") || !std::strcmp(argv[1], "unpack")))
+    return convert(argv[1][0] == 'p', argv[2], argv[3], cu0 ? 1 : pk48::layout_for(argc == 5));
   Args a;
   if (!parse(argc, argv, a)) {
     std::fprintf(stderr,

@@ -228,7 +228,7 @@ int main(int argc, char **argv) {
       for (size_t i = 0; i < n; i += 64) {
         uint64_t w;
         std::memcpy(&w, bank + i, 8);
-        const int bi = path_b_i(w, m.cu), bq = path_b_q(w, m.cu);
+        const int bi = path_b_i(w), bq = path_b_q(w);
         e += static_cast<uint64_t>(la_i(w) * la_i(w) + la_q(w) * la_q(w));
         eb += static_cast<uint64_t>(bi * bi + bq * bq);
       }

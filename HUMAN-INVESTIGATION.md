@@ -28,7 +28,7 @@ locks they use.
 2. **`FINDINGS.md`**: the technical record. Every claim has a measurement or a citation.
    - §1 Bench units: chip cut, RFE type and USB link speed of each adapter.
    - §2 LA-mode sample path, measured: bit layout on both chips, I/Q orientation test, off-centre
-     placement test, 8822C two-path coherence (≈7.4-sample A/B skew), and quirks (CCK freezes
+     placement test, 8822C "two-path" coherence (wrong: one path twice), and quirks (CCK freezes
      the bus at 2.4 GHz, the BW40 tap anomaly).
    - §3 Firmware images and the embedded CPU: image identity (the "vendor IMEM" ac54 uses is the
      linux-firmware `rtw8822b_fw.bin`), load addresses, and the CPU/ISA subset measured on
@@ -55,7 +55,7 @@ locks they use.
 ## Key measured results (details and evidence in FINDINGS)
 
 - **Sample layout:** path A is I[11:0], Q[23:12] in each u64. On the 8822C, path B is Q[43:32],
-  I[55:44]. There is no spectral inversion (13/13 L-LTF detections).
+  I[55:44]. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)* There is no spectral inversion (13/13 L-LTF detections).
 - **Fixed gain, 8822B:** `0x838[1]=1` (OFDM RX CCA off) with CCK off, then pin IGI at
   `0xc50/0xe50[6:0]`. That gives ≈0.95 dB per IGI step, and **higher IGI means less gain**: noise
   RMS 198 @0x1c … 4 @0x40. Evidence: `evidence/phase3-igi-sweep-bu-ch36.txt` and
@@ -119,7 +119,7 @@ register map (`halmac_reg2.h`) and the phydm DIG code are what FINDINGS and fw-d
 - Continuous transfer off the chip on Linux and its latency tail at 20 and 40 Msps (in progress).
 - The fixed-gain recipe on the 8822C (JGR3 equivalent not yet tested).
 - Whether the 8812CU can be switched to USB 3 on this host; at USB 2 it is bandwidth-limited.
-- The BW40 tap anomaly, and the higher out-of-band floor on 8822C path B at 40 Msps.
+- The BW40 tap anomaly, and the higher out-of-band floor on 8822C path B at 40 Msps. *(Wrong, 2026-12-24: that is path A before its filter, FINDINGS "8822C: both antennas".)*
 - Whether devourer's background threads (thermal tracking) disturb captures.
 - Meaning of the upper bits [31:24] that appear only during frames with CCA on.
 

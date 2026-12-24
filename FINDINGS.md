@@ -46,7 +46,8 @@ Tool: devourer `rxdemo` with `DEVOURER_LA_CAPTURE` (src/LaCapture.cpp); analysis
 
 ### Layout (verified on both chips)
 - `dma0` + dbg port `0x880`: **one complex sample per u64**, 12-bit two's complement,
-  **path A: I = [11:0], Q = [23:12]**. 8822C additionally carries **path B: Q = [43:32], I = [55:44]**.
+  **path A: I = [11:0], Q = [23:12]**. 8822C additionally carries Q = [43:32], I = [55:44], taken for path B here
+  and in what follows until 2026-12-24: **it is path A again, before the filter** ("8822C: both antennas").
   8822B high dword is all zero at this setting.
 - Orientation: with this layout, ambient-frame L-LTFs correlate against the reference L-LTF and **not**
   against its mirror. 8812BU: 4/4 detections correct (peak 0.69–0.78 vs ≤0.44 conjugated). 8812CU: 9/9
@@ -62,7 +63,8 @@ Tool: devourer `rxdemo` with `DEVOURER_LA_CAPTURE` (src/LaCapture.cpp); analysis
 - CFO of the ch36 AP vs each unit: 8812BU +77…+95 kHz, 8812CU +28…+48 kHz (≈15 and ≈7 ppm at 5180 MHz;
   partly the AP's own offset).
 
-### 8822C two-path coherence (verified)
+### 8822C two-path coherence (WRONG: one antenna, twice)
+*(2026-12-24: "path B" here is path A before its filter, and the skew that filter's delay: "8822C: both antennas".)*
 - Path B **leads** path A by a fixed **≈7.4 samples at 20 Msps (≈370 ns)** in every capture (integer
   part 7 or 8, per-tone phase-slope residual −0.35 / +0.6 respectively). Not physical (≈110 m of path);
   a capture-pipeline skew → **delay B by ~7.4 samples** before any coherent combining.
@@ -334,7 +336,7 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
 - **Offline** (`tools/stream_check.py`, now 8822C-layout aware): 567 / 552 beacons of the ch36 AP on
   the 102.4 ms grid (median residual 0 samples), 0 bank slips, 0 duplicate banks; steps at bank,
   chunk and prefix boundaries equal the overall mean. sha256 in `evidence/phase5-cu-stream-60s.sha256`.
-- **Two paths for free:** `--path ab` writes both. B leads A by **2.0 samples = 401 ns** at 5 MS/s
+- **Two paths for free** (wrong with dma 0, see "8822C: both antennas"): `--path ab` writes both. B leads A by **2.0 samples = 401 ns** at 5 MS/s
   (Phase 1: ≈370 ns); single-tap coherence 0.58 in frame bursts vs 0.02 in noise
   (`tools/cu_twopath.py`, `evidence/phase5-cu-stream-5m-ab-twopath.json`).
 - **Host queue depth matters:** with 32 queued transfers and two output files one bank ended 26 ms
@@ -351,6 +353,23 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   coherent RX channels (0 = path A, 1 = path B). 20 s two-channel at 5 MS/s with no overflows, a live
   retune and gain change, and a re-open; offline 190 beacons on the grid, 0 slips
   (`evidence/phase5-cu-soapy.txt`).
+
+### 8822C: both antennas (dma_type 4, 2026-12-24)
+- **dma 0 has one antenna twice.** [23:0] is path A after the DFIR, [55:32] path A before it. On a Deck's 8822CE an analogue
+  video transmitter has the same level (0.3 dB) and phase (0 deg) on both halves, in two rooms, at 5810 and 5850 MHz; on a
+  8812CU so have the packets of a channel 36 AP, 30 dB up and down. Two antennas do not do that (an 8812BU: 3 dB, -154 deg).
+  The "skew" of 7.38 samples at 20 MS/s, 8.75 at 40 and 1.97 at 5 is the filter's delay, and the "higher out-of-band
+  floor of path B" what the filter takes away. What lies outside the stream folds into [55:32]: a transmitter at
+  5843 MHz stood at -7 MHz in a 20 MS/s stream at 5810, in that half alone.
+- **dma 4 has both**, as on the 8822B: A [23:0], B [47:24], post-DFIR ([59:48] looks like A's Q before the filter: it matches that 9 samples off at 40 MS/s; [63:60] unknown). On a
+  8812CU, channel 36: B 4 to 5 dB over A on the AP's packets with another phase; the noise -2 dB, coherence 0.25 to
+  0.33 (dma 0: 0.94), and its offset 0.00 to 0.12 samples at 2.5, 5, 20 and 40 MS/s. dma 5: the same samples, other upper bits.
+- Rate and word size do not change (`wsdr_cu latime`: 5.00, 20.03, 40.16 MS/s; 12 s at 5 MS/s: no gap, no stale bank).
+- **8812EU (RTL8822E): the same.** dma 0: [55:32] is A again, 7.50 samples off at 20 MS/s, phase 0, coherence 0.97. dma 4: B at 60 deg to
+  A, noise coherence 0.21 to 0.24, its offset 0.00 to 0.18 samples at 5, 20 and 40 MS/s; 10 s at 5 MS/s and 4 s at 2.5 without
+  a gap. Nine in ten packets on channel 36 came 175 to 200 ns apart on its two antennas, the others and the noise in step:
+  so not the chip's, and what 802.11n transmitters put between their own antennas (cyclic shift, 200 ns).
+- Not tried: which connector is which path.
 
 ### Gapped wide spans on the 8822C over USB 2 (2026-10-25)
 - **Working:** `stream8822c.S` gapped mode (DMEM +0x20 = 1): arm the LA (0x7C0 = 0xCB), wait one bank
@@ -437,7 +456,7 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   Streaming at 20/10/5/2.5 MS/s and gapped at 40 MS/s: clean, 0 stale.
 - **Path B leads path A by ~146 ns** (5.9 samples at 40 MS/s), from L-LTF channel estimates on frames
   found on both paths: −148 ns (ch 36 half, 82 frames) and −144 ns (ch 40 half, 24 frames), IQR about
-  ±1 ns across transmitters. Delay B by that before combining (the 8822C needs ~370–400 ns).
+  ±1 ns across transmitters. Delay B by that before combining (on the 8822C, dma 4, by nothing).
 - **Coherent where the filter sets the band.** Frame coherence median (p10) against noise stretches of
   the same lengths, median (p90), 6.4 µs segments: 40 MS/s at BW40 0.72 (0.33) vs 0.41 (0.45) and, in a
   second run, 0.64 (0.48) vs 0.44 (0.67); 20 MS/s at BW20 0.92 (0.83) vs 0.36 (0.44); gapped 40 MS/s
@@ -1030,7 +1049,7 @@ on channel 36 and on 2.4 GHz channel 1, nothing transmitted. Adapter A 40:a5:ef:
    **Partly resolved:** code spliced at 0x230 runs on our unit; the implemented MIPS16e2 subset is
    characterized above.
 7. 8822C: custom-code entry without vectors (ROM), EMEM layout, C2H register/addresses, LA ring at
-   0x20000..0x40000 (devourer: same window), the 7.4-sample A/B skew, USB-2 bandwidth.
+   0x20000..0x40000 (devourer: same window), the 7.4-sample A/B skew (**resolved:** a filter's delay), USB-2 bandwidth.
 8. BW40/80 taps (80/160 Msps?) and dma_type 4–15 formats (dual-path packing) — undecoded.
    **Partly resolved (8822B):** dma 4 is A + B, 12-bit each, in one word (above); BW40/80 taps in
    `notes/wide-tap.md`. dma 6–10 are still inferred only.
