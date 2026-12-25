@@ -1,0 +1,89 @@
+diff --git a/src/jaguar2/Halrf8822b.cpp b/src/jaguar2/Halrf8822b.cpp
+index 22a00dc..7c893eb 100644
+--- a/src/jaguar2/Halrf8822b.cpp
++++ b/src/jaguar2/Halrf8822b.cpp
+@@ -1,6 +1,7 @@
+ #include "Halrf8822b.h"
+ 
+ #include <chrono>
++#include <cstdlib>
+ #include <memory>
+ #include <thread>
+ #include <utility>
+@@ -663,8 +664,10 @@ void Halrf8822b::iqk_trigger(bool band2g) {
+     std::this_thread::sleep_for(std::chrono::milliseconds(50));
+   }
+   /* rf0xb0 workaround: RF_A 0xb8 phase-noise nudge */
++  { const char *e = std::getenv("IQK_BC"); if (!(e && e[0] == '6')) {
+   rf_set(0, 0xb8, MASK20, 0x00a00);
+   rf_set(0, 0xb8, MASK20, 0x80a00);
++  } }
+ 
+   _logger->info("Jaguar2 IQK done: LOK A/B fail={}/{} | TXK retry A/B={}/{} | "
+                 "RXK gs_retry A(g1={} g2={}) B(g1={} g2={}) 1shot_retry "
+diff --git a/src/jaguar2/RtlJaguar2Device.cpp b/src/jaguar2/RtlJaguar2Device.cpp
+index b4ab5e8..6403a99 100644
+--- a/src/jaguar2/RtlJaguar2Device.cpp
++++ b/src/jaguar2/RtlJaguar2Device.cpp
+@@ -1,3 +1,7 @@
++#include <atomic>
++#include <chrono>
++#include <cstdlib>
++#include <mutex>
+ #include "RxFilter.h"
+ #include "RtlJaguar2Device.h"
+ #include "PktBufWindow.h"
+@@ -37,6 +41,9 @@ extern "C" {
+ #include "ieee80211_radiotap.h" /* MRateToHwRate + radiotap iterator */
+ }
+ 
++static std::atomic<bool> g_dig_hold{false};
++static std::mutex g_dig_mu;
++
+ RtlJaguar2Device::RtlJaguar2Device(RtlAdapter device, Logger_t logger,
+                                    jaguar2::ChipVariant variant,
+                                    devourer::DeviceConfig cfg)
+@@ -659,7 +666,7 @@ void RtlJaguar2Device::start_rx_loop(Action_ParsedRadioPacket packetProcessor, b
+          * through a 14-20 Mbit/s uplink. DIG is a tracking loop: a failed
+          * tick is skipped, counted, and the next one re-reads everything. */
+         try {
+-          _hal.dig_step();
++          if (!g_dig_hold) { std::lock_guard<std::mutex> d(g_dig_mu); _hal.dig_step(); }
+         } catch (const std::exception &e) {
+           if (skipped++ % 100 == 0)
+             _logger->warn("Jaguar2 DIG: tick skipped after a failed register "
+@@ -1150,6 +1157,7 @@ void RtlJaguar2Device::SetMonitorChannel(SelectedChannel channel) {
+    * Ordering is always the family's register lock first, then this one. */
+   std::lock_guard<std::mutex> ccx(busy_window_mutex());
+   busy_window_note_retune();
++  const bool band_change_x = (_channel.Channel <= 14) != (channel.Channel <= 14);
+   _channel = channel;
+   /* Retune the RF/BB to the new channel. set_channel_bw is a pure tune (RF18 +
+    * bandwidth registers) — no per-channel LCK/IQK/TX-power — so it is cheap
+@@ -1159,6 +1167,26 @@ void RtlJaguar2Device::SetMonitorChannel(SelectedChannel channel) {
+   _hal.set_channel_bw(static_cast<uint8_t>(channel.Channel),
+                       static_cast<uint8_t>(channel.ChannelWidth), _rfe,
+                       channel.ChannelOffset);
++  /* EXPERIMENT (not for merge): IQK_BC=1 plain, 2 DIG held, 3 DIG held + MAC RX off, 4 MAC RX off only */
++  if (const char *e = std::getenv("IQK_BC"); e && band_change_x && _brought_up && _cal) {
++    const int m = atoi(e);
++    const auto t0 = std::chrono::steady_clock::now();
++    if (m == 2 || m == 3) { g_dig_hold = true; std::lock_guard<std::mutex> d(g_dig_mu); }
++    uint16_t cr = 0;
++    if (m == 3 || m == 4) {
++      cr = _device.rtw_read16(0x0100);
++      _device.rtw_write16(0x0100, static_cast<uint16_t>(cr & ~0x80));
++      std::this_thread::sleep_for(std::chrono::milliseconds(2));
++    }
++    _cal->iqk_trigger(channel.Channel <= 14);
++    _hal.config_trx_mode();
++    if (m == 3 || m == 4) _device.rtw_write16(0x0100, cr);
++    if (m == 5) _hal.set_channel_bw(static_cast<uint8_t>(channel.Channel), static_cast<uint8_t>(channel.ChannelWidth), _rfe, channel.ChannelOffset);
++    if (m == 7) _hal.do_lck();
++    g_dig_hold = false;
++    _logger->info("IQK_BC mode {} took {} us", m, (long)std::chrono::duration_cast<std::chrono::microseconds>(
++        std::chrono::steady_clock::now() - t0).count());
++  }
+   /* Stored after the retune. rxsc 0 is resolved against the width configured
+    * when the frame is PARSED, as the vendor does (phydm_rxsc_2_bw reads the
+    * current dm->band_width): a frame delivered while the retune runs uses the

@@ -131,7 +131,8 @@ What it gives: at **5 MS/s use `--bw 5 --rate 2`** (clean ±2.5 MHz); at **2.5 M
 width at 10 MS/s is a clean ±5 MHz channel but 80 MB/s: gapped only on USB 2.
 
 To build: `Receiver` picks width 5 with rate_sel − 2 for 5 and 2.5 MS/s on the 8822B (and reports the real
-span); `wsdr_probe latime`/`snap` use the divided clock. The 8822C has no narrowband path in devourer.
+span); `wsdr_probe latime`/`snap` use the divided clock. The 8822C is left out
+(corrected 2026-12-25: devourer has 5 / 10 MHz on the 8822C and 8822E too; their LA clock at those widths is not measured).
 Not measured: a known signal near the band edge (alias rejection in dB), and whether the RF18 re-latch edge
 holds across `Session::tune` in these widths.
 

@@ -93,10 +93,15 @@ packet receivers or as a `txdemo` test source. Of the Jaguar1 parts only the RTL
   time is captured over USB 3 (each 102.4 µs bank, then ~0.2 ms to ship it and re-arm), 6 % over USB 2
   (~1.5 ms). Too fast to stream; for wide spectrum views and
   sweeps (`RxSettings{.rate_sel = 0, .allow_gapped = true}`; `evidence/gapped-80msps.txt`).
-- **USB 3 depends on the host port:** one of this host's xHCI controllers (AMD `1022:15b9`) wedges
-  large C2H packets. Another (`1022:15c0`) runs flawlessly. The 8812BU comes up at USB 2 after a cold
-  plug. `wsdr::request_usb3()` switches it to USB 3, as rtw88 does at probe; `request_usb2()` switches it
-  back without a replug (`build/wsdr_usbmode --bus N --port P --to 2|3`).
+- **USB 3 depends on the host port.** On this host's three USB 3 ports, at 40 MS/s: bus 2 (AMD `1022:15b9`) ran 30 min
+  without a fault, bus 8 (`1022:15c1`) stalls now and then, bus 6 (`1022:15c0`) 58-68 times in 4 minutes (2026-12-14; the Receiver
+  recovers). In October it was the other way round: bus 2 wedged on large C2H packets and bus 6 ran clean. What changed is not
+  known, so try another port or cable before suspecting the adapter. The 8812BU comes up at USB 2 after a cold
+  plug and stays there until something switches it: rtw88 does so at probe, but the guard below keeps rtw88 away.
+  **Nothing in this repo switches it by itself**, not the Receiver, the Soapy module or the tools: run
+  `build/wsdr_usbmode --bus N --port P --to 3` once after plugging in (it lasts until the adapter loses power), or call
+  `wsdr::request_usb3()`. wsdr-studio does it at Start. `request_usb2()` / `--to 2` switches back without a replug.
+  `--force` is only for a chip that reads as if a switch had been tried already (`already_tried`).
 
 The Realtek chips have no arbitrary-IQ transmit path (see `notes/tx-feasibility.md`). The MT7922 can send any I/Q, continuously or as
 packets with silence between them (`Receiver::tx_start`, and a TX channel in the Soapy module; `tools/soapy_tx.py`): 50 kS/s to 5.85 MS/s.
@@ -345,8 +350,9 @@ on USB 3 (`wsdr_usbmode --to 3`).
 - [FINDINGS.md](FINDINGS.md): the measured facts, including the sample layout, the firmware and CPU,
   the C2H transport, streaming and gapped mode. Start here for "why".
 - [REPORT.md](REPORT.md): a phase-by-phase progress report, with reproduction steps and licensing.
-- [STATUS.md](STATUS.md) and [HANDOVER.md](HANDOVER.md): the current state, the bench hardware and
-  ports, and next steps.
+- [STATUS.md](STATUS.md): the current state, the bench and what is open. [HANDOVER.md](HANDOVER.md): the handover of
+  2026-10-25, kept for the 8822C streamer's design notes.
+- [notes/devourer-upstream.md](notes/devourer-upstream.md): what here could go to devourer, and what should not.
 - [LOG.md](LOG.md): the chronology. [NEEDS.md](NEEDS.md): open hardware and decision requests.
 - [HUMAN-INVESTIGATION.md](HUMAN-INVESTIGATION.md): a guided map of the workspace.
 

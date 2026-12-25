@@ -251,7 +251,8 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
 - **USB3 resolved — it is the host controller/port.** On this host's other xHCI (0000:67:00.3, AMD
   1022:15c0) the same adapter, code and init run 16 KiB C2H 1600/1600 ×3, a 50k soak, c2hbench at
   391 MB/s, and the streamer at **20 MS/s for 60 s** and **40 MS/s for 60 s** (×2) with zero faults.
-  The failing controller is 0000:65:00.3 (AMD 1022:15b9). At 40 MS/s the host needs a deep URB queue
+  The failing controller is 0000:65:00.3 (AMD 1022:15b9). *(No longer so: on 2026-12-14 an 8812BU ran 30 min at 40 MS/s on that
+  controller, bus 2, without a fault, and 67:00.3 was the port that stalls. "Two adapters at once", "The RX-DMA stall".)* At 40 MS/s the host needs a deep URB queue
   (256 × 16 KiB ≈ 13 ms); with 64 one bank once took 560 µs (> 202.8 µs budget) after 39 s.
   `evidence/phase3-c2h-usb3-xhci2.txt`, `evidence/phase3-stream-usb3-20m*`.
 - **Channel width vs the LA tap:** the LA writer runs at 80 MHz >> rate_sel at 20/40/80 MHz width, and
@@ -585,9 +586,20 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   open). It showed nothing in these floors but does in the demodulator (devourer
   `tests/band_change_rxcheck.cpp`): on ch 36 after a ch-1 bring-up a strong AP's beacon EVM reads
   -54.9..-56.0 (raw phy-status byte) against -58.2..-58.6 native, SNR A median 52 against 60;
-  same-band retunes cost nothing. Re-running IQK on the band change recovers it (~44 ms) but left
-  RX deaf in 4 of 7 changes into 2.4 GHz, so devourer does not. For work that needs the best EVM,
-  open in the band it runs in. LCK: the CFO matched a native open's in every case.
+  same-band retunes cost nothing. LCK: the CFO matched a native open's in every case.
+- **Running the IQK again works if the channel is tuned once more after it (2026-12-25, `evidence/band-iqk/`).** In November
+  the IQK on the band change recovered the EVM but left RX deaf in 4 of 7 changes into 2.4 GHz, so devourer
+  does not do it. MEASURED on the "AC1200 Techkey" 8812BU (devourer 9e3b53a, packets, ch 1 / 36 and 11 / 149, 20 MHz):
+  - Without it, EVM on 36: -62.2..-64.1 after a ch-36 open, -55.6..-56.0 after a ch-1 open.
+  - With the IQK alone, into ch 1: deaf in 10 of 10 changes after an open on 36, in 0 of 9 after an open on 1. So it is not chance,
+    and not the register writes that go wrong under traffic (OpenIPC/devourer#630, in the code used).
+  - In the deaf state RF 0xB2 of path A reads 0x224db-de on ch 1, close to the 0x224ea-ed it has on ch 36, in place of 0x2245f-62;
+    every BB setting that holds still is the same. INFERRED: the IQK leaves the synthesizer near the old channel.
+  - With `set_channel_bw` once more after it: 0 of 22 changes into 2.4 GHz deaf, EVM on 36 -62.3..-64.3 after every change, ~50 ms
+    a change. An LCK in its place works too (2 of 2) and takes over 100 ms more. Leaving out the IQK's last RF 0xB8 writes does not help.
+  - Not measured: the I/Q stream with it (image rejection), 40 and 80 MHz, transmitting, other units.
+  A fix for devourer is written, not yet sent (`notes/devourer-upstream.md`). Until it is in the pin: for work that needs the best
+  EVM, open in the band it runs in.
   Seen first in wsdr-studio as a ~10 MHz hump around the centre and a floor 12 dB high on 5 GHz after
   a session started on 2.4 GHz.
 
@@ -728,7 +740,9 @@ restarts with a 2 ms drain, the "FastRetune + 2 ms drain, no gap" row below. The
   +-0.4 dB; beside the ch-36 access points (centre 5165 MHz, 5 MS/s) their folded-in bursts 17-18 dB lower,
   on them the same. Sweeps, 2.4 GHz and retunes between widths: 0 restarts. Same USB cost.
 - At 2.5 MS/s the 5 MHz band still folds twice; a clean 2.5 MHz needs 5 MS/s and a host decimator.
-  The 8822C has no narrowband path in devourer and keeps 20 MHz.
+  The 8822C and 8822E keep 20 MHz here: `Session` refuses the two widths on them. devourer does have them on both
+  chips (`RadioManagementJaguar3::set_bandwidth_dividers`; this line said it did not until 2026-12-25). Not measured:
+  what they do to the 8822C's LA clock, which `Stream8822c` would have to follow as `StreamCfg::clk_shift` does here.
 
 ### Lossless packing of raw recordings (8822B, 2026-12-03, measured: `evidence/pk48.txt`)
 40 MS/s with both paths is 320 MB/s of LA words, 19 GB a minute: more than this host's 14 GB tmpfs.
