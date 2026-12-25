@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // USB 2 -> USB 3 mode switch for the RTL8822B (RTL8812BU), as rtw88 does at probe
-// (rtw_usb_switch_mode_new in Linux v6.12's rtw88/usb.c: the same registers, values and order). The chip
+// (rtw_usb_switch_mode_new in Linux v6.12's rtw88/usb.c: the same registers, values and order;
+// ref/ac54_sdr/tools/usb3.c has the sequence too). The chip
 // enumerates at USB 2 after a cold plug; once switched it re-enumerates as SuperSpeed and stays so
 // until it loses power. Register writes only (RAM): nothing is written to efuse or flash.
 // If the port or cable has no USB 3 lines the device comes back at USB 2, and the chip records the

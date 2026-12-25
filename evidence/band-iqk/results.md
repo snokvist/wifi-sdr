@@ -4,16 +4,24 @@ RTL8812BU "AC1200 Techkey" (cut 3) at USB 3, receive only, ambient access points
 adapter up once and then goes back and forth between two channels, 2-3 s on each. IQK_BC: unset = as devourer does it, 1 = IQK and trx mode after the
 tune, 5 = that and a second tune, 6 = as 1 without the IQK's last RF 0xB8 writes, 7 = as 1 with an LCK after it. (2 to 4 were not run.)
 
+Deaf: no CRC-good frame in the 2 s that start 0.3 s after the tune; whether RX comes back later was not looked at. The first
+table is a summary: the program's output for each change was not kept, nor were the full register dumps. The second part has its output in `runs/`.
+
+To repeat it: apply `experiment.patch` to devourer 9e3b53a and build it, then in that tree (`build/` = its build directory)
+
+    g++ -std=c++20 -Isrc -Iexamples/common $(pkg-config --cflags libusb-1.0) bc_loop.cpp examples/common/env_config.cpp build/libdevourer.a $(pkg-config --libs libusb-1.0) -lpthread -o bc_loop
+    IQK_BC=5 DUMP_DIR=some-dir ./bc_loop 36 1 8     # opened on 36, 8 changes; leave IQK_BC out for devourer's own behaviour
+
 | After the tune | Opened on | Changes into 2.4 GHz | Deaf |
 |---|---|---|---|
 | IQK | 36 | 8 + 2 | 10 |
 | IQK | 1 | 7 + 2 | 0 |
 | IQK without the 0xB8 writes | 36 | 2 | 2 |
 | IQK, tune | 36, 1, 149 | 8, 5, 4 | 0 |
-| the devourer branch's code | 36, 1 | 3, 2 | 0 |
+| the code sent to devourer | 36, 1 | 3, 2 | 0 |
 | IQK, LCK | 36 | 2 | 0 |
 
-EVM on 36 (raw phy-status byte, the strongest access point's beacons): no IQK -62.2..-64.1 opened on 36, -55.6..-56.0 opened on 1;
+EVM on 36 (raw phy-status byte, half dB a step, the strongest access point's beacons): no IQK -62.2..-64.1 opened on 36, -55.6..-56.0 opened on 1;
 IQK and tune -62.3..-64.3.
 
 RF registers of path A after each change (dA, dB: IQK, opened on 36 and 1; dC: no IQK; dM5, dM6, dM7: IQK_BC 5, 6, 7). BB 0xF38 reads 0
@@ -47,3 +55,36 @@ in legs that receive too, so it says nothing about the deaf state.
     dM7 leg2-ch36 b2=224ea c8=041e2 f38=0700040a
     dM7 leg3-ch1 b2=22460 c8=06162 f38=0700040a
     dM7 leg4-ch36 b2=224ea c8=041e2 f38=07e0040a
+
+## The code sent to devourer (#650), the same day
+
+Receiving, `bc_loop.cpp` with the time of each change printed and, for the wide and narrow runs, the second channel's width (`runs/rx_*.txt`; ap = last
+byte of the access point's address):
+
+| Opened on, other channel | Changes into 2.4 GHz | Deaf | Files |
+|---|---|---|---|
+| 36, 1 | 4 + 8 + 4 | 0 | `a_36_1`, `a2`, `final_36_1` |
+| 149, 11 | 3 | 0 | `c` |
+| 1, 36 | 3 + 2 | 0 | `b`, `final_1_36` |
+| 1, 36 at 40 / 80 / 5 MHz | 2 / 2 + 1 / 2 | 0 | `w40`, `w80`, `v80`, `w5` |
+
+- 31 changes, 19 of them after an open on 5 GHz. `final_*` is the code as sent; the others were run before its last changes, which concern failures only.
+- EVM on 36 after a change at 20 MHz: -60.4..-64.2; after an open there -61.9..-64.0. A change takes 65 to 71 ms, without the IQK 7 (`c80`, `v80c`:
+  `DEVOURER_SKIP_IQK=1`).
+- At 80 MHz `w80` and `c80` had the wrong place for channel 36 in the block, so they hear nothing there, with the IQK or without. `v80` and `v80c` have it right:
+  18 and 78 frames/s, too few beacons for an EVM. `w10` changes into 1 at 10 MHz, where no access point is: only the way back to 36 says something.
+
+Sending: the 8812BU (`tx.cpp`) sent 100 short frames at each of three rates at TXAGC index 16, an 8812CU (`rx.cpp`) counted them. EVM of path A, raw:
+
+| Sent on | Opened on | Code | 6M | MCS4 | MCS7 | Arrived of 600 |
+|---|---|---|---|---|---|---|
+| 161 | 161 | #650 | -64.4, -65.2 | -61.1, -61.6 | -58.7, -59.8 | 599 |
+| 161 | 1 | #650 | -65.6, -64.1 | -60.8, -62.4 | -57.8, -59.5 | 599 |
+| 161 | 1 | before it | -58.6, -59.1 | -55.0, -55.0 | -52.7, -52.4 | 598 |
+| 1 | 1 | #650 | -59.7, -59.7 | -57.2, -57.1 | -53.5, -53.9 | 497 |
+| 1 | 161 | #650 | -73.1, -69.2 | -72.6, -70.4 | -70.5, -69.1 | 359 |
+| 1 | 161 | before it | -71.7, -71.0 | -70.4, -70.5 | -67.2, -66.5 | 484 |
+
+One run on channel 1 lost two thirds of its frames, so 161 to 1 was repeated, seven runs of each code in turn (`tx_rep_1`, 300 frames a run): #650 271 106 119 244 248 259
+248, before it 197 107 145 231 162 228 178, and a session opened on 11 and set to 1 123 82 149 224 172 260 184. They dip together: the channel was busy. Mean EVM
+-71.4, -67.7 and -56.1. So a session opened on 2.4 GHz sends worse there than one that came from 5 GHz, with either code. Not looked into.

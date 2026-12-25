@@ -3,7 +3,7 @@
 > **Historical.** Ports, branches, pull requests and "next steps" below are as of October 2026; [STATUS.md](STATUS.md) has
 > today's. The 8822C streamer's design notes still hold.
 
-Read this first, then STATUS.md, REPORT.md and FINDINGS.md §4. LOG.md has the chronology.
+In October: read this first, then STATUS.md, REPORT.md and FINDINGS.md §4. LOG.md has the chronology.
 
 ## Where things stand
 - **8812BU (RTL8822B), done and working:**

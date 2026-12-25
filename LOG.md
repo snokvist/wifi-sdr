@@ -580,9 +580,12 @@ loss is reported and the stream restarts once.
   The result differs in the last bits only; `iqdsp_test` checks it (new "DC block": the mean, and one IIR step).
 
 ## 2026-12-25 — 8812BU: the IQK after a band change; what could go to devourer; the docs brought up to date
-- An 8812BU opened on 2.4 GHz receives 7 to 8 dB worse in EVM on 5 GHz: the IQK is the other band's. Running it again left RX deaf in
-  November; one more tune after it cures that (the synthesizer looks to be off the channel until then): 0 of 22 changes deaf.
-  FINDINGS "The band of the bring-up", `evidence/band-iqk/`.
+- An 8812BU opened on 2.4 GHz has a 3 to 4 dB worse EVM on 5 GHz: the IQK is the other band's. Running it again left RX deaf in
+  November; one more tune after it cures that (the synthesizer looks to be off the channel until then): 0 of 31 changes deaf with the code
+  sent to devourer (#650). Sending on 161 gains 3 dB as well (8812BU at low power on 1 and 161, heard by the 8812CU). FINDINGS "The band of
+  the bring-up", `evidence/band-iqk/`.
 - `notes/devourer-upstream.md`: what here could go to devourer. STATUS rewritten, HANDOVER marked as historical, and corrected: devourer does
-  have 5 and 10 MHz widths on the 8822C / 8822E, and the xHCI that wedged in October (bus 2) is now the one that runs without a stall.
-- USB 3 to 2 and back with `wsdr_usbmode` on 2-1 / 1-1: the adapter is back in about 0.6 s each way. The same switch written for devourer: 0.7 s.
+  have 5 and 10 MHz widths on the 8822C / 8822E, and the xHCI that wedged in October (bus 2) ran 30 min without a stall on 2026-12-14 (one run).
+- USB 3 to 2 and back with `wsdr_usbmode` on 2-1 / 1-1: the adapter is back in about 0.6 s each way. The same switch for devourer (#649):
+  0.6 to 0.7 s, straight after a plug-in too. There PAD_CTRL2 reads 00100000, so its delay byte is 0 at power-on; the efuse of this one allows the
+  switch (0x06 = a1).

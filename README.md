@@ -94,9 +94,9 @@ packet receivers or as a `txdemo` test source. Of the Jaguar1 parts only the RTL
   (~1.5 ms). Too fast to stream; for wide spectrum views and
   sweeps (`RxSettings{.rate_sel = 0, .allow_gapped = true}`; `evidence/gapped-80msps.txt`).
 - **USB 3 depends on the host port.** On this host's three USB 3 ports, at 40 MS/s: bus 2 (AMD `1022:15b9`) ran 30 min
-  without a fault, bus 8 (`1022:15c1`) stalls now and then, bus 6 (`1022:15c0`) 58-68 times in 4 minutes (2026-12-14; the Receiver
+  without a fault (one run), bus 8 (`1022:15c1`) stalls now and then, bus 6 (`1022:15c0`) 58-68 times in 4 minutes (2026-12-14; the Receiver
   recovers). In October it was the other way round: bus 2 wedged on large C2H packets and bus 6 ran clean. What changed is not
-  known, so try another port or cable before suspecting the adapter. The 8812BU comes up at USB 2 after a cold
+  known (it may not have been the same adapter), so try another port or cable before suspecting the adapter. The 8812BU comes up at USB 2 after a cold
   plug and stays there until something switches it: rtw88 does so at probe, but the guard below keeps rtw88 away.
   **Nothing in this repo switches it by itself**, not the Receiver, the Soapy module or the tools: run
   `build/wsdr_usbmode --bus N --port P --to 3` once after plugging in (it lasts until the adapter loses power), or call
