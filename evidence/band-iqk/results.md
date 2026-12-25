@@ -114,11 +114,26 @@ master, 4 LCK, 5 #650, 6 both, 7 a hop with the saved IQK, opened in the other b
 | 161 | 1 | -54 -56 -57 | -64 -63 -63 | -66 -67 -63 | -63 -67 -64 | -63 -65 -64 |
 | 161 | 161 | -66 -65 -66 | -60 -66 -64 | | | |
 
-Arrived: 896 to 900 of 900 on 161, 650 to 779 of 900 on 1 (busy). 
+Arrived: 896 to 900 of 900 on 161, 650 to 779 of 900 on 1 (busy).
+
+Later the same day, with #646, #648 to #651 and the hop code below together (`comb1_set*`, `comb2_set*` in `runs/hop_rx.txt`): open on 1, then 36 -63 -62 -61 and
+-58 -60. So "both" is -58 to -64 over nine opens, and what #650 adds in reception to the longer wait is less sure than the four opens above say.
 
 ## Fast hops with the saved IQK, the same day
 
-An opt-in in devourer (branch `feature/jaguar2-hop-iqk`, `DEVOURER_FASTRETUNE_IQK=1`). `runs/hop_rx.txt`: bursts of 40 hops between 1 and 36, then the
-reception on the last channel; 32 bursts, none deaf. Median hop 14.4 ms against 6.7 in software, 9.0 against 1.3 by firmware. `final_*` is the code after
-its review, with other programs running, so its times are a little long. `hop_fwchk.cpp` reads the result back 150 ms after each firmware hop: right after
-all of 240 (the output of the first 120 was not kept), 45 of which reached the channel only after the call had returned.
+An opt-in in devourer (branch `feature/jaguar2-hop-iqk`, `DEVOURER_FASTRETUNE_IQK=1`), not sent yet. `runs/hop_rx.txt`: bursts of 40 hops between 1 and 36,
+then the reception on the last channel; 40 bursts with it, none deaf. `final_*` is the code after its review, run with other programs running, so its times
+are a little long; `comb1_*` and `comb2_*` have the other open devourer branches in as well, `comb2_*` with the hop code as it is now (206628d).
+
+| Hop, median | Without it | With it (`comb2`) | First hop into a band |
+|---|---|---|---|
+| software | 6.7 ms | 14.7 ms | about 70 ms |
+| by firmware | 1.3 ms | 9.3 ms | about 75 ms, once 96 |
+
+`hop_fwchk.cpp` reads the result back after each firmware hop, 150 ms later or, in the last six runs, 1, 20 or 60 ms: filters, LO words and apply bits right in all of 660
+(180 of them `comb2`; the output of 300 was not kept). 187 of the 660 reached the channel only after the call had returned, the latest 98 ms after its start.
+
+In `comb1_chk`, and in one of three runs made to look into it, the code warned once that a LO word did not hold. It had arrived: during a hop the firmware writes RF registers through the same port (0xC90 / 0xE90), and
+the check read the firmware's word there. The code now looks in the RF register itself; no warning in `comb2`.
+
+Not measured: sending with the code as it is now, USB 2, a second adapter, the time off the air of a hop, widths other than 20 MHz.

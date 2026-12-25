@@ -593,7 +593,7 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   opens on 2.4 GHz failed (19 of 19 without). Sent as OpenIPC/devourer#651. MEASURED on the same 8812BU, EVM raw, medians, without the wait / with it / with the IQK on the band change as well:
   - Sending MCS7 on 1 after an open on 1: -53..-54 / -68..-69 (7.5 dB). After an open on 161: -65..-66 / -65 / -68..-69.
   - Sending on 161 after an open on 1: -54..-57 / -63..-64 / -63..-67; after an open on 161 -65..-66 / -60..-66.
-  - Receiving on 36 after an open on 1: -51..-55 / -57..-60 / -63..-64; after an open on 36 -61..-63.
+  - Receiving on 36 after an open on 1: -51..-55 / -57..-60 / -58..-64; after an open on 36 -58..-63.
   - Not measured: the I/Q stream (image rejection) after an open on 2.4 GHz, other units.
   Until the fix is in the pin: open on 5 GHz, also for work on 2.4 GHz.
 - **Running the IQK again works if the channel is tuned once more after it (2026-12-25, `evidence/band-iqk/`).** In November
@@ -601,7 +601,7 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   does not do it. MEASURED on the "AC1200 Techkey" 8812BU (devourer 9e3b53a, packets, ch 1 / 36 and 11 / 149, 20 MHz).
   EVM is the raw phy-status byte, half dB a step; deaf = no good frame in the 2 s that start 0.3 s after the tune:
   - Without it, EVM on 36: -62.2..-64.1 after a ch-36 open, -55.6..-56.0 after a ch-1 open: 3 to 4 dB (with the failed calibration above in it; the other
-    band's IQK alone costs 1 to 2.5 dB).
+    band's IQK alone costs up to about 2.5 dB, in some opens nothing).
   - With the IQK alone, into ch 1: deaf in 10 of 10 changes after an open on 36, in 0 of 9 after an open on 1. So it is not chance,
     and not the register writes that go wrong under traffic (OpenIPC/devourer#630, in the code used).
   - In the deaf state RF 0xB2 of path A reads 0x224db-de on ch 1, close to the 0x224ea-ed it has on ch 36, in place of 0x2245f-62,

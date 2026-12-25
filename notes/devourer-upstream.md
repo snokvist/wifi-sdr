@@ -9,7 +9,7 @@ Already there, from this repo's work: the RX DFIR by width (#497), the optional 
 - **IQK again on a band change, and a tune after it** (8822B; OpenIPC/devourer#613's first point). OpenIPC/devourer#650. FINDINGS "The band of the bring-up".
 - **Wait for the LCK to end before the IQK** (8822B). OpenIPC/devourer#651. FINDINGS "The band of the bring-up".
 - Not sent, waits for #650: a `FastRetune` hop into the other band with that band's saved IQK, opt-in (`feature/jaguar2-hop-iqk`). 1 to 2 dB of TX EVM on
-  2.4 GHz, next to nothing on 5 GHz, for 8 ms a hop.
+  2.4 GHz, next to nothing on 5 GHz, for 8 ms a hop (about 70 ms for the first one into a band).
 - **USB 2 to USB 3 switch for the 8812BU**, opt-in as the 8852C's (#619, by agustinglez). OpenIPC/devourer#649. The sequence is rtw88's
   `rtw_usb_switch_mode_new`, as in `src/usbmode.cpp`. As rtw88, it asks the efuse whether the board allows it (logical 0x06
   bit 7); `usbmode.cpp` does not.
