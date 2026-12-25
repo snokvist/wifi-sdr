@@ -1,0 +1,5 @@
+leg 0 ch 1 (bring-up) 0.0 ms frames/s 902 ap ..90 n 17 rssi 81.2/0.0 snr 0.0/0.0 evm 0.0/0.0 808=3e028233 838=86
+leg 1 ch 36 68.8 ms frames/s 493 ap ..8d n 19 rssi 61.9/56.1 snr 68.1/61.4 evm -63.4/-128.0 808=3e028233 838=866
+leg 2 ch 1 65.3 ms frames/s 1326 ap ..91 n 19 rssi 81.2/0.0 snr 0.0/0.0 evm 0.0/0.0 808=3e028233 838=86666341 9a
+leg 3 ch 36 69.2 ms frames/s 776 ap ..8d n 19 rssi 61.9/52.8 snr 68.8/59.3 evm -62.9/-128.0 808=3e028233 838=866
+leg 4 ch 1 66.9 ms frames/s 1331 ap ..90 n 20 rssi 81.5/0.0 snr 0.0/0.0 evm 0.0/0.0 808=3e028233 838=86666341 9a

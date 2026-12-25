@@ -5,6 +5,7 @@
 > the chip; on 0000:67:00.3 (AMD 1022:15c0) the same adapter streams 20 Msps and 40 Msps for 60 s with
 > zero faults. USB 2 works on any port. The sections below are kept as the record of the investigation;
 > their hypotheses and experiment list are superseded. See FINDINGS §4 and REPORT.md §3 (Phase 3).
+> In December 2026 the two ports had changed places: README "USB 3 depends on the host port".
 
 This note is a self-contained brief for a fresh investigator (Kimi K3.1 Pro, with Flash subagents if
 useful). It records what was built, what is proven, what has been ruled out, and the experiments most

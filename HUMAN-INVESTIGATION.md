@@ -9,7 +9,7 @@ _Written 2026-10-25, updated 12:45._
 
 | Phase | State | Where |
 |---|---|---|
-| 0 Recon / bench | Done: both adapters HEALTHY under devourer's doctor | `STATUS.md`, `evidence/phase0/` |
+| 0 Recon / bench | Done: both adapters HEALTHY under devourer's doctor | `REPORT.md` §2, `evidence/phase0/` |
 | 1 LA-mode baseline | Done on the 8812BU and the 8812CU | `FINDINGS.md` §2, `evidence/phase1-*` |
 | 2 Document ac54_sdr's streaming method | Done | `FINDINGS.md` §3–4, `notes/ac54-analysis.md` |
 | 3 Continuous streaming, 8812BU | Groundwork done; streaming in progress in a parallel session | `FINDINGS.md` §4 "Measured on our 8812BU", `coord/from-opencode.md` |
@@ -24,7 +24,7 @@ locks they use.
 
 0. **`REPORT.md`**: the interim write-up. Results by phase, done-criteria status, caveats,
    reproduction steps, planned next steps and the proposed devourer PR structure.
-1. **`STATUS.md`**: one page on hardware, what works, what's not done and open needs.
+1. **`STATUS.md`**: one page on today's state: hardware on the bench, what is open.
 2. **`FINDINGS.md`**: the technical record. Every claim has a measurement or a citation.
    - §1 Bench units: chip cut, RFE type and USB link speed of each adapter.
    - §2 LA-mode sample path, measured: bit layout on both chips, I/Q orientation test, off-centre

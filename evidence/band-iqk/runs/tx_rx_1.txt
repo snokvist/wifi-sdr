@@ -1,0 +1,20 @@
+READY
+frames of anybody: 8425
+tag  1 6M   good   82 bad   0 rssi 69.0 snr 37.0 evm -59.7
+tag  1 MCS4 good   86 bad   0 rssi 69.0 snr 69.6 evm -57.2
+tag  1 MCS7 good   85 bad   0 rssi 69.0 snr 69.2 evm -53.5
+tag  2 6M   good   87 bad   0 rssi 70.1 snr 36.8 evm -73.1
+tag  2 MCS4 good   87 bad   0 rssi 69.2 snr 68.7 evm -72.6
+tag  2 MCS7 good   84 bad   0 rssi 69.2 snr 67.7 evm -70.5
+tag  3 6M   good   84 bad   0 rssi 70.0 snr 37.2 evm -71.7
+tag  3 MCS4 good   85 bad   0 rssi 69.1 snr 68.2 evm -70.4
+tag  3 MCS7 good   75 bad   0 rssi 69.0 snr 69.9 evm -67.2
+tag 11 6M   good   82 bad   0 rssi 70.0 snr 37.1 evm -59.7
+tag 11 MCS4 good   84 bad   0 rssi 69.0 snr 69.8 evm -57.1
+tag 11 MCS7 good   78 bad   0 rssi 69.0 snr 68.4 evm -53.9
+tag 12 6M   good   33 bad   0 rssi 70.6 snr 29.9 evm -69.2
+tag 12 MCS4 good   37 bad   0 rssi 69.6 snr 63.8 evm -70.4
+tag 12 MCS7 good   31 bad   0 rssi 69.7 snr 63.9 evm -69.1
+tag 13 6M   good   84 bad   0 rssi 70.1 snr 36.6 evm -71.0
+tag 13 MCS4 good   78 bad   0 rssi 69.1 snr 68.4 evm -70.5
+tag 13 MCS7 good   78 bad   0 rssi 69.2 snr 67.6 evm -66.5

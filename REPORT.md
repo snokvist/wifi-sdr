@@ -36,7 +36,8 @@ source citation in [FINDINGS.md](FINDINGS.md).
     duplicate banks; no discontinuity at bank or chunk boundaries.
 - **The USB 3 "C2H wedge" was the host port.** One of this host's four xHCI controllers (AMD
   1022:15b9) locks the chip's RX DMA → bulk-IN path for large packets, even under the in-kernel
-  driver; another (1022:15c0) runs it flawlessly.
+  driver; another (1022:15c0) runs it flawlessly. *(October 2026. In December it was the other way round: README,
+  "USB 3 depends on the host port".)*
 - **Front ends:** a SoapySDR driver (gqrx/SDR++/GNU Radio; true 5 GHz frequencies, CS16/CF32,
   2.5–40 Msps), an rtl_tcp server, and a `.cs16` + JSON recorder.
 - **Bandwidth limit:** the LA tap is ~18.4 MHz wide (−3 dB) at every channel width and both known
@@ -63,7 +64,8 @@ Section 7 has the plan.
 - The 8812BU enumerates at USB 2 after a power cycle; the in-kernel rtw88 driver switches it to USB 3
   at probe (devourer does not). We switch it with a short guarded rtw88 probe and unload rtw88 again.
 - **Host ports matter.** The host has four AMD xHCI controllers. On 0000:65:00.3 (1022:15b9) large C2H
-  packets wedge over USB 3; on 0000:67:00.3 (1022:15c0) they do not. Keep the 8812BU there for USB 3.
+  packets wedge over USB 3; on 0000:67:00.3 (1022:15c0) they do not. Keep the 8812BU there for USB 3. *(October 2026; no longer so,
+  README "USB 3 depends on the host port".)*
 - The 8812CU came up on USB 2, which caps it near 35–40 MB/s of bulk payload.
 
 ## 3. Results by phase
