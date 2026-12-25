@@ -366,7 +366,8 @@ on USB 3 (`wsdr_usbmode --to 3`).
 
 ## License
 
-The code in `src/` and `tools/` is GPL-2.0-only, matching devourer, which it links. Vendor firmware and
+The code in `src/` and `tools/` is GPL-2.0-only ([LICENSE](LICENSE)), matching devourer, which it links;
+`src/mt7921_sdr_ioctl.h` is BSD-3-Clause-Clear, as the driver it belongs to. Vendor firmware and
 driver files are extracted locally into `vendor/` by `tools/extract_vendor_fw.sh` and are never
 committed. ac54_sdr has no license, so it served only as documentation of the
 technique: no code was copied from it.
