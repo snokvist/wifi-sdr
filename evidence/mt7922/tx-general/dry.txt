@@ -1,0 +1,91 @@
+# dry.py and dry_gr.py, fast (SDR_TX_FAST=1), SDR_TX not set, tx_dry=Y, 2026-12-25
+ok   2.5 MS/s converted, CF32: ['stop samples 22500000 end 1 gaps 0 late 0 low 17851 -> 0'] [] 0
+ok   2.5 MS/s converted, CF32: every sample as expected, 22500000 of 22500000
+ok   2.5 MS/s converted, CF32: ['start 7500000 -> 0']
+ok   1 MS/s converted, -10 dB: ['stop samples 7500000 end 1 gaps 0 late 0 low 17934 -> 0'] [] 0
+ok   1 MS/s converted, -10 dB: every sample as expected, 7500000 of 7500000
+ok   1 MS/s converted, -10 dB: ['start 7500000 -> 0']
+ok   5 MS/s converted, CS16: ['stop samples 7500000 end 1 gaps 0 late 0 low 17930 -> 0'] [] 0
+ok   5 MS/s converted, CS16: every sample as expected, 7500000 of 7500000
+ok   5 MS/s converted, CS16: ['start 7500000 -> 0']
+ok   7.5 MS/s as it is, CS16: ['stop samples 15000000 end 1 gaps 0 late 0 low 20480 -> 0'] [] 0
+ok   7.5 MS/s as it is, CS16: every sample as expected, 15000000 of 15000000
+ok   7.5 MS/s as it is, CS16: ['start 7500000 -> 0']
+ok   as it is, -6 dB: within one step of rounding
+ok   ['gain 0 -> 0', 'start 7500000 -> 0', 'stop samples 1000000 end 1 gaps 0 late 0 low 20480 -> 0']
+ok   60 packets converted, with pauses: ['stop samples 2783478 end 1 gaps 59 late 0 low 16942 -> 0'] [] 0
+ok   60 packets converted, with pauses: every sample as expected, 2783478 of 2783478
+ok   60 packets converted, with pauses: ['start 7500000 -> 0']
+ok   carrier correction: 0 leaves it alone, ['null 328 -655 -> 0'], then ['null 0 0 -> 0']
+ok   carrier correction: the other band is left alone
+ok   no time to wait: 3 taken, 21 timeouts, and what was taken is with the driver (263856 of 263856)
+ok   no time to wait: every sample as expected
+ok   10.6 s of nothing: starts again by itself, (1000, 1000, 0)
+ok   an empty END_BURST after that: the transmitter stays off, (1000, 0, 0)
+ok   too fast, or too large a correction: refused
+ok   ranges: -30, 9.5 50000, 7.53e+06
+all pass
+ok   1. 60 packets: ['stop samples 1924614 end 1 gaps 59 late 0 low 16928 -> 0'], at most 60 gaps
+ok   1. 60 packets: every sample as expected, 1924614, and 0 of the first packet
+ok   1. 60 packets: the carrier correction is left alone
+ok   2. 60 packets, not converted: ['stop samples 642538 end 1 gaps 60 late 0 low 11803 -> 0'], at most 60 gaps
+ok   2. 60 packets, not converted: every sample as expected, 641538, and 1000 of the first packet
+ok   2. 60 packets, not converted: the carrier correction is left alone
+ok   3. 60 packets: ['stop samples 1927614 end 1 gaps 60 late 0 low 16932 -> 0'], at most 60 gaps
+ok   3. 60 packets: every sample as expected, 1924614, and 3000 of the first packet
+ok   3. 60 packets: the carrier correction is left alone
+ok   4. 60 packets, not converted: ['stop samples 642538 end 1 gaps 60 late 0 low 11805 -> 0'], at most 60 gaps
+ok   4. 60 packets, not converted: every sample as expected, 641538, and 1000 of the first packet
+ok   4. 60 packets, not converted: the carrier correction is left alone
+ok   3 s continuous: ['stop samples 22500000 end 1 gaps 0 late 0 low 20480 -> 0'], at most 0 gaps
+ok   3 s continuous: every sample as expected, 22500000, and 0 of the first packet
+ok   3 s continuous: the carrier correction is left alone
+all pass
+# dry.py and dry_gr.py, normal (bus as it is), SDR_TX not set, tx_dry=Y, 2026-12-25
+ok   2.5 MS/s converted, CF32: ['stop samples 16500000 end 1 gaps 0 late 0 low 18087 -> 0'] [] 0
+ok   2.5 MS/s converted, CF32: every sample as expected, 16500000 of 16500000
+ok   2.5 MS/s converted, CF32: ['start 5500000 -> 0']
+ok   1 MS/s converted, -10 dB: ['stop samples 5500000 end 1 gaps 0 late 0 low 17975 -> 0'] [] 0
+ok   1 MS/s converted, -10 dB: every sample as expected, 5500000 of 5500000
+ok   1 MS/s converted, -10 dB: ['start 5500000 -> 0']
+ok   5 MS/s converted, CS16: ['stop samples 5500000 end 1 gaps 0 late 0 low 17961 -> 0'] [] 0
+ok   5 MS/s converted, CS16: every sample as expected, 5500000 of 5500000
+ok   5 MS/s converted, CS16: ['start 5500000 -> 0']
+ok   5.0 MS/s as it is, CS16: ['stop samples 10000000 end 1 gaps 0 late 0 low 20480 -> 0'] [] 0
+ok   5.0 MS/s as it is, CS16: every sample as expected, 10000000 of 10000000
+ok   5.0 MS/s as it is, CS16: ['start 5000000 -> 0']
+ok   as it is, -6 dB: within one step of rounding
+ok   ['gain 0 -> 0', 'start 5000000 -> 0', 'stop samples 1000000 end 1 gaps 0 late 0 low 20480 -> 0']
+ok   60 packets converted, with pauses: ['stop samples 1835695 end 1 gaps 59 late 0 low 17371 -> 0'] [] 0
+ok   60 packets converted, with pauses: every sample as expected, 1835695 of 1835695
+ok   60 packets converted, with pauses: ['start 5500000 -> 0']
+ok   carrier correction: 0 leaves it alone, ['null 328 -655 -> 0'], then ['null 0 0 -> 0']
+ok   carrier correction: the other band is left alone
+ok   no time to wait: 3 taken, 21 timeouts, and what was taken is with the driver (248482 of 248482)
+ok   no time to wait: every sample as expected
+ok   10.6 s of nothing: starts again by itself, (1000, 1000, 0)
+ok   an empty END_BURST after that: the transmitter stays off, (1000, 0, 0)
+ok   too fast, or too large a correction: refused
+ok   ranges: -30, 9.5 50000, 5.85e+06
+all pass
+ok   1. 60 packets: ['stop samples 1411409 end 1 gaps 59 late 0 low 17330 -> 0'], at most 60 gaps
+ok   1. 60 packets: every sample as expected, 1411409, and 0 of the first packet
+ok   1. 60 packets: the carrier correction is left alone
+ok   2. 60 packets, not converted: ['stop samples 642538 end 1 gaps 60 late 0 low 11871 -> 0'], at most 60 gaps
+ok   2. 60 packets, not converted: every sample as expected, 641538, and 1000 of the first packet
+ok   2. 60 packets, not converted: the carrier correction is left alone
+ok   3. 60 packets: ['stop samples 1413609 end 1 gaps 60 late 0 low 17340 -> 0'], at most 60 gaps
+ok   3. 60 packets: every sample as expected, 1411409, and 2200 of the first packet
+ok   3. 60 packets: the carrier correction is left alone
+ok   4. 60 packets, not converted: ['stop samples 642538 end 1 gaps 60 late 0 low 11791 -> 0'], at most 60 gaps
+ok   4. 60 packets, not converted: every sample as expected, 641538, and 1000 of the first packet
+ok   4. 60 packets, not converted: the carrier correction is left alone
+ok   3 s continuous: ['stop samples 16500000 end 1 gaps 0 late 0 low 20480 -> 0'], at most 0 gaps
+ok   3 s continuous: every sample as expected, 16500000, and 0 of the first packet
+ok   3 s continuous: the carrier correction is left alone
+all pass
+# duplex.py 12 2 8, SDR_TX_FAST=1, SDR_TX not set, tx_dry=Y
+sent (dry) 12.0 s, errors [], end 0
+receiver on bus 8: 20.00 MS/s, 0 overflows or errors, highest sample 20175
+receiver on bus 2: 20.00 MS/s, 0 overflows or errors, highest sample 21147
+all pass

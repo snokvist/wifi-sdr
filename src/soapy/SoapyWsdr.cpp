@@ -31,10 +31,10 @@
 //   MT7922       40 MS/s on both channels or 80 MS/s on one (a stream of both reads zeros on channel 1 there), 2390-2500,
 //                5150-6440 MHz (the MT7921 to 5945); gain element "RF", 0..41.3 dB (mt_chip.h)
 //                transmits, if its module allows it (Receiver::tx_start): one TX channel at 2422, 2437, 2452, 5745, 5765, 5785, 5805
-//                (the default) or 5825 MHz, 50 kS/s to 5.85 MS/s; gain element "TX", 0 (the default, the lowest power) to 9.5 dB, measured with samples up to 1/4
-//                of full scale. The transmitter goes on with the first writeStream after activateStream, and stays on,
+//                (the default) or 5825 MHz, 50 kS/s to 5.85 MS/s (7.53 with the module's sdr_tx_fast, which also makes every rate cleaner); gain element "TX", -30 to 9.5 dB:
+//                0 (the default) is the lowest power, below it the samples are made smaller. Measured with full samples up to 6 dB, above with 1/4 of full scale. The transmitter goes on with the first writeStream after activateStream, and stays on,
 //                with silence whenever nothing is written, until deactivateStream, which sends what is left first
-//                (SOAPY_SDR_END_BURST changes nothing), or until nothing was written for 10 s. SOAPY_SDR_UNDERFLOW from
+//                (SOAPY_SDR_END_BURST matters only for tx_convert), or until nothing was written for 10 s. SOAPY_SDR_UNDERFLOW from
 //                writeStream: samples written before may be lost, this call's weren't taken, the next one starts again;
 //                after SOAPY_SDR_STREAM_ERROR activate it again. A packet of up to 131072 samples written in one call (in
 //                GNU Radio: from an output buffer that holds it) has no silence inside.
@@ -42,6 +42,15 @@
 //                Stream argument tx_ahead=N, for a short delay: writeStream takes samples only while no more than N wait
 //                (2048 to 262144; 4096 is a good start). The card's own reserve (4.9 ms at 5 MS/s, 7.4 at 2.5, 16 at 1) comes on top. The client
 //                then has to come back in time, or silence goes out.
+//                Stream argument tx_convert=1: brought to the highest rate the card takes (5.5 MS/s, or 7.53), which makes the copies of the signal beside
+//                it weaker and moves them away. For signals up to 84 % of the rate wide. A packet needs SOAPY_SDR_END_BURST with its last write (GNU
+//                Radio: a length tag), or its last 16 samples wait for the next one; getStreamMTU is then the longest without silence inside.
+//                A signal within those 84 % typically grows by less than 3 dB in the conversion; samples cut at full scale are counted in the log. The last
+//                16 before 10 s of nothing are lost without END_BURST. tx_ahead counts samples
+//                after it: 8192 is a good start at 7.5 MS/s.
+//                setDCOffset is the correction against the carrier in the band set at that moment; the module keeps it until sdr-down, for later programs
+//                too, and getDCOffset knows only what this program set. 0 leaves what mt-wifi-sdr's tools/tx_null.py has set, unless this program has set
+//                another value before.
 //   MT7921       as the MT7922, without 6 GHz and transmitting; gain 0..47.8 dB
 //   channels     two RX channels on both chips: 0 = path A, 1 = path B, from the same LA word
 //                (dma_type 4). On the 8812BU B leads A by ~146 ns, not compensated; on the 8812CU by nothing. On the 8812BU coherent at 40 MS/s; its lower rates
@@ -68,6 +77,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <complex>
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
@@ -85,6 +95,7 @@
 #include "session.h"
 #include "stream88xx.h"
 #include "stream_cu.h"
+#include "txshape.h"
 
 using namespace wsdr;
 
@@ -291,7 +302,13 @@ public:
     a.description = "for a short delay: take samples only while no more than this wait";
     a.type = SoapySDR::ArgInfo::INT;
     a.range = SoapySDR::Range(2048, 262144);
-    return {a};
+    SoapySDR::ArgInfo c;
+    c.key = "tx_convert";
+    c.value = "0";
+    c.name = "Send at the highest rate";
+    c.description = "bring the samples to the highest rate the card takes, for a cleaner signal; packets then need END_BURST";
+    c.type = SoapySDR::ArgInfo::BOOL;
+    return {a, c};
   }
   SoapySDR::Stream *setupStream(const int dir, const std::string &format, const std::vector<size_t> &channels,
                                 const SoapySDR::Kwargs &args) override {
@@ -313,6 +330,7 @@ public:
           throw std::runtime_error("wsdr: tx_ahead is 2048 to 262144 samples, not " + a);
         _tx_ahead = static_cast<uint32_t>(v);
       }
+      _tx_convert = args.count("tx_convert") && SoapySDR::StringToSetting<bool>(args.at("tx_convert"));
       _tx = std::make_unique<WsdrStream>();
       _tx->tx = true;
       _tx->format = format;
@@ -342,7 +360,10 @@ public:
     std::lock_guard<std::mutex> l(_streamm);
     _stream.reset();
   }
-  size_t getStreamMTU(SoapySDR::Stream *s) const override { return is_tx(s) ? 131072 : Stream8822b::kBankSamples; }
+  // (TX: what goes to the driver in one piece, so without silence inside)
+  size_t getStreamMTU(SoapySDR::Stream *s) const override {
+    return !is_tx(s) ? Stream8822b::kBankSamples : _tx_convert ? static_cast<size_t>(131072 * std::min(1.0, _tx_rate / _caps.tx_rate_max)) - 40 : 131072;
+  }
   int activateStream(SoapySDR::Stream *stream, const int flags, const long long, const size_t) override {
     if (flags)
       return SOAPY_SDR_NOT_SUPPORTED;
@@ -405,7 +426,9 @@ public:
       usleep(static_cast<useconds_t>(std::clamp(timeoutUs, 0L, 100000L))); // (a client may go on calling after an error)
       return SOAPY_SDR_STREAM_ERROR;
     }
-    const size_t n = std::min(numElems, size_t{131072}); // (what the driver keeps free of silence)
+    const size_t n = std::min(numElems, getStreamMTU(stream)); // (what the driver keeps free of silence)
+    if (_tx_on ? _tx_shaped : _tx_convert || _tx_gain < 0)
+      return write_shaped(buffs[0], n, (flags & SOAPY_SDR_END_BURST) && n == numElems, timeoutUs);
     if (!n)
       return 0;
     const auto *iq = static_cast<const int16_t *>(buffs[0]);
@@ -417,22 +440,14 @@ public:
       iq = _tx_iq.data();
     }
     for (int tries = 0; tries < 2; tries++) {
-      if (!_tx_on) {
-        try {
-          _rx.tx_start(_tx_rate, _tx_gain, _tx_ahead, _tx_hz);
-        } catch (const std::exception &e) {
-          SoapySDR::logf(SOAPY_SDR_ERROR, "wsdr: %s", e.what());
-          break;
-        }
-        _tx_on = true;
-        _tx_written = 0;
-      }
+      if (!_tx_on && !tx_on(false))
+        break;
       const long w = _rx.tx_write(iq, n, timeoutUs);
       if (w >= 0) {
         _tx_written += static_cast<uint64_t>(w);
         return w ? static_cast<int>(w) : SOAPY_SDR_TIMEOUT;
       }
-      const int r = tx_off(); // it ended by itself
+      const int r = tx_off(true);
       if (r == SOAPY_SDR_UNDERFLOW)
         return r;
       if (r)
@@ -522,12 +537,24 @@ public:
   bool hasDCOffsetMode(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX; }
   void setDCOffsetMode(const int, const size_t, const bool automatic) override { _dc_remove = automatic; }
   bool getDCOffsetMode(const int, const size_t) const override { return _dc_remove; }
+  // TX: against the carrier (Receiver::tx_null) in the band that is set now, from the next start of the transmitter on. GNU Radio's custom sink always sets
+  // 0: that leaves the module's value as it is, for mt-wifi-sdr's tools/tx_null.py may have measured and set it; after another value 0 is 0.
+  bool hasDCOffset(const int dir, const size_t) const override { return dir == SOAPY_SDR_TX && _caps.tx; }
+  void setDCOffset(const int dir, const size_t, const std::complex<double> &offset) override {
+    std::lock_guard<std::mutex> l(_txm);
+    auto &now = _tx_null[_tx_hz > 3e9];
+    if (dir != SOAPY_SDR_TX || !_caps.tx || offset == now)
+      return;
+    _rx.tx_null(offset.real(), offset.imag(), _tx_hz);
+    now = offset;
+  }
+  std::complex<double> getDCOffset(const int dir, const size_t) const override { return dir == SOAPY_SDR_TX ? _tx_null[_tx_hz > 3e9] : 0; }
 
   // ---- gain ----
   std::vector<std::string> listGains(const int dir, const size_t) const override {
     if (dir == SOAPY_SDR_RX)
       return {mt() ? "RF" : "IGI"};
-    return _caps.tx_gain_max > 0 ? std::vector<std::string>{"TX"} : std::vector<std::string>{};
+    return _caps.tx ? std::vector<std::string>{"TX"} : std::vector<std::string>{};
   }
   bool hasGainMode(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX; }
   void setGainMode(const int dir, const size_t, const bool automatic) override {
@@ -538,7 +565,7 @@ public:
   bool getGainMode(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX && _rx.settings().agc; }
   void setGain(const int dir, const size_t, const double value) override {
     if (dir != SOAPY_SDR_RX) { // (from the next start of the transmitter)
-      _tx_gain = std::fmin(std::fmax(value, 0.0), _caps.tx_gain_max); // (NaN: 0)
+      _tx_gain = value == value ? std::clamp(value, kTxGainMin, _caps.tx_gain_max) : 0;
       return;
     }
     update([&](RxSettings &s) { s.gain_db = value; }); // (the Receiver clamps it)
@@ -546,10 +573,10 @@ public:
   void setGain(const int dir, const size_t ch, const std::string &, const double value) override {
     setGain(dir, ch, value);
   }
-  double getGain(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX ? _rx.settings().gain_db : _tx_gain; }
+  double getGain(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX ? _rx.settings().gain_db : _tx_gain.load(); }
   double getGain(const int dir, const size_t ch, const std::string &) const override { return getGain(dir, ch); }
   SoapySDR::Range getGainRange(const int dir, const size_t) const override {
-    return dir == SOAPY_SDR_RX ? SoapySDR::Range(0, _caps.gain_max, _caps.gain_step) : SoapySDR::Range(0, _caps.tx_gain_max);
+    return dir == SOAPY_SDR_RX ? SoapySDR::Range(0, _caps.gain_max, _caps.gain_step) : SoapySDR::Range(kTxGainMin, _caps.tx_gain_max);
   }
   SoapySDR::Range getGainRange(const int dir, const size_t ch, const std::string &) const override {
     return getGainRange(dir, ch);
@@ -574,7 +601,7 @@ public:
                     const SoapySDR::Kwargs &args) override {
     setFrequency(dir, ch, frequency, args);
   }
-  double getFrequency(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX ? _rx.settings().freq : _tx_hz; }
+  double getFrequency(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX ? _rx.settings().freq : _tx_hz.load(); }
   double getFrequency(const int dir, const size_t ch, const std::string &) const override {
     return getFrequency(dir, ch);
   }
@@ -602,8 +629,8 @@ public:
   // ---- sample rate / bandwidth ----
   void setSampleRate(const int dir, const size_t, const double rate) override {
     if (dir != SOAPY_SDR_RX) {
-      if (!(rate >= Receiver::kTxMinRate && rate <= Receiver::kTxMaxRate))
-        throw std::runtime_error("wsdr: transmits at 50 kS/s to 5.85 MS/s");
+      if (!(rate >= Receiver::kTxMinRate && rate <= _caps.tx_rate_max))
+        throw std::runtime_error("wsdr: transmits at 50 kS/s to 5.85 MS/s, to 7.53 with the module's sdr_tx_fast");
       _tx_rate = rate;
       return;
     }
@@ -616,11 +643,11 @@ public:
     update([&](RxSettings &s) { s.rate_sel = rs; });
   }
   double getSampleRate(const int dir, const size_t) const override {
-    return dir == SOAPY_SDR_RX ? Receiver::rate_of(_rx.settings().rate_sel) : _tx_rate;
+    return dir == SOAPY_SDR_RX ? Receiver::rate_of(_rx.settings().rate_sel) : _tx_rate.load();
   }
   std::vector<double> listSampleRates(const int dir, const size_t) const override {
     if (dir != SOAPY_SDR_RX)
-      return _caps.tx ? std::vector<double>{1e6, 2e6, 2.5e6, 4e6, 5e6} : std::vector<double>{};
+      return !_caps.tx ? std::vector<double>{} : _caps.tx_rate_max < 7.5e6 ? std::vector<double>{1e6, 2e6, 2.5e6, 4e6, 5e6} : std::vector<double>{1e6, 2e6, 2.5e6, 4e6, 5e6, 7.5e6};
     std::vector<double> v;
     for (int r = _caps.max_rate_sel; r >= _caps.min_rate_sel; r--)
       v.push_back(Receiver::rate_of(r));
@@ -628,7 +655,7 @@ public:
   }
   SoapySDR::RangeList getSampleRateRange(const int dir, const size_t) const override {
     if (dir != SOAPY_SDR_RX)
-      return _caps.tx ? SoapySDR::RangeList{SoapySDR::Range(Receiver::kTxMinRate, Receiver::kTxMaxRate)} : SoapySDR::RangeList{};
+      return _caps.tx ? SoapySDR::RangeList{SoapySDR::Range(Receiver::kTxMinRate, _caps.tx_rate_max)} : SoapySDR::RangeList{};
     SoapySDR::RangeList v;
     for (int r = _caps.max_rate_sel; r >= _caps.min_rate_sel; r--)
       v.emplace_back(Receiver::rate_of(r), Receiver::rate_of(r));
@@ -644,7 +671,7 @@ public:
         s.narrow = bw <= 0 || bw <= 10e6;
     });
   }
-  double getBandwidth(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX ? bandwidth_of(_rx.settings()) : _tx_rate; }
+  double getBandwidth(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX ? bandwidth_of(_rx.settings()) : _tx_rate.load(); }
   double bandwidth_of(const RxSettings &s) const {
     const int w = Receiver::width_of(s, _caps.cu);
     // the band the filter passes (8812BU: the DFIR dfir_for writes; with the chip AGC a 40 MHz channel at
@@ -673,13 +700,74 @@ public:
 private:
   bool mt() const { return mt_pid(_caps.pid); }
   bool is_tx(SoapySDR::Stream *s) const { return _tx && s == reinterpret_cast<SoapySDR::Stream *>(_tx.get()); }
+  // The transmitter on. With _txm held, as for all the rest here.
+  bool tx_on(const bool shaped) {
+    _tx_shaped = shaped;
+    const double rate = _tx_rate, gain = _tx_gain;
+    if (shaped) {
+      _tx_shape.configure(rate, !_tx_convert ? 0 : _caps.tx_rate_max > 7e6 ? _caps.tx_rate_max : 5.5e6, std::pow(10, std::min(gain, 0.0) / 20));
+    }
+    try {
+      _rx.tx_start(shaped ? _tx_shape.rate() : rate, std::max(gain, 0.0), _tx_ahead, _tx_hz);
+    } catch (const std::exception &e) {
+      SoapySDR::logf(SOAPY_SDR_ERROR, "wsdr: %s", e.what());
+      return false;
+    }
+    _tx_on = true;
+    _tx_written = 0;
+    return true;
+  }
+  // writeStream through the TxShaper. It waits for room first, so that all samples of this call go out now, or none.
+  int write_shaped(const void *buff, const size_t n, const bool last, const long timeoutUs) {
+    if (!n && !(last && _tx_on))
+      return 0;
+    _tx_f.resize(2 * n);
+    for (size_t i = 0; i < 2 * n; i++)
+      _tx_f[i] = _tx->format == SOAPY_SDR_CF32 ? static_cast<const float *>(buff)[i] : static_cast<float>(static_cast<const int16_t *>(buff)[i]) / 32767.f;
+    for (int tries = 0; tries < 2; tries++) {
+      if (!_tx_on && !tx_on(true))
+        break;
+      if (!_rx.tx_ready(timeoutUs))
+        return SOAPY_SDR_TIMEOUT;
+      _tx_iq.clear();
+      _tx_shape.push(_tx_f.data(), n, last, _tx_iq);
+      if (tx_all())
+        return static_cast<int>(n);
+      const int r = tx_off(true); // it ended by itself
+      if (r == SOAPY_SDR_UNDERFLOW || (!r && !n)) // (nothing to send: it stays off)
+        return r;
+      if (r)
+        break;
+    }
+    _tx_active = false; // until the client activates it again
+    return SOAPY_SDR_STREAM_ERROR;
+  }
+  // All of _tx_iq to the driver; false: the transmission has ended by itself, or takes nothing for a second
+  bool tx_all() {
+    for (size_t at = 0; at < _tx_iq.size();) {
+      const long w = _rx.tx_write(&_tx_iq[at], (_tx_iq.size() - at) / 2, 1000000);
+      if (w <= 0)
+        return false;
+      at += 2 * static_cast<size_t>(w);
+      _tx_written += static_cast<uint64_t>(w);
+    }
+    return true;
+  }
   // The transmitter off, after what is left: 0, SOAPY_SDR_UNDERFLOW if samples may be lost, or SOAPY_SDR_STREAM_ERROR.
-  // With _txm held.
-  int tx_off() {
+  // ended: it went off by itself.
+  int tx_off(const bool ended = false) {
     if (!std::exchange(_tx_on, false))
       return 0;
+    bool left = false;
+    if (_tx_shaped && !ended) {
+      _tx_iq.clear();
+      _tx_shape.push(nullptr, 0, true, _tx_iq);
+      left = !tx_all();
+    }
+    if (_tx_shaped && _tx_shape.clipped())
+      SoapySDR::logf(SOAPY_SDR_WARNING, "wsdr: %llu samples were cut at full scale: send a weaker signal", static_cast<unsigned long long>(_tx_shape.clipped()));
     const TxResult r = _rx.tx_stop();
-    const bool lost = r.samples < _tx_written || r.end == 4 || r.end == 7, failed = r.end != 1 && r.end != 4 && r.end != 6 && r.end != 7;
+    const bool lost = left || r.samples < _tx_written || r.end == 4 || r.end == 7, failed = r.end != 1 && r.end != 4 && r.end != 6 && r.end != 7;
     SoapySDR::logf(lost || failed ? SOAPY_SDR_WARNING : SOAPY_SDR_INFO, "wsdr: %llu of %llu samples passed to the card, %u gaps%s",
                    static_cast<unsigned long long>(r.samples), static_cast<unsigned long long>(_tx_written), r.gaps,
                    r.end == 1 ? "" : r.end == 4 ? "; the PC fed it too slowly" : r.end == 6 ? "; nothing written for 10 s"
@@ -726,15 +814,19 @@ private:
   std::mutex _streamm;
   std::unique_ptr<WsdrStream> _stream;
   std::unique_ptr<WsdrStream> _tx; // the TX stream
-  double _tx_hz = Receiver::kTxHz;
-  double _tx_rate = 5e6;
-  double _tx_gain = 0;
+  std::atomic<double> _tx_hz = Receiver::kTxHz, _tx_rate = 5e6, _tx_gain = 0; // (set from other threads)
   uint32_t _tx_ahead = 262144; // stream argument tx_ahead
+  bool _tx_convert = false;    // stream argument tx_convert
+  std::complex<double> _tx_null[2]; // 2.4 and 5 GHz
+  static constexpr double kTxGainMin = -30; // below 0 the samples are made smaller; the carrier and the rounding stay
   std::mutex _txm;                 // the TX stream's state, from here on
   std::atomic<bool> _tx_active{false};
   bool _tx_on = false;             // the transmitter is on (from the first writeStream)
   uint64_t _tx_written = 0;        // since it went on
-  std::vector<int16_t> _tx_iq;     // CF32 converted
+  bool _tx_shaped = false;         // it goes through _tx_shape, fixed when it went on
+  TxShaper _tx_shape;
+  std::vector<int16_t> _tx_iq;     // CF32 converted; or shaped
+  std::vector<float> _tx_f;
   std::atomic<bool> _active{false}, _reported{false};
   std::mutex _updm;      // update()
   RxSettings _warned;    // update(): the settings last warned about

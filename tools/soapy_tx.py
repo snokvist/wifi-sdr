@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 """Send a file through the SoapySDR "wsdr" module (MT7922 with transmit allowed: owner-approved tests only).
-Usage: SOAPY_SDR_PLUGIN_PATH=build-soapy tools/soapy_tx.py FILE.cs16 RATE [--mhz 5805] [--gain DB] [--cf32] [--args driver=wsdr,pid=0x0616]
+Usage: SOAPY_SDR_PLUGIN_PATH=build-soapy tools/soapy_tx.py FILE.cs16 RATE [--mhz 5805] [--gain DB] [--cf32] [--as-is] [--args driver=wsdr,pid=0x0616]
+The samples are brought to the highest rate the card takes (signals up to 84 % of RATE wide), unless --as-is. The carrier: mt-wifi-sdr's tools/tx_null.py.
 """
 import argparse
 import sys
@@ -14,7 +15,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("file")
 ap.add_argument("rate", type=float)
 ap.add_argument("--mhz", type=float, default=5805)  # or 2422, 2437, 2452, 5745, 5765, 5785, 5825
-ap.add_argument("--gain", type=float, default=0)  # 0: the lowest power
+ap.add_argument("--gain", type=float, default=0)  # 0: the lowest power; to -30: smaller samples; to 9.5: more power
+ap.add_argument("--as-is", action="store_true")
 ap.add_argument("--cf32", action="store_true")
 ap.add_argument("--args", default="driver=wsdr,pid=0x0616")
 a = ap.parse_args()
@@ -27,7 +29,7 @@ if not dev.getNumChannels(SOAPY_SDR_TX):
 dev.setSampleRate(SOAPY_SDR_TX, 0, a.rate)
 dev.setFrequency(SOAPY_SDR_TX, 0, a.mhz * 1e6)
 dev.setGain(SOAPY_SDR_TX, 0, a.gain)
-st = dev.setupStream(SOAPY_SDR_TX, SOAPY_SDR_CF32 if a.cf32 else SOAPY_SDR_CS16, [0])
+st = dev.setupStream(SOAPY_SDR_TX, SOAPY_SDR_CF32 if a.cf32 else SOAPY_SDR_CS16, [0], {"tx_convert": "0" if a.as_is else "1"})
 dev.activateStream(st)
 n, k, bad = len(x) // 2, 0, 0
 while k < n:

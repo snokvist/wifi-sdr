@@ -56,12 +56,12 @@ struct mt7921_sdr_gain {
 struct mt7921_sdr_tx {
 	__u64 samples;		/* user pointer: interleaved __s16 I, Q; full scale is 1/4 of the DAC's (9 bits + sign kept) */
 	__u32 count;		/* samples */
-	__u32 rate;		/* samples/s, 50000..5850000; the card's is 2^15 * 10^6 / round(2^15 * 10^6 / rate) */
+	__u32 rate;		/* samples/s, 50000..5850000 (-EINVAL above); the card's is 2^15 * 10^6 / round(2^15 * 10^6 / rate) */
 	/* results */
 	__u32 played;
 	__u32 elapsed_us;
-	__u32 end;		/* 1 all played, 2 stopped, 3 time limit, 4 the host fed too slowly */
-	__u32 late;		/* samples more than 125 ns late */
+	__u32 end;		/* 1 all played, 2 stopped, 3 time limit or 33 ms behind, 4 the host fed too slowly */
+	__u32 late;		/* samples more than 125 ns late, but for the first 23 of each 4096, which aren't counted */
 	__u32 ring_low;		/* fewest samples left in the card's buffer (of 24576) while more were to come */
 	__u32 restarts;		/* times the transmitter had not come on and was started again */
 };
@@ -73,10 +73,17 @@ struct mt7921_sdr_tx {
 /* Transmit gain for the next bursts and streams: 0 (the lowest, and what every open() starts with) to 80, even steps of 0.12 dB, 9.5 dB in
  * all (measured with samples up to 1/4 of full scale). -EINVAL above. */
 #define MT7921_SDR_TX_GAIN	_IOW('S', 9, __u32)
+/* Against the carrier: added to everything sent in the band that is tuned (-ERANGE where there is no transmitting), silence included, in 1/64 of a
+ * DAC step, the unit of the samples; at most 64 steps (-EINVAL). Stays until sdr-down, for all programs. The best value differs from one start of SDR
+ * mode to the next: tools/tx_null.py measures it. -EBUSY during a transmit stream. */
+struct mt7921_sdr_tx_null {
+	__s16 i, q;
+};
+#define MT7921_SDR_TX_NULL	_IOW('S', 13, struct mt7921_sdr_tx_null)
 
 /* Transmit stream from chain 0, as long as wanted: TX_START (samples/s, as in struct mt7921_sdr_tx) switches the transmitter on,
  * write() takes interleaved __s16 I, Q (scaled as there), TX_STOP sends what is left and switches it off. Same conditions as
- * MT7921_SDR_TX; until TX_STOP, START, TUNE, GAIN, CHAIN, TX and TX_START say -EBUSY. close() cuts the stream off.
+ * MT7921_SDR_TX, but up to 7530000 samples/s with mt7921e.sdr_tx_fast=1; until TX_STOP, START, TUNE, GAIN, CHAIN, TX and TX_START say -EBUSY. close() cuts the stream off.
  * Whenever nothing is written, silence goes out (the transmitter stays on and a weak carrier remains), and the next write()
  * follows up to 24576 samples later: so either keep writing for a continuous signal (gaps stays 0), or write packets when
  * there are any. A write() of up to 131072 samples has no silence inside. Only what is written ahead of time follows without a
@@ -92,7 +99,7 @@ struct mt7921_sdr_tx_result {
 				 * 4 the host fed too slowly, 5 no cycle counter, 6 nothing written for 10 s, 7 the transmitter
 				 * went off by itself, 0 the card does not answer (-EIO) */
 	__u32 gaps;		/* times silence went out between two samples written */
-	__u32 late;		/* samples more than 125 ns late */
+	__u32 late;		/* as in struct mt7921_sdr_tx */
 	__u32 ring_low;		/* fewest samples left in the card's buffer (of 24576; fewer are kept there below 4.3 MS/s) */
 };
 #define MT7921_SDR_TX_START	_IOW('S', 10, __u32)

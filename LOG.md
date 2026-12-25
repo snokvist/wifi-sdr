@@ -593,3 +593,12 @@ loss is reported and the stream restarts once.
   switch (0x06 = a1).
 - #651 is merged. A second Techkey 8812BU has the failed calibration as well (10 of 10 opens on 1, 0 of 14 with the fix), the maintainer's T3U does not.
   #650 costs about half a second a band change at USB 2 (77 ms without); its `DEVOURER_SKIP_BAND_IQK=1` avoids that. `evidence/band-iqk/`.
+
+## 2026-12-25 — MT7922 transmit channel: up to 7.53 MS/s, any signal at the highest rate, level and carrier
+
+- `RxCaps::tx_rate_max`: 7.53 MS/s with the module's `sdr_tx_fast`. `Receiver::tx_null` and Soapy `setDCOffset`: against the carrier; GNU Radio's custom sink always sets 0, which leaves the module's value alone.
+- Soapy stream argument `tx_convert=1` (`src/txshape.h`): any signal at the highest rate, as mt-wifi-sdr's `sdr_tx.py` does (the two differ by -78 to -80 dB). Gain down to -30 dB with smaller samples. `soapy_tx.py` converts unless `--as-is`.
+- Nothing on air: every sample that reached the card compared with what was expected, both bus clocks, Python and GNU Radio, continuous and 60 packets (`evidence/mt7922/tx-general/`). On air the same conversion was tested with `sdr_tx.py` only. The expected samples come from the same C++ code; that the conversion is right rests on the comparison with `sdr_tx.py`.
+- A review with a simulated card found a packet that stayed in the module after a short timeout, and one lost after 10 s of nothing: fixed, both in the tests now.
+- Sending (transmitter off) with the MT7922 and receiving 20 MS/s from two 8812BUs at the same time, in one program, 12 s: nothing lost (`duplex.py`).
+- GNU Radio 3.10's soapy sink drops the first tagged packet of a program before it reaches the module (it prints tPtG).
