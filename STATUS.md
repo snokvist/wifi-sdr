@@ -24,8 +24,9 @@ What happened when: [LOG.md](LOG.md). The first two days' phase-by-phase record 
 
 ## Open
 - **8812BU, calibration after a band change:** RX EVM on 5 GHz is 3 to 4 dB worse after a session opened on 2.4 GHz (one adapter). Sending
-  too. The fix is OpenIPC/devourer#650 (FINDINGS "The band of the bring-up"). Until it is merged and in the pin, open in the band you use.
-- **8812BU, sending on 2.4 GHz** is worse after an open on 2.4 GHz than after one on 5 GHz; cause not known (FINDINGS, the same section).
+  too. Sending
+  on 2.4 GHz itself is 7 dB worse. Most of it is a calibration that fails in every open on 2.4 GHz (fix: OpenIPC/devourer#651), the rest the other
+  band's IQK (OpenIPC/devourer#650). FINDINGS "The band of the bring-up". Until both are in the pin, open on 5 GHz.
 - **8812BU, USB 3:** no front end but wsdr-studio switches the adapter by itself. devourer gets an opt-in switch with OpenIPC/devourer#649.
 - **The RX-DMA stall** on some USB 3 ports: recovered from, cause not known (FINDINGS "The RX-DMA stall").
 - **8812CU / 8812EU below 20 MHz:** devourer has 5 and 10 MHz widths for them, this repo does not use them (FINDINGS "Narrowband widths").

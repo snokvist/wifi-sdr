@@ -87,4 +87,38 @@ Sending: the 8812BU (`tx.cpp`) sent 100 short frames at each of three rates at T
 
 One run on channel 1 lost two thirds of its frames, so 161 to 1 was repeated, seven runs of each code in turn (`tx_rep_1`, 300 frames a run): #650 271 106 119 244 248 259
 248, before it 197 107 145 231 162 228 178, and a session opened on 11 and set to 1 123 82 149 224 172 260 184. They dip together: the channel was busy. Mean EVM
--71.4, -67.7 and -56.1. So a session opened on 2.4 GHz sends worse there than one that came from 5 GHz, with either code. Not looked into.
+-71.4, -67.7 and -56.1. So a session opened on 2.4 GHz sends worse there than one that came from 5 GHz, with either code: see the next part.
+
+## The LCK that had not ended, the same day
+
+Found with `lck_tdump.cpp` (opens for sending, sends nothing, dumps the registers) and one change at a time in a copy of devourer. On ch 1, 6 and 11 the
+IQK's log line had `TXK retry A/B=3/0` in every open. Only leaving out the LCK's start, or a wait after it, cured that; RFE, coex, TX power, a tune, or
+RF 0x0 / 0xC4 did not. RF18 bit 15 clears 197 to 201 ms after the start (14 opens, ch 1 to 161); `do_lck` gave up at 150.
+
+"LCK" = devourer 740fea5 with the longer wait, "both" = with #650 as well.
+
+Receiving on 36 after an open on 1, four opens each in turn (`runs/lck_rx_36.txt`), median EVM: master -53 -55 -51 -54; LCK -60 -58 -58 -60; #650 -60 -63
+-60 -63; both -63 -63 -64 -63. Opened on 36: -61 -62 (both), -63 -63 (master).
+Nine more opens on 36 each (`runs/lck_rx_native_36.txt`): master -63 -62 -63 -62 -58 -61 -60 -60 -61, LCK -61 -63 -62 -60 -60 -61 -60 -61 -63: the same.
+The IQK's log line over all these runs: opened on 2.4 GHz path A's TX IQK failed in 19 of 19 without the wait, 0 of 35 with it.
+The code as sent (#651), in turn with the one before its last change: open on 1, then 36 -57 -59 -59 -60, before -58 -60 -59 -60, master -53 -54; three
+more runs of it a little earlier read -57 (output not kept).
+
+Sending, as above but medians, three rounds of 300 frames in turn (`runs/lck_tx_*.txt`; the tag's last digit: 1 master, 2 LCK, opened on the sending channel; 3
+master, 4 LCK, 5 #650, 6 both, 7 a hop with the saved IQK, opened in the other band). MCS7:
+
+| Sent on | Opened on | master | LCK | #650 | both | hop with the saved IQK |
+|---|---|---|---|---|---|---|
+| 1 | 1 | -53 -53 -54 | -69 -68 -68 | | | |
+| 1 | 161 | -65 -65 -66 | -65 -65 -65 | -67 -69 -69 | -68 -68 -69 | -67 -69 -69 |
+| 161 | 1 | -54 -56 -57 | -64 -63 -63 | -66 -67 -63 | -63 -67 -64 | -63 -65 -64 |
+| 161 | 161 | -66 -65 -66 | -60 -66 -64 | | | |
+
+Arrived: 896 to 900 of 900 on 161, 650 to 779 of 900 on 1 (busy). 
+
+## Fast hops with the saved IQK, the same day
+
+An opt-in in devourer (branch `feature/jaguar2-hop-iqk`, `DEVOURER_FASTRETUNE_IQK=1`). `runs/hop_rx.txt`: bursts of 40 hops between 1 and 36, then the
+reception on the last channel; 32 bursts, none deaf. Median hop 14.4 ms against 6.7 in software, 9.0 against 1.3 by firmware. `final_*` is the code after
+its review, with other programs running, so its times are a little long. `hop_fwchk.cpp` reads the result back 150 ms after each firmware hop: right after
+all of 240 (the output of the first 120 was not kept), 45 of which reached the channel only after the call had returned.

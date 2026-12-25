@@ -7,6 +7,9 @@ Already there, from this repo's work: the RX DFIR by width (#497), the optional 
 
 ## Sent, not merged yet
 - **IQK again on a band change, and a tune after it** (8822B; OpenIPC/devourer#613's first point). OpenIPC/devourer#650. FINDINGS "The band of the bring-up".
+- **Wait for the LCK to end before the IQK** (8822B). OpenIPC/devourer#651. FINDINGS "The band of the bring-up".
+- Not sent, waits for #650: a `FastRetune` hop into the other band with that band's saved IQK, opt-in (`feature/jaguar2-hop-iqk`). 1 to 2 dB of TX EVM on
+  2.4 GHz, next to nothing on 5 GHz, for 8 ms a hop.
 - **USB 2 to USB 3 switch for the 8812BU**, opt-in as the 8852C's (#619, by agustinglez). OpenIPC/devourer#649. The sequence is rtw88's
   `rtw_usb_switch_mode_new`, as in `src/usbmode.cpp`. As rtw88, it asks the efuse whether the board allows it (logical 0x06
   bit 7); `usbmode.cpp` does not.
@@ -22,8 +25,6 @@ Already there, from this repo's work: the RX DFIR by width (#497), the optional 
    measurement with packets first, ours are of the I/Q stream; and the bits have to be set back at close (a phone's battery).
 4. **Link speed when the kernel does not give it** (`superspeed_link` in `src/session.cpp`, by Jordan Peck: Android with kernel 4.9). devourer takes
    an unknown speed for less than USB 2: 64-byte bulk packets in `usb_bulk_mps`, so more padding than needed; no failure known from it.
-
-5. **An 8812BU opened on 2.4 GHz sends worse there** than one that came from 5 GHz (FINDINGS "The band of the bring-up", last point). The cause has to be found first.
 
 ## Stays here
 - The on-chip programs and their loaders, the C2H stream, Receiver, recording, SoapySDR, web, FM video, MediaTek.
