@@ -1,0 +1,64 @@
+# 2026-12-25, two "AC1200 Techkey" 8812BUs on one host at USB 3, nothing sent. dut 8-1 = the second one, 2-1 = the one of all other runs here.
+# without = devourer 8144131 with #651 taken out, with = 8144131, iqk = #650 at b8c9f65 (has #651).
+# Part 1: one open each, 0xC94 / 0xE94 after it and the driver's log lines.
+dut 8-1 without ch 1 run 1 | usb3 ch 1 bring-up 1234 ms c94 01000500 e94 01000501 | LCK TIMEOUT;TXK retry A/B=3/0;
+dut 2-1 without ch 1 run 1 | usb3 ch 1 bring-up 1229 ms c94 01000500 e94 01000501 | LCK TIMEOUT;TXK retry A/B=3/0;
+dut 8-1 without ch 36 run 1 | usb3 ch 36 bring-up 1234 ms c94 01000501 e94 01000101 | LCK TIMEOUT;TXK retry A/B=0/0;
+dut 8-1 with ch 1 run 1 | usb3 ch 1 bring-up 1285 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 2-1 with ch 1 run 1 | usb3 ch 1 bring-up 1284 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 8-1 with ch 36 run 1 | usb3 ch 36 bring-up 2002 ms c94 01000501 e94 01000501 | DLFW: cpu-reset retry;LCK done;TXK retry A/B=0/0;
+dut 8-1 without ch 1 run 2 | usb3 ch 1 bring-up 1232 ms c94 01000500 e94 01000501 | LCK TIMEOUT;TXK retry A/B=3/0;
+dut 2-1 without ch 1 run 2 | usb3 ch 1 bring-up 1237 ms c94 01000500 e94 01000501 | LCK TIMEOUT;TXK retry A/B=3/0;
+dut 8-1 without ch 36 run 2 | usb3 ch 36 bring-up 1236 ms c94 01000501 e94 01000101 | LCK TIMEOUT;TXK retry A/B=0/0;
+dut 8-1 with ch 1 run 2 | usb3 ch 1 bring-up 1283 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 2-1 with ch 1 run 2 | usb3 ch 1 bring-up 1275 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 8-1 with ch 36 run 2 | usb3 ch 36 bring-up 1275 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 8-1 without ch 1 run 3 | usb3 ch 1 bring-up 1222 ms c94 01000500 e94 01000501 | LCK TIMEOUT;TXK retry A/B=3/0;
+dut 2-1 without ch 1 run 3 | usb3 ch 1 bring-up 1224 ms c94 01000500 e94 01000501 | LCK TIMEOUT;TXK retry A/B=3/0;
+dut 8-1 without ch 36 run 3 | usb3 ch 36 bring-up 1226 ms c94 01000501 e94 01000101 | LCK TIMEOUT;TXK retry A/B=0/0;
+dut 8-1 with ch 1 run 3 | usb3 ch 1 bring-up 1274 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 2-1 with ch 1 run 3 | usb3 ch 1 bring-up 1279 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 8-1 with ch 36 run 3 | usb3 ch 36 bring-up 1279 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 8-1 without ch 1 run 4 | usb3 ch 1 bring-up 1225 ms c94 01000500 e94 01000501 | LCK TIMEOUT;TXK retry A/B=3/0;
+dut 8-1 with ch 1 run 4 | usb3 ch 1 bring-up 1275 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 8-1 without ch 1 run 5 | usb3 ch 1 bring-up 1225 ms c94 01000500 e94 01000501 | LCK TIMEOUT;TXK retry A/B=3/0;
+dut 8-1 with ch 1 run 5 | usb3 ch 1 bring-up 1273 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+dut 8-1 without ch 1 run 6 | usb3 ch 1 bring-up 1223 ms c94 01000500 e94 01000501 | LCK TIMEOUT;TXK retry A/B=3/0;
+dut 8-1 with ch 1 run 6 | usb3 ch 1 bring-up 1291 ms c94 01000501 e94 01000501 | LCK done;TXK retry A/B=0/0;
+# Part 2: dut 8-1, open on 1, then 36 and back to 1; the beacons heard on each.
+without run 1 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s   48 ap ..91 n  9 rssi 77 snr 0 evm 0
+without run 1 | leg 1 ch  36 hop ms first   7.3 median   7.3 max   7.3 | frames/s  234 ap ..8d n 14 rssi 59 snr 51 evm -56
+without run 1 | LCK TIMEOUT;TXK retry A/B=3/0;
+with run 1 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s 1890 ap ..91 n 13 rssi 76 snr 0 evm 0
+with run 1 | leg 1 ch  36 hop ms first   7.4 median   7.4 max   7.4 | frames/s  619 ap ..8c n 15 rssi 59 snr 52 evm -59
+with run 1 | LCK done;TXK retry A/B=0/0;
+iqk run 1 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s  749 ap ..90 n 13 rssi 75 snr 0 evm 0
+iqk run 1 | leg 1 ch  36 hop ms first  70.4 median  70.4 max  70.4 | frames/s 1095 ap ..8c n 15 rssi 58 snr 60 evm -61
+iqk run 1 | LCK done;TXK retry A/B=0/0;TXK retry A/B=0/0;
+without run 2 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s   39 ap ..91 n 14 rssi 77 snr 0 evm 0
+without run 2 | leg 1 ch  36 hop ms first   7.0 median   7.0 max   7.0 | frames/s  166 ap ..8c n 14 rssi 60 snr 47 evm -48
+without run 2 | DLFW: cpu-reset retry;LCK TIMEOUT;TXK retry A/B=3/0;
+with run 2 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s 1856 ap ..91 n 14 rssi 76 snr 0 evm 0
+with run 2 | leg 1 ch  36 hop ms first   6.8 median   6.8 max   6.8 | frames/s  137 ap ..8c n 14 rssi 58 snr 50 evm -59
+with run 2 | LCK done;TXK retry A/B=0/0;
+iqk run 2 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s 1726 ap ..91 n 13 rssi 74 snr 0 evm 0
+iqk run 2 | leg 1 ch  36 hop ms first  68.2 median  68.2 max  68.2 | frames/s  125 ap ..8d n 15 rssi 60 snr 66 evm -60
+iqk run 2 | LCK done;TXK retry A/B=0/0;TXK retry A/B=0/0;
+without run 3 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s 1811 ap ..91 n 10 rssi 71 snr 0 evm 0
+without run 3 | leg 1 ch  36 hop ms first   6.9 median   6.9 max   6.9 | frames/s  451 ap ..8c n 15 rssi 61 snr 54 evm -58
+without run 3 | LCK TIMEOUT;TXK retry A/B=3/0;
+with run 3 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s  561 ap ..91 n 11 rssi 72 snr 0 evm 0
+with run 3 | leg 1 ch  36 hop ms first   6.7 median   6.7 max   6.7 | frames/s 1131 ap ..8c n 15 rssi 60 snr 52 evm -60
+with run 3 | LCK done;TXK retry A/B=0/0;
+iqk run 3 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s 1255 ap ..90 n 13 rssi 71 snr 0 evm 0
+iqk run 3 | leg 1 ch  36 hop ms first  67.9 median  67.9 max  67.9 | frames/s  298 ap ..8c n 15 rssi 58 snr 67 evm -60
+iqk run 3 | LCK done;TXK retry A/B=0/0;TXK retry A/B=0/0;
+without run 4 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s 1587 ap ..90 n 14 rssi 71 snr 0 evm 0
+without run 4 | leg 1 ch  36 hop ms first   6.8 median   6.8 max   6.8 | frames/s  146 ap ..8c n 15 rssi 62 snr 53 evm -58
+without run 4 | LCK TIMEOUT;TXK retry A/B=3/0;
+with run 4 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s 1605 ap ..91 n 14 rssi 72 snr 0 evm 0
+with run 4 | leg 1 ch  36 hop ms first   6.6 median   6.6 max   6.6 | frames/s 1136 ap ..8c n 14 rssi 58 snr 51 evm -55
+with run 4 | LCK done;TXK retry A/B=0/0;
+iqk run 4 | leg 0 ch   1 hop ms first   0.0 median   0.0 max   0.0 | frames/s 1559 ap ..90 n 11 rssi 71 snr 0 evm 0
+iqk run 4 | leg 1 ch  36 hop ms first  68.0 median  68.0 max  68.0 | frames/s 1222 ap ..8d n 14 rssi 61 snr 69 evm -61
+iqk run 4 | LCK done;TXK retry A/B=0/0;TXK retry A/B=0/0;

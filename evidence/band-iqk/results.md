@@ -119,6 +119,28 @@ Arrived: 896 to 900 of 900 on 161, 650 to 779 of 900 on 1 (busy).
 Later the same day, with #646, #648 to #651 and the hop code below together (`comb1_set*`, `comb2_set*` in `runs/hop_rx.txt`): open on 1, then 36 -63 -62 -61 and
 -58 -60. So "both" is -58 to -64 over nine opens, and what #650 adds in reception to the longer wait is less sure than the four opens above say.
 
+## A second 8812BU, the same evening
+
+Another "AC1200 Techkey" on the same computer, USB 3, nothing sent (`runs/second_unit.txt`; without = devourer 8144131 with #651 taken out, with = 8144131).
+Opened on 1, in turn: path A's TX IQK failed in 6 of 6 without the wait, 0 of 6 with it; the first unit in the same session 3 of 3 and 0 of 3. Opened
+on 36 it passed either way, 3 of 3 each. Then open on 1, tuned to 36, four each in turn, median EVM of 14 or 15 beacons:
+
+| Code | EVM on 36 | TX IQK at the open on 1 |
+|---|---|---|
+| without #651 | -56 -48 -58 -58 | failed, 4 of 4 |
+| with #651 | -59 -59 -60 -55 | passed, 4 of 4 |
+| with #651 and #650 | -61 -60 -60 -61 | passed, 4 of 4 |
+
+In 2 of the 30 opens of this unit, one with and one without #651, the firmware was not ready at the first try and devourer's retry got it going
+("DLFW: cpu-reset retry"); not seen on the first unit in its 6 opens of this session. Cause not known.
+
+The maintainer's TP-Link T3U, on another computer (review of #651): `LCK TIMEOUT` in 12 of 12 opens without the wait, but `TXK retry A/B=0/0` in 6 of 6 on ch 1.
+
+## The cost of #650's IQK on a band change
+
+Median of a change, the first unit: USB 3 6.8 ms on master, 67 to 69 with #650, 6.7 with #650 and `DEVOURER_SKIP_BAND_IQK=1`; USB 2 77, 496 to 518, 77. The
+maintainer read 485 to 770 at USB 2 and 640 to 830 at USB 3, against 81 to 125 and 116 to 155 on master. A bring-up takes about 12 ms more at USB 3, 0.1 s at USB 2.
+
 ## Fast hops with the saved IQK, the same day
 
 An opt-in in devourer (branch `feature/jaguar2-hop-iqk`, `DEVOURER_FASTRETUNE_IQK=1`), not sent yet. `runs/hop_rx.txt`: bursts of 40 hops between 1 and 36,

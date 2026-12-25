@@ -590,11 +590,15 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
 - **Most of that loss is a failed calibration at the open, not the other band's (2026-12-25, `evidence/band-iqk/`).** The LCK in devourer's bring-up takes
   199 ms (RF18 bit 15; 14 of 14, ch 1 to 161), and `do_lck` waits 150, as the vendor's does. The IQK then starts during it, and on 2.4 GHz path A's TX
   IQK fails in every open (`TXK retry A/B=3/0` in the log, 0xC94[0] = 0); on 5 GHz it passes. With a wait for the end of the LCK both paths pass, 0 of 35
-  opens on 2.4 GHz failed (19 of 19 without). Sent as OpenIPC/devourer#651. MEASURED on the same 8812BU, EVM raw, medians, without the wait / with it / with the IQK on the band change as well:
+  opens on 2.4 GHz failed (19 of 19 without). Merged as OpenIPC/devourer#651. MEASURED on the same 8812BU, EVM raw, medians, without the wait / with it / with the IQK on the band change as well:
   - Sending MCS7 on 1 after an open on 1: -53..-54 / -68..-69 (7.5 dB). After an open on 161: -65..-66 / -65 / -68..-69.
   - Sending on 161 after an open on 1: -54..-57 / -63..-64 / -63..-67; after an open on 161 -65..-66 / -60..-66.
   - Receiving on 36 after an open on 1: -51..-55 / -57..-60 / -58..-64; after an open on 36 -58..-63.
-  - Not measured: the I/Q stream (image rejection) after an open on 2.4 GHz, other units.
+  - A second "AC1200 Techkey" 8812BU on the same computer does the same: 10 of 10 opens on 1 failed without the wait, 0 of 14 with it. Receiving on 36
+    after an open on 1, four each in turn: -56 -48 -58 -58 / -59 -59 -60 -55 / -61 -60 -60 -61. Sending not measured on it.
+  - Not on every 8812BU: in the review of #651 a TP-Link T3U on another computer had the LCK time out in 12 of 12 opens, and its IQK passed in 6 of 6 on
+    ch 1. Whether the model or the computer decides is not known, so "every open" and the 7.5 dB hold for the Techkeys here.
+  - Not measured: the I/Q stream (image rejection) after an open on 2.4 GHz.
   Until the fix is in the pin: open on 5 GHz, also for work on 2.4 GHz.
 - **Running the IQK again works if the channel is tuned once more after it (2026-12-25, `evidence/band-iqk/`).** In November
   the IQK on the band change recovered the EVM but left RX deaf in 4 of 7 changes into 2.4 GHz, so devourer
@@ -610,11 +614,12 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   - With `set_channel_bw` once more after it: 0 of 22 changes into 2.4 GHz deaf, EVM on 36 -62.3..-64.3 after every change, ~50 ms
     a change. An LCK in its place works too (2 of 2) and takes over 100 ms more. Leaving out the IQK's last RF 0xB8 writes does not help.
   - As sent to devourer (OpenIPC/devourer#650, not merged yet): 0 of 31 changes into 2.4 GHz deaf, 19 of them after an open on 5 GHz; 65 to 71 ms a
-    change in place of 7. Sending gains as well: on 161 after an open on 1, an 8812CU reads MCS7 at -57.8..-59.5, as after an open on 161
+    change in place of 7 at USB 3, about 500 in place of 77 at USB 2: it is about 1200 register transfers in place of 190. `DEVOURER_SKIP_BAND_IQK=1`
+    (in the PR) leaves the IQK on the change out. Sending gains as well: on 161 after an open on 1, an 8812CU reads MCS7 at -57.8..-59.5, as after an open on 161
     (-58.7..-59.8), without it at -52.4..-52.7.
   - An IQK on a chip in use: a register read that fails breaks it off with TX paused and CCA off, so it has to undo itself. And it stops an
     armed hardware beacon (0x550[3] toggles).
-  - Not measured: the I/Q stream with it (image rejection), the quality at 40 and 80 MHz, other units.
+  - Not measured: the I/Q stream with it (image rejection), the quality at 40 and 80 MHz, sending with a second unit.
   Seen first in wsdr-studio as a ~10 MHz hump around the centre and a floor 12 dB high on 5 GHz after
   a session started on 2.4 GHz.
 

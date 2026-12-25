@@ -591,3 +591,5 @@ loss is reported and the stream restarts once.
 - USB 3 to 2 and back with `wsdr_usbmode` on 2-1 / 1-1: the adapter is back in about 0.6 s each way. The same switch for devourer (#649):
   0.6 to 0.7 s, straight after a plug-in too. There PAD_CTRL2 reads 00100000, so its delay byte is 0 at power-on; the efuse of this one allows the
   switch (0x06 = a1).
+- #651 is merged. A second Techkey 8812BU has the failed calibration as well (10 of 10 opens on 1, 0 of 14 with the fix), the maintainer's T3U does not.
+  #650 costs about half a second a band change at USB 2 (77 ms without); its `DEVOURER_SKIP_BAND_IQK=1` avoids that. `evidence/band-iqk/`.
