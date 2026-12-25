@@ -104,8 +104,11 @@ packet receivers or as a `txdemo` test source. Of the Jaguar1 parts only the RTL
   `--force` is only for a chip that reads as if a switch had been tried already (`already_tried`).
 
 The Realtek chips have no arbitrary-IQ transmit path (see `notes/tx-feasibility.md`). The MT7922 can send any I/Q, continuously or as
-packets with silence between them (`Receiver::tx_start`, and a TX channel in the Soapy module; `tools/soapy_tx.py`): 50 kS/s to 5.85 MS/s.
-It needs an mt-wifi-sdr with `MT7921_SDR_TX_START`, whose kernel module allows only 2422, 2437, 2452, 5745, 5765, 5785, 5805 (the default) and 5825 MHz (older ones fewer), from the lowest power (the default) to 9.5 dB above it (measured at 5805 MHz), and only when loaded with `SDR_TX=1 tools/sdr-up.sh`. For approved tests.
+packets with silence between them (`Receiver::tx_start`, and a TX channel in the Soapy module; `tools/soapy_tx.py`): 50 kS/s to 5.85 MS/s, or to 7.53
+with the chip's bus overclocked while transmitting (`SDR_TX_FAST=1 tools/sdr-up.sh`), which makes every rate cleaner.
+In SoapySDR and GNU Radio: stream argument `tx_convert=1` brings any signal to the highest rate (fewer and weaker copies beside it), the gain goes from -30 to 9.5 dB, and the DC offset takes the carrier off (0 leaves what
+mt-wifi-sdr's `tools/tx_null.py` has set, unless the program has set another value before). GNU Radio's sink drops the first tagged packet of a program: send one that doesn't matter first.
+It needs an mt-wifi-sdr with `MT7921_SDR_TX_START`, whose kernel module allows only 2422, 2437, 2452, 5745, 5765, 5785, 5805 (the default) and 5825 MHz (older ones fewer), from the lowest power (the default) to 9.5 dB above it (measured at 5805 MHz, with full samples only to 6), and only when loaded with `SDR_TX=1 tools/sdr-up.sh`. For approved tests.
 
 ## Front ends
 

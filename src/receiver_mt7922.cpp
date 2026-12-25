@@ -112,7 +112,10 @@ void Receiver::mt_open(uint16_t pid) {
   _caps.gain_step = chip.lpf_step;
   _caps.gain_max = chip.gain_max();
   std::ifstream tx("/sys/module/mt7921e/parameters/sdr_tx");
-  _caps.tx = pid == kPidMt7922 && tx.get() == 'Y'; // (the MT7921's module refuses it whatever the parameter says)
+  std::ifstream dry("/sys/kernel/debug/mt7921_sdr/tx_dry"); // (for root) tests with the transmitter off
+  _caps.tx = pid == kPidMt7922 && (tx.get() == 'Y' || dry.get() == 'Y'); // (the MT7921's module refuses it whatever the parameter says)
+  std::ifstream fast("/sys/module/mt7921e/parameters/sdr_tx_fast");
+  _caps.tx_rate_max = !_caps.tx ? 0 : fast.get() == 'Y' ? 7.53e6 : 5.85e6;
   const uint32_t lowest = 0;
   _caps.tx_gain_max = _caps.tx && ::ioctl(fd, MT7921_SDR_TX_GAIN, &lowest) == 0 ? kTxGainMax : 0; // (an older module: no gain)
   _hw_channel = 0;
@@ -131,12 +134,12 @@ std::vector<double> Receiver::tx_frequencies() const {
 }
 
 void Receiver::tx_start(double rate, double gain_db, uint32_t ahead, double freq) {
-  if (!(rate >= kTxMinRate && rate <= kTxMaxRate))
-    throw std::invalid_argument("tx: 50 kS/s to 5.85 MS/s");
   if (_mt_fd < 0 || !_caps.tx)
     throw std::runtime_error("tx: transmit is not available (an MT7922 with transmit allowed: SDR_TX=1 tools/sdr-up.sh)");
   if (_active)
     throw std::runtime_error("tx: stop the receive stream first");
+  if (!(rate >= kTxMinRate && rate <= _caps.tx_rate_max))
+    throw std::invalid_argument("tx: 50 kS/s to 5.85 MS/s, to 7.53 with SDR_TX_FAST=1 tools/sdr-up.sh");
   const auto allowed = tx_frequencies();
   if (std::find(allowed.begin(), allowed.end(), freq) == allowed.end())
     throw std::invalid_argument("tx: 2422, 2437, 2452, 5745, 5765, 5785, 5805 or 5825 MHz");
@@ -146,16 +149,30 @@ void Receiver::tx_start(double rate, double gain_db, uint32_t ahead, double freq
   const uint32_t r = static_cast<uint32_t>(std::lround(rate));
   if (::ioctl(_mt_fd, MT7921_SDR_TX_AHEAD, &ahead) != 0 && ahead != 262144)
     throw std::runtime_error(std::string("tx: limit of waiting samples: ") + (errno == ENOTTY ? "this mt-wifi-sdr module has none yet" : std::strerror(errno)));
+  mt7921_sdr_tx_null null{};
+  const auto &set = _tx_null[freq > 3e9];
+  if (set)
+    null = {set->first, set->second};
   if (::ioctl(_mt_fd, MT7921_SDR_TUNE, &hz) != 0 || (_caps.tx_gain_max > 0 && ::ioctl(_mt_fd, MT7921_SDR_TX_GAIN, &gain) != 0) ||
-      ::ioctl(_mt_fd, MT7921_SDR_TX_START, &r) != 0)
-    throw std::runtime_error(std::string("tx: ") + (errno == ENOTTY   ? "this mt-wifi-sdr module has no transmit stream yet"
+      (set && ::ioctl(_mt_fd, MT7921_SDR_TX_NULL, &null) != 0) || ::ioctl(_mt_fd, MT7921_SDR_TX_START, &r) != 0)
+    throw std::runtime_error(std::string("tx: ") + (errno == ENOTTY   ? "this mt-wifi-sdr module has no transmit stream or no carrier correction yet"
                                                  : errno == ERANGE ? "this mt-wifi-sdr module is too old for " + std::to_string(hz / 1000000) + " MHz"
                                                                    : std::strerror(errno)));
 }
 
-long Receiver::tx_write(const int16_t *iq, size_t n, long timeout_us) {
+void Receiver::tx_null(double i, double q, double freq) {
+  if (!(std::abs(i) <= kTxNullMax && std::abs(q) <= kTxNullMax))
+    throw std::invalid_argument("tx: the correction against the carrier is at most 0.125 of full scale");
+  _tx_null[freq > 3e9] = {static_cast<int16_t>(std::lround(i * 32768)), static_cast<int16_t>(std::lround(q * 32768))};
+}
+
+bool Receiver::tx_ready(long timeout_us) {
   pollfd p{_mt_fd, POLLOUT, 0}; // (a write of 131072 samples doesn't wait after POLLOUT)
-  if (::poll(&p, 1, static_cast<int>((std::clamp(timeout_us, 0L, 1000000000L) + 999) / 1000)) <= 0)
+  return ::poll(&p, 1, static_cast<int>((std::clamp(timeout_us, 0L, 1000000000L) + 999) / 1000)) > 0;
+}
+
+long Receiver::tx_write(const int16_t *iq, size_t n, long timeout_us) {
+  if (!tx_ready(timeout_us))
     return 0;
   const ssize_t w = ::write(_mt_fd, iq, std::min(n, size_t{131072}) * 4);
   return w >= 0 ? static_cast<long>(w / 4) : errno == EINTR ? 0 : -1;
@@ -560,6 +577,8 @@ void Receiver::mt_open(uint16_t) { throw OpenError(OpenError::NotFound, "MT7922 
 void Receiver::mt_worker() {}
 std::vector<double> Receiver::tx_frequencies() const { return {}; }
 void Receiver::tx_start(double, double, uint32_t, double) { throw std::runtime_error("tx: MT7922 on Linux only"); }
+bool Receiver::tx_ready(long) { return true; }
+void Receiver::tx_null(double, double, double) { throw std::runtime_error("tx: MT7922 on Linux only"); }
 long Receiver::tx_write(const int16_t *, size_t, long) { return -1; }
 TxResult Receiver::tx_stop() { return {}; }
 double Receiver::applied_gain_db(const RxSettings &s) const {

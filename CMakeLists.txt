@@ -71,7 +71,7 @@ add_dependencies(wsdrcore wsdr_fw)
 target_compile_options(wsdrcore PRIVATE -Wall -Wextra)
 
 find_package(Threads REQUIRED)
-add_library(iqdsp STATIC src/iqdsp.cpp)
+add_library(iqdsp STATIC src/iqdsp.cpp src/txshape.cpp)
 target_include_directories(iqdsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # -fno-math-errno: else lrint, twice a sample (to_u8), is a libm call instead of one instruction
 target_compile_options(iqdsp PRIVATE -Wall -Wextra -fno-math-errno)
@@ -99,6 +99,8 @@ target_link_libraries(wsdr_usbmode wsdrcore)
 
 add_executable(recording_test src/recording_test.cpp) # offline: every recording format, read back
 target_link_libraries(recording_test wsdrcore)
+add_executable(txshape_test src/txshape_test.cpp) # offline: the transmitter's rate conversion
+target_link_libraries(txshape_test iqdsp)
 add_executable(iqdsp_test src/iqdsp_test.cpp)
 target_link_libraries(iqdsp_test iqdsp)
 

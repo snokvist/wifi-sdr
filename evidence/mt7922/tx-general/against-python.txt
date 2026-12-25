@@ -1,0 +1,5 @@
+# C++ (txshape_test) against mt-wifi-sdr's sdr_tx.py, noise, -3 dB
+2.5 to 7.5 MS/s (Python 7.5): 600000 / 600000 samples, difference -80.0 dB
+5.0 to 7.5 MS/s (Python 7.5): 300000 / 300000 samples, difference -79.4 dB
+5.0 to 5.5 MS/s (Python 5.5): 220000 / 220000 samples, difference -78.5 dB
+1.2 to 7.2 MS/s (Python 7.2): 1200000 / 1200000 samples, difference -79.8 dB

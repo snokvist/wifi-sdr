@@ -27,8 +27,10 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "logger.h"
@@ -84,6 +86,7 @@ struct RxCaps {
   double gain_max = 0, gain_step = 1;
   bool tx = false;          // Receiver::tx_start works (MT7922 whose module was loaded with transmit allowed)
   double tx_gain_max = 0;   // its gain_db goes from 0 to this
+  double tx_rate_max = 0;   // 5.85 MS/s, or 7.53 with the module's sdr_tx_fast (SDR_TX_FAST=1 tools/sdr-up.sh): cleaner as well
 };
 
 // What a transmit stream did (Receiver::tx_stop)
@@ -262,12 +265,18 @@ public:
   // a module without MT7921_SDR_TX_AHEAD takes only that).
   // freq: one of tx_frequencies(), Hz; an older module takes fewer of them (kTxHz always), and the others throw there.
   void tx_start(double rate, double gain_db = 0, uint32_t ahead = 262144, double freq = kTxHz);
+  // Against the carrier in the band of freq (2.4 or 5 GHz): added to all that is sent there from the next tx_start on, silence included; full scale is
+  // 1, at most kTxNullMax each. It replaces what mt-wifi-sdr's tools/tx_null.py measured and set, and the module keeps it until sdr-down, for
+  // other programs too.
+  void tx_null(double i, double q, double freq = kTxHz);
+  static constexpr double kTxNullMax = 0.125;
   std::vector<double> tx_frequencies() const; // Hz; empty: this one doesn't transmit
   // Interleaved int16 I, Q, n samples: how many were taken (at most 131072), 0 after timeout_us, or -1: the stream has ended by
   // itself and the transmitter is off, unless the card failed; tx_stop() tells why, then tx_start() again.
   long tx_write(const int16_t *iq, size_t n, long timeout_us);
+  bool tx_ready(long timeout_us); // the next tx_write takes 131072 samples at once, or says that the stream has ended
   TxResult tx_stop(); // sends what is left first. A receive stream right after it begins 0.3 s later (the module waits)
-  static constexpr double kTxHz = 5805e6, kTxMinRate = 50e3, kTxMaxRate = 5.85e6;
+  static constexpr double kTxHz = 5805e6, kTxMinRate = 50e3;
 
   void start(BankSink sink); // worker thread; no-op if running (after Lost/Error: a new worker)
   void stop();               // joins the worker
@@ -384,6 +393,7 @@ private:
   Logger_t _log;
   std::unique_ptr<Session> _s;
   RxCaps _caps;
+  std::optional<std::pair<int16_t, int16_t>> _tx_null[2]; // 2.4 and 5 GHz; in the module's unit, 1 / 32768
   mutable std::mutex _m; // settings, status strings
   RxSettings _set;
   uint32_t _gen = 0, _cfg = 0;
