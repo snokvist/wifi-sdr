@@ -23,9 +23,10 @@ What happened when: [LOG.md](LOG.md). The first two days' phase-by-phase record 
   `fuser -v /dev/bus/usb/BUS/DEV` that no program has the adapter open.
 
 ## Open
-- **8812BU, calibration after a band change:** RX EVM on 5 GHz is 3 to 4 dB worse after a session opened on 2.4 GHz (one adapter). Sending
-  too. Sending on 2.4 GHz itself is 7 dB worse. Most of it is a calibration that fails in every open on 2.4 GHz (fix: OpenIPC/devourer#651), the rest the other
-  band's IQK (OpenIPC/devourer#650). FINDINGS "The band of the bring-up". Until both are in the pin, open on 5 GHz.
+- **8812BU, calibration after a band change:** RX EVM on 5 GHz is 3 to 4 dB worse after a session opened on 2.4 GHz (two adapters, one model). Sending
+  too, and sending on 2.4 GHz itself is 7 dB worse (measured on one of them). Most of it is a calibration that fails in every open on 2.4 GHz (fix:
+  OpenIPC/devourer#651, merged, not in the pin yet), the rest the other band's IQK (OpenIPC/devourer#650, open). It did not fail on a TP-Link T3U on
+  another computer. FINDINGS "The band of the bring-up". Until both are in the pin, open on 5 GHz.
 - **8812BU, USB 3:** no front end but wsdr-studio switches the adapter by itself. devourer gets an opt-in switch with OpenIPC/devourer#649.
 - **The RX-DMA stall** on some USB 3 ports: recovered from, cause not known (FINDINGS "The RX-DMA stall").
 - **8812CU / 8812EU below 20 MHz:** devourer has 5 and 10 MHz widths for them, this repo does not use them (FINDINGS "Narrowband widths").

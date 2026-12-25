@@ -3,16 +3,16 @@
 Compared on 2026-12-25 with devourer 9e3b53a (then upstream's master), by reading both trees; nothing of it was run for this list.
 
 Already there, from this repo's work: the RX DFIR by width (#497), the optional Jaguar3 runtime thread (#498), 5 GHz channels 65 to 99
-(#501), the RF18 re-latch (#582), the antenna switch and RF18 band bits on a band change (#612), the CCK block after a 5 GHz narrowband tune (#615), among others.
+(#501), the RF18 re-latch (#582), the antenna switch and RF18 band bits on a band change (#612), the CCK block after a 5 GHz narrowband tune (#615), the wait for the LCK's end before the IQK
+(8822B, #651; not in the pin yet), among others.
 
 ## Sent, not merged yet
 - **IQK again on a band change, and a tune after it** (8822B; OpenIPC/devourer#613's first point). OpenIPC/devourer#650. FINDINGS "The band of the bring-up".
-- **Wait for the LCK to end before the IQK** (8822B). OpenIPC/devourer#651. FINDINGS "The band of the bring-up".
 - Not sent, waits for #650: a `FastRetune` hop into the other band with that band's saved IQK, opt-in (`feature/jaguar2-hop-iqk`). 1 to 2 dB of TX EVM on
   2.4 GHz, next to nothing on 5 GHz, for 8 ms a hop (about 70 ms for the first one into a band).
-- **USB 2 to USB 3 switch for the 8812BU**, opt-in as the 8852C's (#619, by agustinglez). OpenIPC/devourer#649. The sequence is rtw88's
-  `rtw_usb_switch_mode_new`, as in `src/usbmode.cpp`. As rtw88, it asks the efuse whether the board allows it (logical 0x06
-  bit 7); `usbmode.cpp` does not.
+- **USB 2 to USB 3 switch for the 8812BU**, opt-in as the 8852C's (#619, by agustinglez). OpenIPC/devourer#649. The sequence is the vendor's
+  `set_usb_mode_88xx`, the same writes as in `src/usbmode.cpp`. As the vendor's driver, it switches only with a valid efuse that allows it (logical
+  0x06 bit 7); `usbmode.cpp` does not ask.
 
 ## Candidates
 1. **LA capture docs: the 8822C / 8822E high dword is not the second antenna.** `docs/la-capture.md` and `tools/la_decode.py` say it
