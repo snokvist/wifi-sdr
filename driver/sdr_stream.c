@@ -576,8 +576,8 @@ static const u32 sdr_tx_on[][3] = {
 	{ SDR_TX_TONE, 0, SDR_TX_GO },
 };
 /* Where transmitting is allowed, MHz: channels whose A-die state is in sdr_2g_val or sdr_5g_val. One sdr_tx_cal a band
- * does (FINDINGS "Transmit channels", "2.4 GHz"). */
-static const u16 sdr_tx_mhz[] = { 2422, 2437, 2452, 5745, 5765, 5785, 5805, 5825 };
+ * does (FINDINGS "Transmit channels", "2.4 GHz", "5180 to 5240 MHz"). */
+static const u16 sdr_tx_mhz[] = { 2422, 2437, 2452, 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805, 5825 };
 #define SDR_TX_OFF_HZ	100000	/* and this far from them: takes out the crystals' difference in the LO, so that the carrier leak stays at the signal's centre */
 
 /* What switches TX off: every register back, last one first, then the RST_CTRL pulse. BEFORE[i] belongs to sdr_tx_on[i], the

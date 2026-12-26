@@ -316,3 +316,7 @@
 - Later that day: rates below 3.2 MS/s had the arm word at the wrong place (17 dB more noise at 2.67 MS/s), the link's first seconds lost packets to a carrier on the data; both fixed. The MT7922's gain index found by reading; writing it has no effect, the words are read-outs. FINDINGS.
 - Three minutes at 01:20: poor for the first. A review (no fault that leaves the transmitter on): `sdr_tx.py` asked for the MT7922's rates on an MT7921, `follow.py` ignored a restarted other end, texts; fixed.
 - The driver: `sdr_tx_mt7921`, `sdr_tx_mt7921_power`, `sdr_chip` with ring, refill, bus clock and rates; transmitting up to 100 kHz beside the listed channels. Every session ended with 0 failed undo entries and Wi-Fi back.
+
+## 2026-12-26: Transmit channels 5180, 5200, 5220, 5240 MHz
+
+- Added to the driver's list. On air with the owner's OK between 14:22 and 14:26, on channels shared with the owner's Wi-Fi: one tone of 1.8 s a channel and card at the lowest power, each ended by itself, a timer as a second stop. FINDINGS "5180 to 5240 MHz".
