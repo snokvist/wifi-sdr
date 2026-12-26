@@ -602,3 +602,25 @@ loss is reported and the stream restarts once.
 - A review with a simulated card found a packet that stayed in the module after a short timeout, and one lost after 10 s of nothing: fixed, both in the tests now.
 - Sending (transmitter off) with the MT7922 and receiving 20 MS/s from two 8812BUs at the same time, in one program, 12 s: nothing lost (`duplex.py`).
 - GNU Radio 3.10's soapy sink drops the first tagged packet of a program before it reaches the module (it prints tPtG).
+
+## 2026-12-26 — devourer pin 14b1642
+
+- Seven upstream commits after 9e3b53a: #645, #646, #648 to #651, #655. For the chips here: the 8812BU's calibration waits for its synthesizer (#651)
+  and runs again on a band change (#650: about 60 ms more at USB 3 and 0.4 s at USB 2 here, 0.5 to 0.7 s at USB 3 on the maintainer's computer), a second bring-up on one object no longer aborts (#648).
+  #646 and #655 are about firmware commands, #645 about the 8812CU's transmit power, #649 is off unless asked for.
+- Built, `iqdsp_test`, `recording_test` and `txshape_test` pass. An 80 MHz sweep over both bands now calibrates twice a pass.
+- One 8812BU (2-1, USB 3), receive only, 40 MS/s, 20 dB, ambient signals: 5810 to 2442 MHz and back, with a stream of 1 s between. 9e3b53a and 14b1642,
+  20 changes each, medians. "Image": the coupling between +f and -f, half the coherence of X(f) and X(-f), median over the band, paths A / B:
+
+  | | 9e3b53a | 14b1642 |
+  |---|---|---|
+  | into 2.4 GHz, set() to the first bank | 101 ms | 184 ms |
+  | back to 5.8 GHz | 77 ms | 142 ms |
+  | image on 2.4 GHz | -30 / -31 dB | -46 / -35 dB |
+  | image on 5.8 GHz | -30 / -27 dB | -29 / -26 dB |
+
+  No restart, stall or failed calibration. Level and shape of the noise on 5.8 GHz the same. The stream has stopped the chip's own program when the
+  calibration runs: its ready bit (0x1703 bit 5) is there at the first read all the same.
+- Opened on 2.4 GHz: 9e3b53a's calibration fails (TXK retry A = 3; image A -21 dB), 14b1642's passes (-44 to -47 dB on 2.4). Then on 5.8 GHz (3 each) A is better
+  (-21, now -28 dB) and B worse (-37, now -27 dB), as after an open on 5.8 GHz: why B gains from the other band's calibration is not known.
+- Not measured: USB 2, a known signal in place of ambient ones, the 8812CU.

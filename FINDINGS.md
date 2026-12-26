@@ -599,10 +599,10 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
   - Not on every 8812BU: in the review of #651 a TP-Link T3U on another computer had the LCK time out in 12 of 12 opens, and its IQK passed in 6 of 6 on
     ch 1. Whether the model or the computer decides is not known, so "every open" and the 7.5 dB hold for the Techkeys here.
   - Not measured: the I/Q stream (image rejection) after an open on 2.4 GHz.
-  Until the fix is in the pin: open on 5 GHz, also for work on 2.4 GHz.
+  The fix is in the pin since 2026-12-26 (devourer 14b1642). With an older one: open on 5 GHz, also for work on 2.4 GHz.
 - **Running the IQK again works if the channel is tuned once more after it (2026-12-25, `evidence/band-iqk/`).** In November
   the IQK on the band change recovered the EVM but left RX deaf in 4 of 7 changes into 2.4 GHz, so devourer
-  does not do it. MEASURED on the "AC1200 Techkey" 8812BU (devourer 9e3b53a, packets, ch 1 / 36 and 11 / 149, 20 MHz).
+  did not do it until #650. MEASURED on the "AC1200 Techkey" 8812BU (devourer 9e3b53a, packets, ch 1 / 36 and 11 / 149, 20 MHz).
   EVM is the raw phy-status byte, half dB a step; deaf = no good frame in the 2 s that start 0.3 s after the tune:
   - Without it, EVM on 36: -62.2..-64.1 after a ch-36 open, -55.6..-56.0 after a ch-1 open: 3 to 4 dB (with the failed calibration above in it; the other
     band's IQK alone costs up to about 2.5 dB, in some opens nothing).
@@ -613,7 +613,7 @@ opposite-bank window, not USB average throughput. On-chip packing tops out at 3.
     like status and gain readings, not settings. INFERRED: the IQK leaves the synthesizer near the old channel.
   - With `set_channel_bw` once more after it: 0 of 22 changes into 2.4 GHz deaf, EVM on 36 -62.3..-64.3 after every change, ~50 ms
     a change. An LCK in its place works too (2 of 2) and takes over 100 ms more. Leaving out the IQK's last RF 0xB8 writes does not help.
-  - As sent to devourer (OpenIPC/devourer#650, not merged yet): 0 of 31 changes into 2.4 GHz deaf, 19 of them after an open on 5 GHz; 65 to 71 ms a
+  - As sent to devourer (OpenIPC/devourer#650; in the pin since 2026-12-26): 0 of 31 changes into 2.4 GHz deaf, 19 of them after an open on 5 GHz; 65 to 71 ms a
     change in place of 7 at USB 3, about 500 in place of 77 at USB 2: it is about 1200 register transfers in place of 190. `DEVOURER_SKIP_BAND_IQK=1`
     (in the PR) leaves the IQK on the change out. Sending gains as well: on 161 after an open on 1, an 8812CU reads MCS7 at -57.8..-59.5, as after an open on 161
     (-58.7..-59.8), without it at -52.4..-52.7.
