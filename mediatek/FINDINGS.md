@@ -952,7 +952,7 @@ at 320 MHz, and a dry stream of 7.5 MS/s for 15 s. 10 MS/s stays out of reach.**
   one chain, 1.2 with both, digital steps from 27 to -5 dB too; in another run chain 1's levels after new starts differed by up to 7 dB among themselves, so it says little there. Whether the digital gain can be missed this way in the sessions that have that fault ("One chain 10 or 16 dB too high") isn't known: the two writes of it are now a few us apart, not ms.
 - **Not explained:** 50 to 200 us after a change short disturbances are more frequent (both chains, chain 1: 43 against about 24 %; chain 0: 7 against 3). That was an MT7922 on a busy channel. On an MT7921 on a
   quiet one there were none after a change, but a few without one (`gain_live.py --nothing`: 80 MS/s, 8 % at 5 to 20 us, 3 % up to 100 us), so the computer that wakes up is a possible reason. Not shown: another card and another computer; the loop without a change hasn't been run on the first one.
-- **Not tried:** the way back when the card doesn't answer, one chain at the library's slower rates, 160 and 320 MS/s.
+- **Not tried:** the way back when the card doesn't answer, one chain at the library's slower rates, a gain change at 160 and 320 MS/s.
 - **Receiving costs about 78 % of a core at 320 MB/s in the driver**, more of it for register accesses at every packet's interrupt than for copying. Buffers that hold a whole packet would save about a tenth of a core at most; fewer interrupts would save more, for some latency.
 
 ## Receiving with fewer interrupts, 2026-12-26 (`evidence/2026-12-26-rx-load/`)
@@ -963,4 +963,7 @@ at 320 MHz, and a dry stream of 7.5 MS/s for 15 s. 10 MS/s stays out of reach.**
 - Beginning, ending, beginning anew, retuning, a gain change and `sdr_poll_us` changed on the way, 40 and 80 MS/s on one chain and 40 on both: 46 streams, all went on at the full rate, nothing lost; unloading and loading again too. A second
   load measurement gave 44 % against 109 to 115. A GAIN by the clock takes 0.32 to 0.40 ms, and for about 0.3 ms of samples the gain isn't known (with interrupts 0.31 to 0.40 and 0.24 to 0.29 on the same card).
 - The load is the kernel's count at its tick, which leaves out time in interrupt handlers here: if anything the saving is larger.
-- **Not tried by the clock:** an MT7922, 160 and 320 MS/s, the library, a transmit stream after a receive stream. The runs were minutes long, not hours.
+- **An MT7922 too** (`evidence/2026-12-26-mt7922-by-clock/`): the same steps in 18 streams, nothing lost; receive thread 15 against 33 % of a core. Through the library at 40, 80 and 5 MS/s and through SoapySDR at 40, 10 and 2.5 MS/s the gain changed 14 times
+  in each running SoapySDR stream without a missing sample, the stamps at most 10 us off. At 160 and 320 MS/s as much gets through as with interrupts (370 and 367 MB/s, the same gaps); the library's stamps at 160 are up to 0.45 ms old, not 0.36.
+- **Ten minutes in one piece** on the MT7921 and J4125, both chains at 40 MS/s: 192 GB, nothing lost, 46 % of a core; 85 gain changes on the way, their limits in order, also past 2^32 samples of the card's counter (every 54 s) (`evidence/2026-12-26-rx-load/`, section 4).
+- **Not tried by the clock:** a transmit stream after a receive stream.

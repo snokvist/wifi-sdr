@@ -55,8 +55,6 @@ def reader():
                 ring[0, -r.ret:] = bufs[0][: r.ret]
                 ring[1, -r.ret:] = bufs[1][: r.ret]
                 stats["n"] += r.ret
-            if r.flags & SOAPY_SDR_OVERFLOW:
-                stats["ovf"] += 1
         elif r.ret == SOAPY_SDR_OVERFLOW:
             stats["ovf"] += 1
 

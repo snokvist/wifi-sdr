@@ -49,8 +49,6 @@ def stream(dev, seconds, events=(), keep=None):
             if keep is not None:
                 keep.append([b[: 2 * r.ret].copy() for b in bufs])
             n += r.ret
-            if r.flags & SOAPY_SDR_OVERFLOW:
-                over += 1
         elif r.ret == SOAPY_SDR_OVERFLOW:
             over += 1
         elif r.ret == SOAPY_SDR_TIMEOUT:

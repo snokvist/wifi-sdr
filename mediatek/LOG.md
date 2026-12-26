@@ -335,3 +335,5 @@
 - `sdr_poll_us` (default 100): samples are fetched by the clock while a stream runs, not at an interrupt for every packet. Less than half the load on a J4125 with an MT7921, for about 30 us of delay. `tools/rx_load.py` measures both by turns.
 - The live gain change was tried on that MT7921 too: 81 changes, no loss.
 - After a review: never more often than every 20 us, interrupts where the kernel's timers go by its tick, `rx_load.py --around` for beginning, ending, retuning and gain changes by the clock (46 streams, nothing lost).
+- On an MT7922 as well, with the library and SoapySDR, and at 160 and 320 MS/s (`evidence/2026-12-26-mt7922-by-clock/`). `tools/soapy_check.py` and `tools/cu_live.py` of the library counted every read as an overflow since reads carry a
+  time stamp: they took the error code SOAPY_SDR_OVERFLOW (-4) for a flag. Fixed; there were none.

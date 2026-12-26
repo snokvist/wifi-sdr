@@ -1,0 +1,71 @@
+# The driver as merged (gain changes in a running stream, samples by the clock) on an MT7922, in a desktop computer, 2026-12-26, with the owner's OK, receive only, 5340 MHz. Two loads: 126 and 9 streams. No sample lost
+# but in the 10 + 3 streams at 160 and 320 MS/s, which are more than the bus carries; longest time between two polls of the program 10 us (first load); no fall-back.
+
+## 1. gain_live.py --quick --changes 3
+5340 MHz, 40 MS/s, chain 0
+  3 changes, a call takes 0.35 ms (at most 0.36); old or new gain, not known which: 286 us (at most 286)
+  step, chain: after new starts / in the running stream, dB: 4/3/16, 0: 43.3 to 43.4 / 43.4 to 43.4; 4/8/-5, 0: 31.3 to 31.4 / 31.5 to 31.5; 3/2/8, 0: 28.8 to 28.9 / 28.9 to 28.9
+  outside what new starts gave by at most 0.1 dB; 5 us before `from` -0.2 dB (the card has not been told of the change then: others in the air, or this PC), each us after it (median): -0.3 -0.4 +0.4 -0.6 -0.2 +0.0 -0.2 +0.2 +0.3 +0.2 -0.4 -0.9 -0.3 +0.5 +0.4 -0.7 -0.1 -1.0 +0.7 +0.2
+  5 us windows from 5 to 20 us after a change, off by more than 1.5 dB: 0 of 9; anywhere else 0 % (packets in the air); lost: {'drops': 0, 'seq_gaps': 0, 'dev_gaps': 0, 'bad_len': 0}
+  5 us windows more than 1.5 dB off their piece, column 0, by time after a change: 5 to 20 us 0 %, 20 to 50 us 0 %, 50 to 100 us 0 %, 100 to 200 us 0 %, 200 to 400 us 0 %, 400 to 800 us 1 %, 800 to 1600 us 0 %, 1600 to 3200 us 0 %, 3200 to 6400 us 0 %
+all well
+
+## 2. rx_load.py --around 25
+18 streams; START 18, STOP 18, gain, begins anew 18, gain, goes on 18, retune 18, same chain, begins anew 18, to 100 us 18, to 50 us 18, to 500 us 18, to interrupts 18; longest wait for samples 3.3 ms
+all went on
+
+## 3. rx_load.py --us 0,100,0,50,0 --secs 2. The computer was busy with other work (410 % of a core with nothing received), so only the figures of the receive thread and the reader say something
+nothing received: 410 % of a core
+interrupts : load  499 % (receive thread  32, reader  19);  38902 reads/s; late    8 us, 99 %    15, at most    142; lost (0, 0, 0)
+every 100 us: load  452 % (receive thread  15, reader  11);  25119 reads/s; late   39 us, 99 %   101, at most    156; lost (0, 0, 0)
+interrupts : load  290 % (receive thread  34, reader  16);  38960 reads/s; late    9 us, 99 %    16, at most     83; lost (0, 0, 0)
+every  50 us: load  459 % (receive thread  16, reader  12);  25025 reads/s; late   18 us, 99 %    55, at most     76; lost (0, 0, 0)
+interrupts : load  495 % (receive thread  33, reader  20);  38962 reads/s; late    9 us, 99 %    16, at most    142; lost (0, 0, 0)
+
+## 4. 160 and 320 MS/s, one chain, 1.3 s each: what gets through with interrupts and by the clock (us). whole load: with whatever else the computer did then
+160 MS/s, interrupts: 370 MB/s, 58 % of the samples; 1129 gaps/s, lost on the way 0, 0, bad 0; whole load 95 %
+160 MS/s, 100: 370 MB/s, 58 % of the samples; 1130 gaps/s, lost on the way 0, 0, bad 0; whole load 52 %
+160 MS/s, interrupts: 370 MB/s, 58 % of the samples; 1130 gaps/s, lost on the way 0, 0, bad 0; whole load 102 %
+160 MS/s, 100: 370 MB/s, 58 % of the samples; 1130 gaps/s, lost on the way 0, 0, bad 0; whole load 67 %
+160 MS/s, 500: 370 MB/s, 58 % of the samples; 1130 gaps/s, lost on the way 0, 0, bad 0; whole load 62 %
+320 MS/s, interrupts: 367 MB/s, 29 % of the samples; 3735 gaps/s, lost on the way 0, 0, bad 0; whole load 92 %
+320 MS/s, 100: 367 MB/s, 29 % of the samples; 3735 gaps/s, lost on the way 0, 0, bad 0; whole load 45 %
+320 MS/s, interrupts: 367 MB/s, 29 % of the samples; 3735 gaps/s, lost on the way 0, 0, bad 0; whole load 101 %
+320 MS/s, 100: 367 MB/s, 29 % of the samples; 3735 gaps/s, lost on the way 0, 0, bad 0; whole load 48 %
+320 MS/s, 500: 367 MB/s, 29 % of the samples; 3735 gaps/s, lost on the way 0, 0, bad 0; whole load 65 %
+
+## 5. The library: wsdr_rxtest --rate 1, 0, 4 (40, 80, 5 MS/s) --gain 30 --gain-hop 20:100, 3 s each
+{"ev":"rxtest","banks":14636,"msps":39.95,"gens":1,"restarts":0,"drops":0,"gap_banks":0,"gap_events":0,"seq_bad":0,"stale":0,"stale_seen":0,"stalls":0,"rxdma_stalls":0,"rxdma_pulses":0,"gain_retries":0,"sink_mean_us":4.26,"sink_max_us":35.4,"stamp_err_max_us":64.8,"stamp_age_max_us":371.5,"state":"closed","gave_up":"none","error":"","last_fault":""}
+{"ev":"rxtest","banks":30026,"msps":79.90,"gens":1,"restarts":0,"drops":0,"gap_banks":0,"gap_events":0,"seq_bad":0,"stale":0,"stale_seen":0,"stalls":0,"rxdma_stalls":0,"rxdma_pulses":0,"gain_retries":0,"sink_mean_us":4.29,"sink_max_us":29.2,"stamp_err_max_us":28.0,"stamp_age_max_us":427.7,"state":"closed","gave_up":"none","error":"","last_fault":""}
+{"ev":"rxtest","banks":1851,"msps":4.99,"gens":1,"restarts":0,"drops":0,"gap_banks":0,"gap_events":0,"seq_bad":0,"stale":0,"stale_seen":0,"stalls":0,"rxdma_stalls":0,"rxdma_pulses":0,"gain_retries":0,"sink_mean_us":6.28,"sink_max_us":32.0,"stamp_err_max_us":31.0,"stamp_age_max_us":332.1,"state":"closed","gave_up":"none","error":"","last_fault":""}
+
+## 6. The library at 160 MS/s: --rate -1 --gapped, 4 s each, by turns (stamp_age_max_us: how old the stamp of a piece was at most when it was handed out; an error of the stamps isn't measured there)
+sdr_poll_us 100: {"ev":"rxtest","banks":45011,"msps":92.17,"gens":1,"restarts":0,"drops":0,"gap_banks":0,"gap_events":0,"seq_bad":0,"stale":0,"stale_seen":0,"stalls":0,"rxdma_stalls":0,"rxdma_pulses":0,"gain_retries":0,"sink_mean_us":1.14,"sink_max_us":29.5,"stamp_err_max_us":0.0,"stamp_age_max_us":443.5,"state":"closed","gave_up":"none","error":"","last_fault":""}
+sdr_poll_us 0: {"ev":"rxtest","banks":45188,"msps":92.54,"gens":1,"restarts":0,"drops":0,"gap_banks":0,"gap_events":0,"seq_bad":0,"stale":0,"stale_seen":0,"stalls":0,"rxdma_stalls":0,"rxdma_pulses":0,"gain_retries":0,"sink_mean_us":1.33,"sink_max_us":35.1,"stamp_err_max_us":0.0,"stamp_age_max_us":359.8,"state":"closed","gave_up":"none","error":"","last_fault":""}
+sdr_poll_us 100: {"ev":"rxtest","banks":45150,"msps":92.46,"gens":1,"restarts":0,"drops":0,"gap_banks":0,"gap_events":0,"seq_bad":0,"stale":0,"stale_seen":0,"stalls":0,"rxdma_stalls":0,"rxdma_pulses":0,"gain_retries":0,"sink_mean_us":1.44,"sink_max_us":34.2,"stamp_err_max_us":0.0,"stamp_age_max_us":447.3,"state":"closed","gave_up":"none","error":"","last_fault":""}
+
+## 7. SoapySDR: 14 gain changes in each running stream (30 and 20 dB by turns, both channels), stamps against the samples between them
+40.0 MS/s: 14 gain changes, 0.991 of the samples, 0 overflows, 0 other; stamps off by at most 5 us; level (median, RMS) at 30 / 20 dB: [61.1, 67.3] / [27.0, 28.2]: ok
+10.0 MS/s: 14 gain changes, 0.991 of the samples, 0 overflows, 0 other; stamps off by at most 7 us; level (median, RMS) at 30 / 20 dB: [30.8, 32.9] / [13.7, 13.9]: ok
+2.5 MS/s: 14 gain changes, 0.991 of the samples, 0 overflows, 0 other; stamps off by at most 10 us; level (median, RMS) at 30 / 20 dB: [14.8, 13.2] / [7.8, 5.7]: ok
+
+## 8. SoapySDR: tools/soapy_time.py --rate 40e6 --channels 0,1
+40.0 MS/s; getHardwareTime: True, -4 us from the system clock
+14215 reads, 0 without a stamp, 0 overflows; between stamps: median 0.24 us off, largest 57.0 us
+jumps: [(np.float64(1.51), '44.1 ms')] retuned at 1.466 s; backwards: 0
+a read's end lay 67 us (least) to 167 us (median) before it was handed out
+ok
+
+## 9. SoapySDR: tools/soapy_check.py --rate 10e6 and 40e6 --seconds 2 --channels 0,1. A retune takes the samples of about 45 ms, as before
+10 MS/s: {"samples": 19660800, "seconds": 2.0, "first_sample_s": 0.035, "rate_avg": 10004796, "overflows": 0, "timeouts": 0, "errors": 0}
+10 MS/s:   t= 2.00s freq +20 MHz (samples so far 19963904)
+10 MS/s:   t= 4.00s freq back (samples so far 39534592)
+10 MS/s:   t= 6.00s gain 20 dB (samples so far 59097088)
+10 MS/s: {"samples": 79101952, "seconds": 8.001, "first_sample_s": 0.005, "rate_avg": 9892570, "overflows": 0, "timeouts": 0, "errors": 0}
+10 MS/s: {"samples": 29671424, "seconds": 3.001, "first_sample_s": 0.034, "rate_avg": 10002770, "overflows": 0, "timeouts": 0, "errors": 0}
+40 MS/s: {"samples": 78635008, "seconds": 2.0, "first_sample_s": 0.035, "rate_avg": 40008650, "overflows": 0, "timeouts": 0, "errors": 0}
+40 MS/s:   t= 2.00s freq +20 MHz (samples so far 79847424)
+40 MS/s:   t= 4.00s freq back (samples so far 158105600)
+40 MS/s:   t= 6.00s gain 20 dB (samples so far 236371968)
+40 MS/s: {"samples": 316366848, "seconds": 8.0, "first_sample_s": 0.004, "rate_avg": 39565385, "overflows": 0, "timeouts": 0, "errors": 0}
+40 MS/s: {"samples": 118661120, "seconds": 3.0, "first_sample_s": 0.034, "rate_avg": 40004335, "overflows": 0, "timeouts": 0, "errors": 0}
