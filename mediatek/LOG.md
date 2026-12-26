@@ -337,3 +337,7 @@
 - After a review: never more often than every 20 us, interrupts where the kernel's timers go by its tick, `rx_load.py --around` for beginning, ending, retuning and gain changes by the clock (46 streams, nothing lost).
 - On an MT7922 as well, with the library and SoapySDR, and at 160 and 320 MS/s (`evidence/2026-12-26-mt7922-by-clock/`). `tools/soapy_check.py` and `tools/cu_live.py` of the library counted every read as an overflow since reads carry a
   time stamp: they took the error code SOAPY_SDR_OVERFLOW (-4) for a flag. Fixed; there were none.
+
+## 2026-12-26: Packets with a short delay
+
+- `MT7921_SDR_TX_LEAD`: a packet after a pause goes over the silence waiting in the card, not behind it: 0.5 instead of 2.6 ms from write() to the DAC on an MT7922, 0.36 instead of 3.3 on an MT7921. Off by default; without it the driver does what it did (compared in a simulation, 895 random settings).

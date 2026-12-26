@@ -1,0 +1,116 @@
+--- a/driver/sdr_stream.c
++++ b/driver/sdr_stream.c
+@@ -833,6 +833,48 @@
+ 	return rep + clamp_t(s64, ahead, 0, 4096);
+ }
+ 
++/* PROBE, for tests only: from write() to the DAC, 1/8 ms each */
++static struct { u32 n, over; u64 sum, max; u32 hist[64]; } sdr_txs_delay;
++static u64 sdr_txs_wrote, sdr_txs_wrote_at;
++static int sdr_txs_delay_show(char *buf, const struct kernel_param *kp)
++{
++	int i, n = scnprintf(buf, PAGE_SIZE, "%u %u %llu %llu", sdr_txs_delay.n, sdr_txs_delay.over, sdr_txs_delay.sum, sdr_txs_delay.max);
++
++	for (i = 0; i < 64; i++)
++		n += scnprintf(buf + n, PAGE_SIZE - n, " %u", sdr_txs_delay.hist[i]);
++	return n + scnprintf(buf + n, PAGE_SIZE - n, "\n");
++}
++static const struct kernel_param_ops sdr_txs_delay_ops = { .get = sdr_txs_delay_show };
++module_param_cb(sdr_tx_delay, &sdr_txs_delay_ops, NULL, 0444);
++static void sdr_txs_note(u64 tail, u32 level, bool over)
++{
++	u64 d;
++
++	if (READ_ONCE(sdr_txs_wrote_at) != tail)
++		return;
++	d = ktime_get_raw_ns() - READ_ONCE(sdr_txs_wrote) + div_u64((u64)level * sdr_txs.period * 125, 4096);
++	sdr_txs_delay.n++;
++	sdr_txs_delay.over += over;
++	sdr_txs_delay.sum += d;
++	sdr_txs_delay.max = max(sdr_txs_delay.max, d);
++	sdr_txs_delay.hist[min_t(u64, div_u64(d, 125000), 63)]++;
++}
++/* PROBE: how much longer than its transfer a write over silence took, from the look at the position on: 25 us each; and by CPU those longer than the lead */
++static struct { u32 n, late, hist[40], cpu[32], late_cpu[32]; u64 max; } sdr_txs_hold;
++static int sdr_txs_hold_show(char *buf, const struct kernel_param *kp)
++{
++	int i, n = scnprintf(buf, PAGE_SIZE, "%u over silence, %u later than the lead, most %llu us; by 25 us:", sdr_txs_hold.n, sdr_txs_hold.late, sdr_txs_hold.max / 1000);
++
++	for (i = 0; i < 40; i++)
++		n += scnprintf(buf + n, PAGE_SIZE - n, " %u", sdr_txs_hold.hist[i]);
++	n += scnprintf(buf + n, PAGE_SIZE - n, "; cpu all/late:");
++	for (i = 0; i < 32; i++)
++		if (sdr_txs_hold.cpu[i])
++			n += scnprintf(buf + n, PAGE_SIZE - n, " %d:%u/%u", i, sdr_txs_hold.cpu[i], sdr_txs_hold.late_cpu[i]);
++	return n + scnprintf(buf + n, PAGE_SIZE - n, "\n");
++}
++static const struct kernel_param_ops sdr_txs_hold_ops = { .get = sdr_txs_hold_show };
++module_param_cb(sdr_tx_hold, &sdr_txs_hold_ops, NULL, 0444);
+ static DECLARE_WAIT_QUEUE_HEAD(sdr_txs_feed);	/* the thread, with nothing to send */
+ 
+ /* With TX_LEAD: where in the ring the next samples go, of WAITING, while the program plays the word PLAYED and everything from REAL to FED is silence. The program
+@@ -863,6 +905,7 @@
+ 	u32 torn = 0, sum = sdr_dplay_words * null, quiet = 0, end = 0, stop, level, n, i, pos, tag, w;
+ 	u64 fed = sdr_dplay_words, tail = 0, real = 0, at;	/* REAL: behind the last sample written */
+ 	u32 lead, len, waiting, rest = 0;
++	u64 look;
+ 	bool inside = false;	/* of a write(), REST before it changed */
+ 	unsigned long limit = jiffies + 2 * HZ, idle = jiffies + SDR_TXS_IDLE;	/* (a ring lasts 0.5 s at most) */
+ 	struct sdr_txs_pos where = {};
+@@ -876,6 +919,7 @@
+ 			WRITE_ONCE(s->dead, true);
+ 			break;
+ 		}
++		look = ktime_get_raw_ns();
+ 		level = (u32)fed - sdr_txs_played(&where, mt76_rr(dev, mb + 48));
+ 		stop = smp_load_acquire(&sdr_txs.stop);	/* before the head, which stays where it is after that */
+ 		waiting = smp_load_acquire(&sdr_txs.head) - tail;
+@@ -900,6 +944,8 @@
+ 			end = 1;
+ 			continue;
+ 		}
++		if (n && at > real)
++			sdr_txs_note(tail, level - (u32)(fed - at), at < fed);
+ 		tag = div_u64_rem(at, sdr_dplay_words, &pos) & 1 ? SDR_DPLAY_TAG : 0;
+ 		len = sdr_dplay_arm;
+ 		if (at < fed) {
+@@ -921,6 +967,19 @@
+ 			continue;
+ 		}
+ 		limit = jiffies + 2 * HZ;
++		if (at < fed && at - (fed - level) >= lead) {
++			s64 h = ktime_get_raw_ns() - look - len * 100ll;	/* 800 ns a message of 8 */
++			int c = raw_smp_processor_id() % 32;
++			bool late = h > (s64)div_u64((at - (fed - level)) * sdr_txs.period * 125, 4096);
++
++			h = max(h, 0);
++			sdr_txs_hold.n++;
++			sdr_txs_hold.late += late;
++			sdr_txs_hold.hist[min_t(u64, div_u64(h, 25000), 39)]++;
++			sdr_txs_hold.cpu[c]++;
++			sdr_txs_hold.late_cpu[c] += late;
++			sdr_txs_hold.max = max_t(u64, sdr_txs_hold.max, h);
++		}
+ 		if (n) {
+ 			if (tail && at > real) {
+ 				r->gaps++;
+@@ -971,6 +1030,8 @@
+ 	if (IS_ERR(t))
+ 		return PTR_ERR(t);
+ 	memset(&sdr_txs, 0, sizeof(sdr_txs));
++	memset(&sdr_txs_delay, 0, sizeof(sdr_txs_delay));
++	sdr_txs_wrote_at = ~0ull;
+ 	sdr_txs.period = period;
+ 	sdr_txs.fill = sdr_txs_fill(rate);
+ 	cpumask_copy(&sdr_txs.cpus, current->cpus_ptr);
+@@ -1054,6 +1115,10 @@
+ 			    copy_from_user(sdr_txs_fifo, ub + done + first * 4, (n - first) * 4)) {
+ 				ret = -EFAULT;
+ 			} else {
++				if (sdr_txs.head == READ_ONCE(sdr_txs.tail)) {
++					WRITE_ONCE(sdr_txs_wrote, ktime_get_raw_ns());
++					WRITE_ONCE(sdr_txs_wrote_at, sdr_txs.head);
++				}
+ 				smp_store_release(&sdr_txs.head, sdr_txs.head + n);
+ 				wake_up(&sdr_txs_feed);
+ 				done += n * 4;

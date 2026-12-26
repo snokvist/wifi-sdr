@@ -161,6 +161,16 @@ card's data RAM (24576 words, on the MT7921 20480: its data RAM ends earlier), w
 lap's parity, so the program sees at each block of 4096 whether the next words are there. If not, it switches the transmitter off and ends: that is also
 what happens when the thread or the PC stops. It also ends once it is 33 ms behind (end 3). Every 10 ms the thread looks at the A-die's `0x1a4` whether the PHY has switched the transmitter off by itself (end 7).
 
+### Packets without the wait (`MT7921_SDR_TX_LEAD`, `sdr_txs_place()`)
+
+The full ring protects against a held-up thread, but a packet written after a pause waits behind all the silence in it: about 3 ms at 7.5 MS/s. The program reads a word only when it plays it; its look a block ahead is for the lap's parity,
+which silence and samples share. So with `TX_LEAD` the thread writes the packet over the silence, that many samples behind the one being played, and the ring stays as full as it was. Four rules:
+
+- The place comes from the clock, as below. The words have to be there in time: a thread held up for longer than the lead is too late, the beginning of the packet goes out as silence, and the sum at the end of the stream shows it.
+- What goes over silence is sent twice, and meanwhile nothing is added at the ring's end. So at most as much at a time as leaves all but 7680 words of the fill; a longer packet, or many waiting, begins further behind.
+- Silence no longer delays anything, so the ring is kept full, not two or three chunks below.
+- What waited when the place was chosen goes there in one piece. What was written since gets a place of its own, so packets that never stop can't use up the ring.
+
 ### Feeding the card
 
 A chunk goes to the card in messages of 8 words. The thread queues 60 of them with one doorbell, sleeps until the next group is due by a fixed schedule and goes on (`sdr_pda_feed()`), so it needs about a fifth of a CPU instead of 80 to 90 %. Each message is two buffers of 4 words: with one the card at times moves several in a row, which holds up a sample by up to a whole period at 7.5 MS/s. A message takes the card 750 to 800 ns:
