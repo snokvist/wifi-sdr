@@ -646,5 +646,5 @@ loss is reported and the stream restarts once.
 - Not tried: the chip's own packer (0x800210b8 bit 17, one sample in four, as BirriaSDR uses it): it would save bus and CPU as well.
 
 ## 2026-12-26 — Transmitting at 5180, 5200, 5220 and 5240 MHz
-- Both MediaTek cards, with the kernel module of mt-wifi-sdr branch `tx-5g-low` or later; an older one refuses them. On air as one tone a channel at the lowest power, measured in mt-wifi-sdr (`evidence/2026-12-26-tx-5g-low/`).
+- Both MediaTek cards, with the kernel module of mt-wifi-sdr 72c8d61 or later; an older one refuses them. On air as one tone a channel at the lowest power, measured in mt-wifi-sdr (`evidence/2026-12-26-tx-5g-low/`).
 - Through the Soapy module on the MT7921 with the transmitter off: all five channels without a gap or a late refill, others refused, 5745 MHz still the default.
