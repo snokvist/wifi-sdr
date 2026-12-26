@@ -1,0 +1,90 @@
+# The link program on the air for the first time, 2026-12-26, with the owner's OK: one run of 60 s, at close range (distance not measured). End a: MT7922 in a desktop computer, 5825 MHz, lowest strength, carrier corrected by tx_null.py;
+# end b: MT7921 with an Intel J4125, 5745 MHz, strength 80. An RTL8812BU hears at each end. wifi5, 16-QAM 3/4, reports in QPSK 1/2. Both cards: no sample late in any of their 6 streams (the driver's log; below only the last 5 of each).
+
+## 1. On the air
+ping alone, 80 in 4 s: 79 back; 7.242 / 7.499 / 7.990 ms (least, mean, most)
+1 Mbit/s of UDP both ways for 5 s: a to b 0 of 446 lost, b to a 3 of 446; ping beside it 90 of 90, 7.036 / 8.057 / 20.351 ms
+4 Mbit/s both ways for 5 s: a to b 0 of 1785 lost, b to a 8 of 1785; ping beside it 90 of 90, 7.180 / 8.941 / 9.790 ms
+7 Mbit/s for 4 s, one way after the other: a to b 3 of 2500 lost (6.99 Mbit/s arrived), b to a 12 of 2500 (6.97)
+1 MB through ssh from a to b: right, 1454 ms with the login
+{"end": "the time is over", "seconds": 60.3, "out": 6848, "out bytes": 7828043, "in": 6489, "lost": 29, "tuned": 5, "in bytes": 6773518, "dropped": 12, "damaged": 23, "lo_ppm": -3.09, "streams": [{"samples": 27036573, "end": 1, "gaps": 2679, "late": 0, "ring_low": 14114}, {"samples": 27840916, "end": 1, "gaps": 1822, "late": 0, "ring_low": 13393}, {"samples": 8758396, "end": 1, "gaps": 209, "late": 0, "ring_low": 16790}, {"samples": 800020, "end": 1, "gaps": 259, "late": 0, "ring_low": 16164}, {"samples": 913869, "end": 1, "gaps": 296, "late": 0, "ring_low": 16081}]}
+{"end": "the time is over", "seconds": 60.1, "in": 6737, "out": 6529, "lost": 100, "in bytes": 7821105, "out bytes": 6806582, "tuned": 4, "begun anew": 1, "dropped": 0, "damaged": 3, "lo_ppm": 6.49, "streams": [{"samples": 1821767, "end": 1, "gaps": 426, "late": 0, "ring_low": 16384}, {"samples": 16972474, "end": 1, "gaps": 2199, "late": 0, "ring_low": 16384}, {"samples": 21012753, "end": 1, "gaps": 3028, "late": 0, "ring_low": 16384}, {"samples": 1159640, "end": 1, "gaps": 529, "late": 0, "ring_low": 16384}, {"samples": 277876, "end": 1, "gaps": 126, "late": 0, "ring_low": 16384}]}
+
+each second: packets heard, lost before them, T: the card tuned anew, N: transmitter begun anew, kHz beside the channel, error vector of the OTHER end's packets here, dB
+  s | a: in lost T  kHz evm | b: in lost TN kHz evm
+  1 |   10   2 T  -18.3      |   26   0 T-   37.2  -50
+  2 |   25   0 -  -17.4  -39 |   27   0 --   37.6  -52
+  3 |   25   0 -  -16.8  -38 |   25   0 --   38.2  -52
+  4 |   33   0 -  -16.8  -39 |   38   0 --   39.1  -52
+  5 |   39   0 -  -17.0  -39 |   44   0 --   40.3  -53
+  6 |   39   1 -  -17.3  -40 |   40   0 --   41.5  -53
+  7 |   40   0 -  -17.8  -39 |   41   0 --   42.7  -53
+  8 |   48   0 -  -18.4  -39 |   87   0 --   43.9  -51
+  9 |  110   1 -  -19.0  -41 |  111   0 --   44.9  -49
+ 10 |  112   0 -  -19.6  -41 |  111   0 T-   45.9  -48
+ 11 |  111   0 -  -20.2  -40 |  111   0 --   46.9  -49
+ 12 |  112   0 -  -20.8  -41 |  108   0 --   47.6  -50
+ 13 |   82   2 -  -21.1  -39 |   49   0 --   48.1  -50
+ 14 |  183   0 -  -21.9  -40 |  366   0 --   49.0  -49
+ 15 |  377   2 -  -22.6  -40 |  379   0 --   49.6  -50
+ 16 |  379   0 -  -23.4  -39 |  379   0 --   50.2  -48
+ 17 |  377   3 -  -24.2  -40 |  380   0 --   50.8  -48
+ 18 |  372   1 -  -25.1  -39 |  369   0 --   51.5  -48
+ 19 |  214   2 -  -25.8  -41 |  207   0 --   52.1  -48
+ 20 |   25   0 T  -26.9  -40 |  631   3 --   52.7  -48
+ 21 |   25   0 -  -27.7  -36 |  627   0 --   53.3  -49
+ 22 |   24   0 -  -28.6  -37 |  628   0 T-   53.9  -49
+ 23 |   25   0 -  -29.6  -38 |  449   0 --   54.5  -48
+ 24 |  270   2 -  -30.5  -42 |   24   0 --   54.9  -52
+ 25 |  624   4 -  -31.5  -42 |   25   0 --   55.3  -52
+ 26 |  625   2 -  -32.4  -44 |   25   0 --   55.7  -51
+ 27 |  627   1 -  -33.3  -41 |   25   0 --   56.1  -52
+ 28 |  380   3 -  -34.2  -41 |   37   0 --   56.4  -53
+ 29 |  284   1 T  -35.2  -38 |  616   0 --   56.8  -50
+ 30 |  149   0 -  -35.8  -38 |  110   0 --   57.1  -50
+ 31 |   25   0 -  -37.0  -42 |   25   0 --   57.5  -52
+ 32 |   25   0 -  -37.9  -37 |   24   0 --   57.8  -52
+ 33 |   25   0 -  -38.8  -18 |   25   0 --   58.0  -52
+ 34 |   22   2 -  -39.7  -26 |   23   2 -N   58.4  -52
+ 35 |   25   0 -  -40.5  -36 |   21   4 --   58.4  -41
+ 36 |   25   0 -  -41.4  -36 |   15  10 --   58.8  -41
+ 37 |   25   0 -  -41.7  -35 |   15  10 --   59.0  -42
+ 38 |   25   0 T  -42.7  -37 |   14   9 --   59.2  -43
+ 39 |   24   0 -  -43.6  -37 |   17   5 --   59.4  -48
+ 40 |   25   0 -  -44.7  -38 |   16   8 --   59.5  -33
+ 41 |   25   0 -  -45.3  -36 |   14  16 --   59.8  -38
+ 42 |   25   0 -  -46.1  -33 |   18   4 --   60.0  -46
+ 43 |   25   0 -  -46.9  -34 |   16   9 --   60.1  -44
+ 44 |   25   0 -  -48.0  -40 |   10  13 --   60.2  -48
+ 45 |   25   0 -  -48.6  -39 |   23   7 --   60.4  -48
+ 46 |   25   0 -  -49.3  -39 |   24   0 --   60.6  -51
+ 47 |   24   0 -  -50.1  -36 |   25   0 --   60.7  -52
+ 48 |   25   0 -  -50.5  -40 |   25   0 --   60.9  -51
+ 49 |   25   0 T  -51.3  -38 |   25   0 --   60.9  -51
+ 50 |   25   0 -  -51.9  -38 |   25   0 --   61.0  -51
+ 51 |   25   0 -  -52.7  -36 |   24   0 --   61.1  -49
+ 52 |   25   0 -  -53.3  -41 |   25   0 --   61.3  -52
+ 53 |   25   0 -  -54.0  -39 |   25   0 --   61.4  -51
+ 54 |   24   0 -  -54.7  -39 |   25   0 --   61.4  -51
+ 55 |   25   0 -  -55.5  -36 |   25   0 T-   61.6  -51
+ 56 |   25   0 -  -56.1  -40 |   25   0 --   61.6  -51
+ 57 |   24   0 -  -56.7  -39 |   25   0 --   61.7  -50
+ 58 |   25   0 -  -57.3  -39 |   25   0 --   61.9  -51
+ 59 |   25   0 -  -58.0  -39 |   25   0 --   61.9  -53
+From 34 to 45 s, after the tests, with 25 packets a second on the way, b lost 97 of a's packets, and at the beginning of it a heard b poorly too. At 34 s the program started b's transmitter anew (N), because a had heard b poorly since 33 s (-18, -26 dB). b's losses begin in that second, and end at 45 s without any new start or tuning. Not known what it was: this new start, or somebody else in the air, or both.
+
+## 2. The rehearsal before it: the same with both cards' transmitters off, packets by cable, a made-up drift of 35 and -50 kHz, both receivers running: nothing lost
+{"end": "the time is over", "seconds": 45.2, "out": 6473, "out bytes": 7828532, "in": 6171, "lost": 0, "in bytes": 6807206, "tuned": 1, "dropped": 23, "damaged": 0, "lo_ppm": 8.58, "streams": [{"samples": 51614, "end": 1, "gaps": 18, "late": 0, "ring_low": 16956}, {"samples": 64224047, "end": 1, "gaps": 5192, "late": 0, "ring_low": 15538}]}
+{"end": "the time is over", "seconds": 45.2, "in": 6473, "lost": 0, "in bytes": 7828532, "out": 6171, "out bytes": 6807206, "tuned": 1, "dropped": 0, "damaged": 0, "lo_ppm": -6.09, "streams": [{"samples": 13639, "end": 1, "gaps": 7, "late": 0, "ring_low": 16384}, {"samples": 40475910, "end": 1, "gaps": 5952, "late": 0, "ring_low": 16318}]}
+
+## 3. SoapySDR in both directions, transmitters off (not the link program): the card sends while the RTL8812BU receives, both through the module, in one program
+sends: MT7922  receives: RTL8822B
+sending 5.0 MS/s without a pause: 17500000 of 17500000 in 3.50 s, underflows 0, error 0, end 0; receiving 10.0 MS/s meanwhile: {"share": 1.0, "overflows": 0, "other": 0, "largest_jump_us": 27}: ok
+sending 5.0 MS/s packets with pauses: 17500000 of 17500000 in 4.38 s, underflows 0, error 0, end 0; receiving 10.0 MS/s meanwhile: {"share": 1.0, "overflows": 0, "other": 0, "largest_jump_us": 26}: ok
+sending 2.5 MS/s without a pause: 8750000 of 8750000 in 3.50 s, underflows 0, error 0, end 0; receiving 20.0 MS/s meanwhile: {"share": 1.0, "overflows": 0, "other": 0, "largest_jump_us": 26}: ok
+all ok
+sends: MT7921  receives: RTL8822B
+sending 5.0 MS/s without a pause: 17500000 of 17500000 in 3.53 s, underflows 0, error 0, end 0; receiving 10.0 MS/s meanwhile: {"share": 1.0, "overflows": 0, "other": 0, "largest_jump_us": 4}: ok
+sending 5.0 MS/s packets with pauses: 17500000 of 17500000 in 4.38 s, underflows 0, error 0, end 0; receiving 10.0 MS/s meanwhile: {"share": 1.0, "overflows": 0, "other": 0, "largest_jump_us": 8}: ok
+sending 2.5 MS/s without a pause: 8750000 of 8750000 in 3.55 s, underflows 0, error 0, end 0; receiving 20.0 MS/s meanwhile: {"share": 1.0, "overflows": 0, "other": 0, "largest_jump_us": 5}: ok
+all ok

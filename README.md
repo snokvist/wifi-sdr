@@ -9,7 +9,8 @@ ring in the chip's TX FIFO. The code here keeps that ring free-running and loads
 the chip's embedded CPU (RAM only). The program ships every 64 KiB ring bank to the host over the USB
 bulk-IN (C2H) path. On the host, the banks are reassembled, checked for gaps and staleness, and
 offered as an SDR stream. Chip bring-up (firmware, RF, tuning) comes from
-[devourer](https://github.com/OpenIPC/devourer), a userspace libusb driver. How the MediaTek cards do it: [mediatek/README.md](mediatek/README.md).
+[devourer](https://github.com/OpenIPC/devourer), a userspace libusb driver. How the MediaTek cards do it: [mediatek/README.md](mediatek/README.md). A two-way link
+made with both, as a network interface: [link/README.md](link/README.md).
 
 Status: **experimental, receive only**, plus two experimental transmitters: [analog video](#experimental-analog-video-tx)
 as a test source for the receive side, and any I/Q with the MediaTek cards. Every number here was measured on two bench units on one host.
