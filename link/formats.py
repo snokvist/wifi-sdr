@@ -72,15 +72,14 @@ class Rtl8812:
                 s._level('level' if e else 'damaged', l)
                 if e: on_packet(*e)
                 else: s.bad += 1
-            elif l.startswith(b'{"ev":"rx.frame"'): s._level('others', l)
             elif b'entering RX loop' in l: s.up.set()
 
     def _level(s, what, line):
         if m := re.search(rb'"rssi":\[(-?\d+)', line[:400]): s.lev.setdefault(what, []).append(int(m[1]))
 
     def levels(s):
-        """what the chip calls rssi: [number, median, highest] of our packets (level), of damaged ones (anybody's), of others', since the last time"""
-        l, s.lev = s.lev, {}; return {k: [len(v), sorted(v)[len(v) // 2], max(v)] for k, v in l.items()}
+        """what the chip calls rssi: [number, median, highest] of our packets (level) and of damaged ones, since the last time (rxdemo names only those with our sender's address)"""
+        l, s.lev = s.lev, {}; return {k: [len(v), sorted(v)[len(v) // 2], max(v)] for k, v in l.items() if v}
 
     def _messages(s):
         for l in s.p.stderr:
