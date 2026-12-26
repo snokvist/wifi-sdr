@@ -53,7 +53,7 @@
 //                another value before.
 //   MT7921       as the MT7922, without 6 GHz; gain 0..47.8 dB. Transmits at 5745 MHz (module with SDR_TX_MT7921=1), 50 kS/s to 3.95 MS/s, or
 //                5.85 with sdr_tx_fast; gain "TX" up to what SDR_TX_MT7921_POWER allows. Clean where a sample lasts a multiple of 8
-//                processor cycles (measured: 16/3, 8/3 and 4/3 MS/s): tx_convert=1 brings most rates up to exactly 16/3 with sdr_tx_fast, else 3.2 (not measured). Its leftover carrier is strong: put the offset between two crystals
+//                processor cycles (measured: 16/3, 8/3 and 4/3 MS/s): tx_convert=1 brings most rates up to exactly 16/3 with sdr_tx_fast, else 3.2 (8 dB noisier than 8/3). Its leftover carrier is strong: put the offset between two crystals
 //                into setFrequency (+-100 kHz, both cards), not into the samples
 //   time         readStream gives the capture time of its first sample (SOAPY_SDR_HAS_TIME): the system clock, ns since the Unix epoch, as
 //                getHardwareTime. Estimated from the arrival of the banks (receiver.h, CaptureClock): late by the fastest delivery, steady
@@ -285,7 +285,7 @@ public:
   std::string getHardwareKey() const override { return _caps.chip; } // RTL8822B / RTL8822C / RTL8822E / MT7922 / MT7921
   SoapySDR::Kwargs getHardwareInfo() const override {
     if (mt())
-      return {{"chip", _caps.chip}, {"link", link()}, {"path", "chain 0 (ch 0), chain 1 (ch 1); both at once at 40 MS/s only"}};
+      return {{"chip", _caps.chip}, {"link", link()}, {"path", "chain 0 (ch 0), chain 1 (ch 1); both at once up to 40 MS/s"}};
     return {{"chip", _caps.chip}, {"link", link()},
             {"path", std::string("A (ch 0), B (ch 1)") + (_caps.cu ? "" : "; B leads A by ~146 ns")},
             {"source", "LA ring, C2H bank streamer"}};
@@ -401,8 +401,11 @@ public:
         return SOAPY_SDR_STREAM_ERROR;
       chans = _stream->channels;
     }
-    if (mt()) // (at 80 MS/s the card streams one chain: the one asked for, chain 0 for both)
-      update([&](RxSettings &s) { s.chain = chans.size() == 1 && chans[0] == 1; });
+    if (mt()) // (at 80 MS/s the card streams one chain: the one asked for, chain 0 for both; below 40 MS/s one if one is enough)
+      update([&](RxSettings &s) {
+        s.chain = chans.size() == 1 && chans[0] == 1;
+        s.one_chain = chans.size() == 1;
+      });
     // 0.25 s at the fastest rate (USB 3: 1221 banks, 80 MB; USB 2: 153 banks)
     _ring.reset(static_cast<size_t>(std::ceil(Receiver::rate_of(_caps.min_rate_sel) / 4 / BankDsp::kN)));
     _dsp = std::make_unique<BankDsp>(chans);
@@ -702,6 +705,8 @@ public:
   }
   double getBandwidth(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX ? bandwidth_of(_rx.settings()) : _tx_rate.load(); }
   double bandwidth_of(const RxSettings &s) const {
+    if (mt() && s.rate_sel > 1) // made from 40 MS/s on the host (halve.h)
+      return 0.8 * Receiver::rate_of(s.rate_sel);
     const int w = Receiver::width_of(s, _caps.cu);
     // the band the filter passes (8812BU: the DFIR dfir_for writes; with the chip AGC a 40 MHz channel at
     // 20 MS/s keeps BW40 and folds)

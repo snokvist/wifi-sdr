@@ -63,7 +63,8 @@ struct RxSettings {
                         // once no change has come for kRecentreMs. For a client that drags the frequency
                         // (SoapySDR): each step across the 5 MHz raster otherwise ends the run. 0: always the
                         // nearest centre (shift at most 2.5 MHz). The band edge on the shifted side is aliased.
-  int chain = 0;        // MT7922, MT7921 at 80 and 160 MS/s, where one chain streams: 0 or 1, delivered as path A (BankMeta::chain)
+  int chain = 0;        // MT7922, MT7921 where one chain streams (80 and 160 MS/s; one_chain): 0 or 1, delivered as path A (BankMeta::chain)
+  bool one_chain = false; // MT7922, MT7921 below 40 MS/s: only the chain above, as path A (BankMeta::paths 1), for half the bus and CPU load
   int depth = 0;        // bulk-IN transfers kept queued (~16 kB each); 0: 256 at >= 20 MS/s and on the 8812CU,
                         // else 64; at most 1024. More rides out longer stalls of the stream thread on a busy
                         // host (a Quest 3S with every core loaded: 768, 31 ms at 40 MS/s, 12 MB). All adapters
@@ -81,14 +82,14 @@ struct RxCaps {
   double ship_us = 0;       // USB 2: the latest a bank of open()'s short gapped run finished shipping, from
                             // its due time (BankInfo::end_us; 0: not measured)
   int gapped_min_rate_sel = 6; // fastest rate in gapped mode (8812BU: 0; 8812CU: 1; MT7922: -1); 6 = none
-  int max_rate_sel = 5;     // slowest rate (MT7922, MT7921: 1)
+  int max_rate_sel = 5;     // slowest rate (MT7922, MT7921: 2 to 5 made on the host)
   int paths = 1;            // 2: path A and path B (kDmaBothPaths)
   double gain_max = 0, gain_step = 1;
   bool tx = false;          // Receiver::tx_start works (MT7922 or MT7921 whose module was loaded with transmit allowed)
   double tx_gain_max = 0;   // its gain_db goes from 0 to this
   double tx_rate_max = 0;   // MT7922: 5.85 MS/s, or 7.53 with the module's sdr_tx_fast (SDR_TX_FAST=1 tools/sdr-up.sh): cleaner as well; MT7921: 3.95 or 5.85
   double tx_rate_best = 0;  // where the signal is cleanest, for a client that can convert: MT7922 the highest (5.5 or 7.53); MT7921 a period of a
-                            // multiple of 8 of its processor's cycles: 16/3 MS/s (measured), or 3.2 (not measured) without sdr_tx_fast
+                            // multiple of 8 of its processor's cycles: 16/3 MS/s, or 3.2 without sdr_tx_fast (measured: 8 dB noisier than 8/3 with it)
   bool tx_rate_exact = false; // tx_rate_best counts only when met exactly
 };
 

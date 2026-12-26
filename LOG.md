@@ -629,9 +629,18 @@ loss is reported and the stream restarts once.
 - **Time:** `readStream` passes `BankMeta::t_utc` on as `timeNs`, `getHardwareTime` is the same clock. A read ends where samples are missing (retune, gain, rate, fault), so its stamp holds for all of it. `evidence/mt7921-soapy-tx/time.txt`: between the end
   of a read and the next stamp at most 23 us (8812BU), 8 us (MT7922, MT7921); a retune shows as a jump of 43 to 75 ms. How late the stamps are against the air (the fastest delivery) isn't measured.
 - **MT7921, transmit:** `Receiver::tx_start` and the Soapy module's TX channel take it when its module allows it. 5745 MHz only: nothing else was tried on air. `RxCaps::tx_rate_best` / `tx_rate_exact`: 5.333 MS/s (24 cycles of its processor), or 3.2 without
-  the overclock (40 cycles, not measured), met exactly by `TxShaper` (ratios up to 200, never down). On air 3 s: SNR 20.1 dB at the other end, with mt-wifi-sdr's own tools 19.9; no gap, no late sample.
+  the overclock (40 cycles: not clean, SNR 16.9 dB with packets 2.5 MHz wide, against 25.0 at 2.667 MS/s with the overclock), met exactly by `TxShaper` (ratios up to 200, never down). On air 3 s: SNR 20.1 dB at the other end, with mt-wifi-sdr's own tools 19.9; no gap, no late sample.
   Measured on 132 of the 240 packets: the evaluation leaves out the 100-byte ones in 16-QAM (too short for its burst detector), in both runs. SNR against the known samples; nothing was decoded.
 - Frequencies up to 100 kHz beside a transmit channel are taken, for the difference between two crystals (both cards; mt-wifi-sdr allows them since 3af380e, before that TX_START fails).
 - **Overflow where it is:** a bank the module's own ring had to drop is now counted in the next one's `BankMeta::gap`: the overflow comes when the reader reaches the hole and ends the read there. Before, it came about a ring (0.25 s) early and the samples were
   joined across the hole.
 - Not done: a transmit time, sending while receiving (the cards are deaf while they send).
+
+## 2026-12-26 — MT7922, MT7921: 20, 10, 5 and 2.5 MS/s
+- The card streams 40 MS/s, the Receiver filters and halves it (`src/halve.h`, half-band filters in SSE2 with a plain version for other processors): flat to 0.003 dB up to 0.40 of the new rate, from 0.60 on at least 70 dB down (`halve_test`). Time stamps
+  take the filters' delay off. The banks keep 12 bits. `RxCaps::max_rate_sel` is now 5, so a program that sets no rate gets the Soapy module's default of 2.5 MS/s instead of 40.
+- `RxSettings::one_chain`: only one chain, half the load.
+- MT7922: each rate 4 s without a loss, stamps at most 8 us off. MT7921 on a Celeron J4125, `evidence/mt7921-soapy-tx/rates.txt`; a first version with whole reads (1 MiB) as one block lost samples at 20 MS/s on two channels: now 32 KiB at a time.
+  With two channels the thread that does it still takes 90 to 97 % of a core there: no reserve.
+- On air: known 5 MHz packets at 20 MS/s through the MT7922, 132 of the 132 the evaluation can take (240 sent), SNR 10.8 dB; an 8812BU beside it, which hears them louder, 19.9.
+- Not tried: the chip's own packer (0x800210b8 bit 17, one sample in four, as BirriaSDR uses it): it would save bus and CPU as well.

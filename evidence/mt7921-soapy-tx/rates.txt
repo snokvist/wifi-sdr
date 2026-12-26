@@ -1,0 +1,10 @@
+# MT7921, Celeron J4125 (4 cores), a SoapySDR client that reads CF32 (cpu.py), 4 s each, 2026-12-26. Receive only. Whole machine: of 400 %
+40 MS/s, channels 0,1: 40.01 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 66+4, 49+46 ; whole machine 232 %
+20 MS/s, channels 0,1: 20.01 MS/s came, 0 overflows; threads: 73+24, 35+9 ; whole machine 213 %
+10 MS/s, channels 0,1: 10.00 MS/s came, 0 overflows; threads: 66+29, 17+2 ; whole machine 189 %
+2.5 MS/s, channels 0,1: 2.50 MS/s came, 0 overflows; threads: 59+30, 6+0 ; whole machine 175 %
+40 MS/s, channels 0: 40.01 MS/s came, 0 overflows; threads: 50+30, 48+8 ; whole machine 215 %
+20 MS/s, channels 0: 20.01 MS/s came, 0 overflows; threads: 40+17, 25+4 ; whole machine 118 %
+10 MS/s, channels 0: 10.00 MS/s came, 0 overflows; threads: 37+18, 12+2 ; whole machine 101 %
+10 MS/s, channels 1: 10.00 MS/s came, 0 overflows; threads: 37+18, 13+2 ; whole machine 101 %
+2.5 MS/s, channels 0: 2.50 MS/s came, 0 overflows; threads: 32+17, 3+1 ; whole machine 85 %

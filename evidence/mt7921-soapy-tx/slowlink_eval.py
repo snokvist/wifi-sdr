@@ -15,12 +15,12 @@ def grid(x, DIV_, n_sym): return np.fft.fft(x[:n_sym * 80].reshape(-1, 80)[:, 16
 def one(z, k, div):
     if k not in X: X[k] = mix7.make(0, k, 0.).astype(np.complex64)
     x = X[k]; y = resample_poly(z * np.exp(-2j * np.pi * 5e6 / FS * np.arange(len(z))), 1, 4 * div).astype(np.complex64); m = 1 << int(np.ceil(np.log2(len(x) + len(y)))); best = (0, 0, 0)
-    for khz in np.arange(-40, 41, 4) / div:          # the crystals' rest, coarse, by the preamble
+    for khz in np.arange(-88, 89, 4) / div:          # the crystals' rest, coarse, by the preamble
         q = x[250:570] * np.exp(2j * np.pi * khz * 1e3 / (5e6 / div) * np.arange(320)); c = abs(np.fft.ifft(np.fft.fft(y, m) * np.conj(np.fft.fft(q, m))))[:len(y)]; i = int(c.argmax())
         if c[i] > best[0]: best = (c[i], i, khz)
     _, at, khz = best; f = x[250:len(x) - 250]
     if at + len(f) > len(y): return None
-    y = y[at:at + len(f)]; g = y * np.conj(f); h = 64; s = g[:len(g) // h * h].reshape(-1, h).sum(1)
+    y = y[at:at + len(f)] * np.exp(-2j * np.pi * khz * 1e3 / (5e6 / div) * np.arange(len(f))); g = y * np.conj(f); h = 64; s = g[:len(g) // h * h].reshape(-1, h).sum(1)
     for _ in range(2): d = np.angle((s[1:] * np.conj(s[:-1])).sum()) / h; y = y * np.exp(-1j * d * np.arange(len(y))); g = y * np.conj(f); s = g[:len(g) // h * h].reshape(-1, h).sum(1)
     rho = abs(np.vdot(f, y)) / np.sqrt((abs(f) ** 2).sum() * (abs(y) ** 2).sum()); ns = (len(f) - 320) // 80; F, Y = grid(f[320:], div, ns), grid(y[320:], div, ns); car = np.r_[1:27, 38:64]; F, Y = F[:, car], Y[:, car]; c = np.where(car > 32, car - 64, car)
     for _ in range(3):          # one phase and one slope a symbol (clocks), one channel for the packet

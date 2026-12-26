@@ -21,8 +21,8 @@ The evidence is under [`evidence/`](evidence/), and the details are in [FINDINGS
 | RTL8812BU `0bda:b812` | RTL8822B (Jaguar2) | USB 3 | 2.5 – 40 MS/s | 80 MS/s | A + B |
 | RTL8812CU `0bda:c812` | RTL8822C (Jaguar3) | USB 2 only¹ | 2.5, 5 MS/s | up to 40 MS/s | A + B, coherent |
 | RTL8812EU `0bda:a81a` | RTL8822E (Jaguar3) | USB 2 | 2.5, 5 MS/s | up to 40 MS/s | A + B |
-| MT7922 `14c3:0616`⁴ | MT7922 | PCIe | 40 MS/s (A + B), 80 MS/s (A or B) | 160 MS/s (A or B) | A + B |
-| MT7921 `14c3:7961`⁵ | MT7921 | PCIe | 40 MS/s (A + B), 80 MS/s (A or B) | – | A + B |
+| MT7922 `14c3:0616`⁴ | MT7922 | PCIe | 2.5 – 20⁶ and 40 MS/s (A + B), 80 MS/s (A or B) | 160 MS/s (A or B) | A + B |
+| MT7921 `14c3:7961`⁵ | MT7921 | PCIe | 2.5 – 20⁶ and 40 MS/s (A + B), 80 MS/s (A or B) | – | A + B |
 
 ¹ The efuse on this 8812CU board disables USB 3.
 The 8812EU runs the 8822C code unchanged (same firmware entry stub, LA ring, C2H map and streamer; 20 s
@@ -46,6 +46,8 @@ directly over USB (`wsdr_probe`, `wsdr_tcp`) do not take it.
 80 MS/s on one run without a loss, on a Celeron J4125 too. The Soapy module needs more CPU: there its DC removal (on by default) left 37 of 40 MS/s on two
 channels and 43 of 80 on one; switched off (`setDCOffsetMode`), 80 MS/s still gave 78. At 40 MS/s strong signals from outside the 40 MHz fold in
 (LOG 2026-12-20).
+⁶ The MediaTek cards stream 40 MS/s or more; 20, 10, 5 and 2.5 MS/s are filtered and halved from 40 on the host (`src/halve.h`), good over 80 % of the rate. A program that needs one channel only (`RxSettings::one_chain`; a SoapySDR stream
+of one channel does it by itself) halves the bus and CPU load: on a Celeron J4125, a SoapySDR client included, 215 % of a core at 40 MS/s, 118 at 20, 101 at 10, 85 at 2.5; with both channels 232, 213, 189 and 175.
 
 Below 20 MS/s the 8812BU tunes a 10 MHz channel (10 MS/s) or a 5 MHz one (5 and 2.5 MS/s): the channel
 width is the anti-alias filter, 4.8 dB lower floor than the 20 MHz channel folded down (FINDINGS
@@ -111,7 +113,7 @@ mt-wifi-sdr's `tools/tx_null.py` has set, unless the program has set another val
 It needs an mt-wifi-sdr with `MT7921_SDR_TX_START`, whose kernel module allows only 2422, 2437, 2452, 5745, 5765, 5785, 5805 (the default) and 5825 MHz (older ones fewer), from the lowest power (the default) to 9.5 dB above it (measured at 5805 MHz, with full samples only to 6), and only when loaded with `SDR_TX=1 tools/sdr-up.sh`. For approved tests.
 
 The MT7921 transmits in the same way (`pid=0x7961`; mt-wifi-sdr 0244d67 or later, loaded with `SDR_TX=1 SDR_TX_MT7921=1`, for more than the lowest power `SDR_TX_MT7921_POWER=80`), here at 5745 MHz only, where it was tried: 50 kS/s to 3.95 MS/s, or 5.85 with
-`SDR_TX_FAST=1`. It is clean where a sample lasts a multiple of 8 of its processor's cycles (measured at 5.333, 2.667 and 1.333 MS/s): use `tx_convert=1`, which brings most rates up to exactly 5.333 MS/s, or to 3.2 without `SDR_TX_FAST=1` (that one isn't measured). Measured at the other end of a link: 20 dB SNR, as with mt-wifi-sdr's own tools (`evidence/mt7921-soapy-tx/`).
+`SDR_TX_FAST=1`. It is clean where a sample lasts a multiple of 8 of its processor's cycles (measured at 5.333, 2.667 and 1.333 MS/s): use `tx_convert=1`, which brings most rates up to exactly 5.333 MS/s, or to 3.2 without `SDR_TX_FAST=1`. Use the latter: 3.2 MS/s gave 17 dB SNR where 2.667 with it gave 25. Measured at the other end of a link: 20 dB SNR, as with mt-wifi-sdr's own tools (`evidence/mt7921-soapy-tx/`).
 Both cards take a frequency up to 100 kHz beside a channel: put the difference between two crystals there, not into the samples, or the leftover carrier lands on the signal.
 
 ## Front ends
