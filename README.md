@@ -107,7 +107,7 @@ packet receivers or as a `txdemo` test source. Of the Jaguar1 parts only the RTL
   `wsdr::request_usb3()`. wsdr-studio does it at Start. `request_usb2()` / `--to 2` switches back without a replug.
   `--force` is only for a chip that reads as if a switch had been tried already (`already_tried`).
 
-The Realtek chips have no arbitrary-IQ transmit path (see `notes/tx-feasibility.md`). The MT7922 can send any I/Q, continuously or as
+The Realtek chips have no arbitrary-IQ transmit path (see `notes/tx-feasibility.md`), but an RTL8812BU can send a rough copy of a signal a few MHz wide, up to about 3.4 ms at a time, hidden in the payload of Wi-Fi packets (`tools/shape_ht40.py`: SNR 9.5 dB at the other end). The MT7922 can send any I/Q, continuously or as
 packets with silence between them (`Receiver::tx_start`, and a TX channel in the Soapy module; `tools/soapy_tx.py`): 50 kS/s to 5.85 MS/s, or to 7.53
 with the chip's bus overclocked while transmitting (`SDR_TX_FAST=1 tools/sdr-up.sh`), which makes every rate cleaner.
 In SoapySDR and GNU Radio: stream argument `tx_convert=1` brings any signal to the highest rate (fewer and weaker copies beside it), the gain goes from -30 to 9.5 dB, and the DC offset takes the carrier off (0 leaves what
