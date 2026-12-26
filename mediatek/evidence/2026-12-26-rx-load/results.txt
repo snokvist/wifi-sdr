@@ -120,3 +120,8 @@ all well
 all went on
 3 streams; START 3, STOP 3, gain, begins anew 3, gain, goes on 3, retune 3, same chain, begins anew 3, to 100 us 3, to 50 us 3, to 500 us 3, to interrupts 3; longest wait for samples 0.9 ms
 all went on
+
+## 4. One stream of 600 s, same card and computer as above, receive only, 5700 MHz, both chains at 40 MS/s, by the clock (100 us), a gain change every 7 s (digital gain 0 and 5 by turns); a small reader made for it
+600 s, 192.0 GB, 0.99999 of the rate; 85 gain changes, 0 with limits out of order; limits against the time they were asked: -8.0 to -0.2 ms (the two clocks drift apart by 13 ppm: 8 ms in 600 s); lost (0, 0, 0, 0); longest read 0.9 ms
+whole load 46 % of a core
+kernel log: stream stopped (state 1): 23437207 packets, 0 device gaps, max backlog 4048, max poll 14 us, DMA err 0x0; host 23437207 packets, 0 seq gaps, 0 B dropped
