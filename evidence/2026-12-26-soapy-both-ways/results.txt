@@ -1,0 +1,38 @@
+# SoapySDR sending and receiving at once at both ends, 2026-12-26, 12 s on the air with the owner's OK, close range (soapy_air.py). a: MT7922, 5825 MHz, gain 0 (the lowest), carrier corrected by tx_null.py; b: MT7921 with an Intel J4125, 5745 MHz, gain 9.5 (strength 80),
+# no carrier correction. Each end records the other with an RTL8812BU at 5 MS/s through SoapySDR in the same program. 1200 packets each way, 802.11a at 5 MHz, 1500 bytes, one each 10 ms, three modulations by turns. The recordings (620 MB) are not kept here.
+
+sends: MT7922  receives: RTL8822B 0, 49.4, 0.95
+[INFO] wsdr: 90000000 of 90000000 samples passed to the card, 0 gaps
+RESULT {"side": "a", "sent": 60000000, "of": 60000000, "secs": 12.02, "underflows": 0, "error": 0, "end": 0, "received": {"n": 77635584, "over": 0, "other": 0, "jump_us": 26.702880859375}, "gains": [[0, 20], [32505856, 32], [52502528, 44]]}
+sends: MT7921  receives: RTL8822B 0, 49.4, 0.95
+[INFO] wsdr: 64000000 of 64000000 samples passed to the card, 0 gaps
+RESULT {"side": "b", "sent": 60000000, "of": 60000000, "secs": 12.08, "underflows": 0, "error": 0, "end": 0, "received": {"n": 77905920, "over": 0, "other": 0, "jump_us": 8.344650268554688}, "gains": [[0, 20], [32505856, 32], [52502528, 44]]}
+mt7921e 0000:03:00.0: sdr: tx stream stopped (end 1): 64000000 samples, 0 gaps, 0 late, ring low 16384
+
+## 1. Every packet against what was sent (quality.py; wifi_np.py is in ../mt7921-soapy-tx). Quality: signal to error, dB, after one channel for the packet and one phase and slope a symbol. "a heard" is a's signal, received at b
+a heard: 1200 packets found, from 1.76 to 13.75 s; carrier 24.6 dB below the packets, 24.6 to 30.6 kHz
+  receive gain about 20: 515 packets, level -19.6 dBFS, quality median 26.0 dB, worst 5 % 23.9; without the carrier 26.0, 23.9
+  receive gain about 32: 400 packets, level -11.3 dBFS, quality median 23.9 dB, worst 5 % 9.1; without the carrier 23.9, 9.1
+  receive gain about 44: 285 packets, level -5.4 dBFS, quality median 9.1 dB, worst 5 % 9.0; without the carrier 9.1, 9.0
+b heard: 1200 packets found, from 2.35 to 14.34 s; carrier 10.7 dB below the packets, -52.9 to -56.8 kHz
+  receive gain about 20: 456 packets, level -33.4 dBFS, quality median 17.2 dB, worst 5 % 17.0; without the carrier 17.2, 17.0
+  receive gain about 32: 400 packets, level -24.9 dBFS, quality median 17.6 dB, worst 5 % 17.3; without the carrier 17.6, 17.3
+  receive gain about 44: 344 packets, level -13.3 dBFS, quality median 17.6 dB, worst 5 % 17.2; without the carrier 17.6, 17.2
+
+## 2. What is in the pauses (noise.py)
+a's signal at b:
+before anybody sends: -55.3 dBFS in 4.1 MHz
+gain 20: packets -19.6, carrier in the pauses -44.2, everything else in the pauses -54.2 dBFS: packets are 34.6 dB above it
+gain 32: packets -11.3, carrier in the pauses -36.6, everything else in the pauses -45.8 dBFS: packets are 34.5 dB above it
+gain 44: packets -5.4, carrier in the pauses -24.5, everything else in the pauses -33.0 dBFS: packets are 27.7 dB above it
+b's signal at a:
+before anybody sends: -56.6 dBFS in 4.1 MHz
+gain 20: packets -33.4, carrier in the pauses -43.1, everything else in the pauses -53.6 dBFS: packets are 20.2 dB above it
+gain 32: packets -25.0, carrier in the pauses -35.8, everything else in the pauses -45.7 dBFS: packets are 20.7 dB above it
+gain 44: packets -13.5, carrier in the pauses -24.0, everything else in the pauses -34.2 dBFS: packets are 20.6 dB above it
+
+## 3. A software receiver (gr-ieee802-11), afterwards on the recordings
+As recorded: no packet of either end, though it reads the same packets made up with noise (80 of 80 at 25 dB). With the leftover carrier, measured in the pauses, taken away: 402 of a's 1200, 345 of b's (306 QPSK 1/2, 38 16-QAM 1/2, 1 16-QAM 3/4).
+
+What it shows: sending and receiving through the module at once works on both cards; all packets are in the recordings. a's 26 dB are at the lowest gain, 24 at 32; at 44 b's receiver was overdriven. b's signal is less good than a's: about 17.5 dB at every gain, with everything else in the pauses 20.5 dB below the packets, so about half of the
+error is noise and the rest is in the signal. (That noise is 3 dB above what was there before anybody sent: half of it came with the transmitters.) The figures use the known contents; a receiver that has only pilots and preamble gets 1 to 2 dB less. Why its level is lower (strength, antennas, path) was not looked at. The software receiver is not ready for such signals: a's are good enough for every modulation used. That the carrier in the pauses holds its packet search is inferred: it is what taking it away changed.
