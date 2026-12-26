@@ -602,3 +602,12 @@ loss is reported and the stream restarts once.
 - A review with a simulated card found a packet that stayed in the module after a short timeout, and one lost after 10 s of nothing: fixed, both in the tests now.
 - Sending (transmitter off) with the MT7922 and receiving 20 MS/s from two 8812BUs at the same time, in one program, 12 s: nothing lost (`duplex.py`).
 - GNU Radio 3.10's soapy sink drops the first tagged packet of a program before it reaches the module (it prints tPtG).
+
+## 2026-12-26 — devourer pin 14b1642
+
+- Seven upstream commits after 9e3b53a: #645, #646, #648 to #651, #655. For the chips here: the 8812BU's calibration waits for its synthesizer (#651)
+  and runs again on a band change (#650: about 60 ms more at USB 3 and 0.4 s at USB 2 here, 0.5 to 0.7 s at USB 3 on the maintainer's computer), a second bring-up on one object no longer aborts (#648).
+  #646 and #655 are about firmware commands, #645 about the 8812CU's transmit power, #649 is off unless asked for.
+- Built, `iqdsp_test`, `recording_test` and `txshape_test` pass. No adapter was used: still to be tried are a band change after
+  an I/Q stream, when the chip's own program is stopped (the calibration waits for a ready bit, 0x1703), and the stream's image rejection and
+  noise floor. An 80 MHz sweep over both bands now calibrates twice a pass.

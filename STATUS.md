@@ -1,6 +1,6 @@
 # STATUS
 
-_Last updated: 2026-12-25. What works, with rates and limits: the table in [README.md](README.md). Why: [FINDINGS.md](FINDINGS.md).
+_Last updated: 2026-12-26. What works, with rates and limits: the table in [README.md](README.md). Why: [FINDINGS.md](FINDINGS.md).
 What happened when: [LOG.md](LOG.md). The first two days' phase-by-phase record with its evidence: [REPORT.md](REPORT.md)._
 
 ## Where things stand
@@ -9,7 +9,7 @@ What happened when: [LOG.md](LOG.md). The first two days' phase-by-phase record 
   and as an rtl_tcp server (`wsdr_tcp`, USB 2 rates).
 - **Transmit:** any I/Q on the MT7922 only (`Receiver::tx_start`, the Soapy module's TX channel). The 8812BU sends analog FM video as
   a test source (`wsdr_vtx`). The Realtek chips have no path for arbitrary I/Q (`notes/tx-feasibility.md`).
-- **devourer** (chip bring-up) is the pinned submodule, at upstream's master of 2026-12-24 (9e3b53a).
+- **devourer** (chip bring-up) is the pinned submodule, at upstream's master of 2026-12-26 (14b1642).
 
 ## Bench (2026-12-25)
 | Adapter | USB id | Where | Link |
@@ -25,9 +25,9 @@ What happened when: [LOG.md](LOG.md). The first two days' phase-by-phase record 
 ## Open
 - **8812BU, calibration after a band change:** RX EVM on 5 GHz is 3 to 4 dB worse after a session opened on 2.4 GHz (two adapters, one model). Sending
   too, and sending on 2.4 GHz itself is 7 dB worse (measured on one of them). Most of it is a calibration that fails in every open on 2.4 GHz (fix:
-  OpenIPC/devourer#651, merged, not in the pin yet), the rest the other band's IQK (OpenIPC/devourer#650, open). It did not fail on a TP-Link T3U on
-  another computer. FINDINGS "The band of the bring-up". Until both are in the pin, open on 5 GHz.
-- **8812BU, USB 3:** no front end but wsdr-studio switches the adapter by itself. devourer gets an opt-in switch with OpenIPC/devourer#649.
+  OpenIPC/devourer#651), the rest the other band's IQK (OpenIPC/devourer#650). It did not fail on a TP-Link T3U on another computer. FINDINGS "The
+  band of the bring-up". Both fixes are in the pin since 2026-12-26; the I/Q stream with them is not measured yet.
+- **8812BU, USB 3:** no front end but wsdr-studio switches the adapter by itself. devourer has an opt-in switch (OpenIPC/devourer#649), not used here.
 - **The RX-DMA stall** on some USB 3 ports: recovered from, cause not known (FINDINGS "The RX-DMA stall").
 - **8812CU / 8812EU below 20 MHz:** devourer has 5 and 10 MHz widths for them, this repo does not use them (FINDINGS "Narrowband widths").
 - **Two adapters:** a cold-start crystal offset and two hosts are not measured ([NEEDS.md](NEEDS.md) N6).
