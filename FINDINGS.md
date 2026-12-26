@@ -530,11 +530,20 @@ family (mt7921-re; MtkWifiRev's nullcon 2026 talk lists "TX of raw I/Q" as futur
 
 ## Transmit channels, 2026-12-20 (`evidence/2026-12-20-tx-channels/`)
 
-- **5745, 5765, 5785, 5805 and 5825 MHz** may transmit; every other frequency was refused then (`chdry.txt`: 18 tried, transmitter off). No other change: TUNE sets the channel's A-die state as for receiving
+- **5745, 5765, 5785, 5805 and 5825 MHz** may transmit; every other frequency was refused then (5180 to 5240 MHz since: below) (`chdry.txt`: 18 tried, transmitter off). No other change: TUNE sets the channel's A-die state as for receiving
   (at 5825 bits [20:0] of port 1's `0xc04` / `0xc08` came from 5805 then; good on air. Since "The top of 5 GHz" they are the vendor's own).
 - **On air, 2 s each at the lowest power** (`chair.txt`, 5 MS/s, a tone and `bench.py` frames, driver with the TX filter change; without the filter only 5805 was sent): as good as 5805 on all. Level within 1.3 dB, SNR 23.8-24.9 dB, no wrong QPSK bit in ~245 frames a channel,
   image -43 dB, frequency +25.4 kHz against the receiver at first, +20.5 from the third on, quiet again after each. So the image correction found at 5805 fits; the carrier left over by its null is
   -28 to -35 dB, lowest at 5825. One position, one run.
+
+### 5180 to 5240 MHz, 2026-12-26 (`evidence/2026-12-26-tx-5g-low/`)
+
+- **5180, 5200, 5220 and 5240 MHz** may transmit too, on both cards. No other change: the A-die state of these channels was in the tables already.
+- **MT7922, one tone of 1.8 s a channel at the lowest power:** the 5805 MHz correction fits: carrier -38 to -41 dB, image -53 to -55 dB to a tone at 30 % of full scale; a new one would differ by at most 2 DAC steps and 0.002.
+- **MT7921, the same, tuned 50 kHz above the channel:** carrier -7 to -20 dB, image -33 dB. At 5745 MHz the same tone gave +2 and -35 dB and came in 8 to 14 dB weaker: on the new channels the carrier is better, the image 2 dB worse. The correction is the MT7922's; a Q gain about 4 to 5 % higher would suit
+  this MT7921 better. Its carrier moves by several dB within a second, so a null measured once doesn't hold (`tx_null.py`).
+- Weaker copies of the signal lie at multiples of the sample rate as on every channel: from 5240 MHz the second one can fall above 5250 MHz. Not measured there.
+- Not tried there: more power, a modulated signal, single bursts. 5250 to 5725 MHz (radar) stays refused.
 
 ### 2.4 GHz (`evidence/2026-12-20-tx-2g/`)
 

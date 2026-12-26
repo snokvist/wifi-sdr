@@ -5,7 +5,7 @@
 usage: sdr_tx.py FILE.cs16 RATE [SECONDS [GAIN [MHZ]]] [options]  from a file; without SECONDS its first 8 s
        ... | sdr_tx.py - RATE SECONDS [GAIN [MHZ]] [options]      from stdin: continuous if the samples keep coming, silence while there are
                                                                   none. SECONDS of samples at most; 0: until stdin or the file ends
-Samples: interleaved little-endian int16 I, Q; GAIN: 0 (default) to 80, 0.12 dB each; MHZ: 2422, 2437, 2452, 5745, 5765, 5785, 5805 (default) or 5825
+Samples: interleaved little-endian int16 I, Q; GAIN: 0 (default) to 80, 0.12 dB each; MHZ: 2422, 2437, 2452, 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805 (default) or 5825
 RATE: of the samples given. They are brought to up to 5.5 MS/s, or 7.53 if SDR mode is up with SDR_TX_FAST=1 as well (the chip's
 bus overclocked while transmitting; MT7921: 3.95 and 5.33), as the copies of the signal beside it are weaker and further away then. Signals up to
 84 % of RATE wide. Needs scipy.
