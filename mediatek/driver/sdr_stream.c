@@ -4,6 +4,7 @@
 
 #include <linux/debugfs.h>
 #include <linux/fs.h>
+#include <linux/hrtimer.h>
 #include <linux/kthread.h>
 #include <linux/pagemap.h>
 #include <linux/poll.h>
@@ -1427,6 +1428,37 @@ static char *sdr_mac = "";
 module_param(sdr_mac, charp, 0444);
 MODULE_PARM_DESC(sdr_mac, "SDR mode: the card's MAC address, set by tools/sdr-up.sh");
 
+/* A packet comes every 26 to 51 us while a stream runs, and an interrupt for each costs more than its samples do: the mask written off twice, the
+ * status read and written back, the mask on again, two softirqs. So then the ring is looked at by the clock instead, with its interrupt left off. */
+static unsigned int sdr_poll_us = 100;
+module_param(sdr_poll_us, uint, 0644);
+MODULE_PARM_DESC(sdr_poll_us, "while receiving, look for samples every so many us (at most 500) instead of at interrupts; 0: interrupts (default 100)");
+
+static struct hrtimer sdr_poll_timer;
+static struct mt76_driver_ops sdr_drv;			/* the driver's, but for rx_poll_complete */
+static void (*sdr_rx_complete)(struct mt76_dev *mdev, enum mt76_rxq_id q);
+
+static enum hrtimer_restart sdr_poll_tick(struct hrtimer *t)
+{
+	struct mt7921_sdr *s = sdr_svc;
+
+	if (s)
+		napi_schedule(&s->dev->mt76.napi[MT_RXQ_MCU]);
+	return HRTIMER_NORESTART;
+}
+
+/* The ring is empty. Its interrupt is off since the last one; the first look after the stream's end switches it on again. */
+static void sdr_poll_complete(struct mt76_dev *mdev, enum mt76_rxq_id q)
+{
+	struct mt7921_sdr *s = sdr_svc;
+	unsigned int us = READ_ONCE(sdr_poll_us);
+
+	if (q == MT_RXQ_MCU && us && s && smp_load_acquire(&s->streaming))
+		hrtimer_start(&sdr_poll_timer, us_to_ktime(min(us, 500u)), HRTIMER_MODE_REL);
+	else
+		sdr_rx_complete(mdev, q);
+}
+
 int sdr_service_setup(struct mt7921_sdr *s)
 {
 	struct mt7921_sdr_rx *r = &mt7921_sdr_rx_state;
@@ -1461,6 +1493,11 @@ int sdr_service_setup(struct mt7921_sdr *s)
 		if (s->dev->mt76.napi[i].thread)
 			sched_set_fifo(s->dev->mt76.napi[i].thread);
 	sdr_svc = s;
+	hrtimer_setup(&sdr_poll_timer, sdr_poll_tick, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	sdr_drv = *s->dev->mt76.drv;
+	sdr_rx_complete = sdr_drv.rx_poll_complete;
+	sdr_drv.rx_poll_complete = sdr_poll_complete;
+	smp_store_release(&s->dev->mt76.drv, &sdr_drv);
 	s->up = true;
 	sdr_dbg = debugfs_create_dir("mt7921_sdr", NULL);
 	debugfs_create_file("phy", 0600, sdr_dbg, s, &sdr_dbg_phy_fops);
@@ -1497,7 +1534,8 @@ void mt7921e_sdr_shutdown(struct mt792x_dev *dev)
 	smp_store_release(&s->streaming, false);	/* if the stop timed out: a waiting read() must return */
 	ring = r->ring;
 	WRITE_ONCE(r->ring, NULL);
-	msleep(50);		/* let a NAPI pass still copying a late event finish */
+	msleep(50);		/* let a NAPI pass still copying a late event finish, and the last look by the clock */
+	hrtimer_cancel(&sdr_poll_timer);
 	vfree(ring);
 	s->dead = false;	/* one more try: the program may have finished since */
 	sdr_undo_restore(s);
