@@ -113,11 +113,22 @@ void Receiver::mt_open(uint16_t pid) {
   _caps.gain_max = chip.gain_max();
   std::ifstream tx("/sys/module/mt7921e/parameters/sdr_tx");
   std::ifstream dry("/sys/kernel/debug/mt7921_sdr/tx_dry"); // (for root) tests with the transmitter off
-  _caps.tx = pid == kPidMt7922 && (tx.get() == 'Y' || dry.get() == 'Y'); // (the MT7921's module refuses it whatever the parameter says)
+  const bool mt21 = pid == kPidMt7921;
+  std::ifstream also("/sys/module/mt7921e/parameters/sdr_tx_mt7921"); // (SDR_TX_MT7921=1 tools/sdr-up.sh; an older module has none: it refuses)
+  const char also21 = static_cast<char>(also.get());
+  _caps.tx = (tx.get() == 'Y' && (!mt21 || also21 == 'Y')) || (dry.get() == 'Y' && (!mt21 || also.is_open()));
   std::ifstream fast("/sys/module/mt7921e/parameters/sdr_tx_fast");
-  _caps.tx_rate_max = !_caps.tx ? 0 : fast.get() == 'Y' ? 7.53e6 : 5.85e6;
+  const bool quick = fast.get() == 'Y';
+  _caps.tx_rate_max = !_caps.tx ? 0 : mt21 ? (quick ? 5.85e6 : 3.95e6) : quick ? 7.53e6 : 5.85e6;
+  _caps.tx_rate_best = !_caps.tx ? 0 : mt21 ? (quick ? 16e6 / 3 : 3.2e6) : quick ? 7.53e6 : 5.5e6; // (MT7921: 24 or 40 cycles at 128 MHz)
+  _caps.tx_rate_exact = mt21;
   const uint32_t lowest = 0;
   _caps.tx_gain_max = _caps.tx && ::ioctl(fd, MT7921_SDR_TX_GAIN, &lowest) == 0 ? kTxGainMax : 0; // (an older module: no gain)
+  if (mt21) { // as strong as the module was allowed to (SDR_TX_MT7921_POWER)
+    int most = 0;
+    std::ifstream("/sys/module/mt7921e/parameters/sdr_tx_mt7921_power") >> most;
+    _caps.tx_gain_max *= std::clamp(most, 0, kTxGainSteps) / static_cast<double>(kTxGainSteps);
+  }
   _hw_channel = 0;
   _gen = gen_max(); // (the first run is numbered above every earlier one)
   _open = true;
@@ -130,19 +141,21 @@ void Receiver::mt_open(uint16_t pid) {
 }
 
 std::vector<double> Receiver::tx_frequencies() const {
+  if (_caps.tx && _caps.pid == kPidMt7921)
+    return {5745e6}; // (the only one it was tried at on air)
   return _caps.tx ? std::vector<double>{2422e6, 2437e6, 2452e6, 5745e6, 5765e6, 5785e6, kTxHz, 5825e6} : std::vector<double>{};
 }
 
 void Receiver::tx_start(double rate, double gain_db, uint32_t ahead, double freq) {
   if (_mt_fd < 0 || !_caps.tx)
-    throw std::runtime_error("tx: transmit is not available (an MT7922 with transmit allowed: SDR_TX=1 tools/sdr-up.sh)");
+    throw std::runtime_error("tx: transmit is not available (an MT7922 with transmit allowed: SDR_TX=1 tools/sdr-up.sh, an MT7921: SDR_TX_MT7921=1 as well)");
   if (_active)
     throw std::runtime_error("tx: stop the receive stream first");
   if (!(rate >= kTxMinRate && rate <= _caps.tx_rate_max))
-    throw std::invalid_argument("tx: 50 kS/s to 5.85 MS/s, to 7.53 with SDR_TX_FAST=1 tools/sdr-up.sh");
+    throw std::invalid_argument("tx: 50 kS/s to " + std::to_string(_caps.tx_rate_max / 1e6).substr(0, 4) + " MS/s (more with SDR_TX_FAST=1 tools/sdr-up.sh)");
   const auto allowed = tx_frequencies();
-  if (std::find(allowed.begin(), allowed.end(), freq) == allowed.end())
-    throw std::invalid_argument("tx: 2422, 2437, 2452, 5745, 5765, 5785, 5805 or 5825 MHz");
+  if (std::none_of(allowed.begin(), allowed.end(), [&](double hz) { return std::abs(freq - hz) <= kTxOffHz; }))
+    throw std::invalid_argument(_caps.pid == kPidMt7921 ? "tx: 5745 MHz +-100 kHz" : "tx: 2422, 2437, 2452, 5745, 5765, 5785, 5805 or 5825 MHz, +-100 kHz");
   const uint64_t hz = static_cast<uint64_t>(freq);
   // (fmin / fmax: NaN is 0)
   const uint32_t gain = static_cast<uint32_t>(std::lround(std::fmin(std::fmax(gain_db, 0.0), _caps.tx_gain_max) / kTxGainMax * kTxGainSteps));
@@ -156,7 +169,7 @@ void Receiver::tx_start(double rate, double gain_db, uint32_t ahead, double freq
   if (::ioctl(_mt_fd, MT7921_SDR_TUNE, &hz) != 0 || (_caps.tx_gain_max > 0 && ::ioctl(_mt_fd, MT7921_SDR_TX_GAIN, &gain) != 0) ||
       (set && ::ioctl(_mt_fd, MT7921_SDR_TX_NULL, &null) != 0) || ::ioctl(_mt_fd, MT7921_SDR_TX_START, &r) != 0)
     throw std::runtime_error(std::string("tx: ") + (errno == ENOTTY   ? "this mt-wifi-sdr module has no transmit stream or no carrier correction yet"
-                                                 : errno == ERANGE ? "this mt-wifi-sdr module is too old for " + std::to_string(hz / 1000000) + " MHz"
+                                                 : errno == ERANGE ? "this mt-wifi-sdr module is too old for " + std::to_string(static_cast<double>(hz) / 1e6) + " MHz"
                                                                    : std::strerror(errno)));
 }
 

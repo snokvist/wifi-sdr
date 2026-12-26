@@ -42,7 +42,7 @@ a busy host also makes the card lose samples, and the Receiver restarts the stre
 The banks have the 8812BU's layout (chain 0 as path A, chain 1 as path B; where only one chain streams, at 80 and 160 MS/s, `RxSettings::chain`
 picks it and it comes as path A; a SoapySDR stream of channel 1 alone does that by itself); the tools that open adapters
 directly over USB (`wsdr_probe`, `wsdr_tcp`) do not take it.
-⁵ As the MT7922 (`--pid 0x7961`), on 2.4 and 5 GHz, receive only, up to 5945 MHz; mt-wifi-sdr as above; not in a PC that also has an MT7922. Through the Receiver 40 MS/s on both chains and
+⁵ As the MT7922 (`--pid 0x7961`), on 2.4 and 5 GHz, up to 5945 MHz; it transmits too (below); mt-wifi-sdr as above; not in a PC that also has an MT7922. Through the Receiver 40 MS/s on both chains and
 80 MS/s on one run without a loss, on a Celeron J4125 too. The Soapy module needs more CPU: there its DC removal (on by default) left 37 of 40 MS/s on two
 channels and 43 of 80 on one; switched off (`setDCOffsetMode`), 80 MS/s still gave 78. At 40 MS/s strong signals from outside the 40 MHz fold in
 (LOG 2026-12-20).
@@ -110,11 +110,16 @@ In SoapySDR and GNU Radio: stream argument `tx_convert=1` brings any signal to t
 mt-wifi-sdr's `tools/tx_null.py` has set, unless the program has set another value before). GNU Radio's sink drops the first tagged packet of a program: send one that doesn't matter first.
 It needs an mt-wifi-sdr with `MT7921_SDR_TX_START`, whose kernel module allows only 2422, 2437, 2452, 5745, 5765, 5785, 5805 (the default) and 5825 MHz (older ones fewer), from the lowest power (the default) to 9.5 dB above it (measured at 5805 MHz, with full samples only to 6), and only when loaded with `SDR_TX=1 tools/sdr-up.sh`. For approved tests.
 
+The MT7921 transmits in the same way (`pid=0x7961`; mt-wifi-sdr 0244d67 or later, loaded with `SDR_TX=1 SDR_TX_MT7921=1`, for more than the lowest power `SDR_TX_MT7921_POWER=80`), here at 5745 MHz only, where it was tried: 50 kS/s to 3.95 MS/s, or 5.85 with
+`SDR_TX_FAST=1`. It is clean only at exactly 3.2 or 5.333 MS/s: use `tx_convert=1`, which brings any common rate there. Measured at the other end of a link: 20 dB SNR, as with mt-wifi-sdr's own tools (`evidence/mt7921-soapy-tx/`).
+Both cards take a frequency up to 100 kHz beside a channel: put the difference between two crystals there, not into the samples, or the leftover carrier lands on the signal.
+
 ## Front ends
 
 - **SoapySDR module `wsdr`**: works with gqrx, SDR++ and GNU Radio, for every receiver above. It uses true
   5 GHz frequencies and outputs CS16 or CF32 at native LA rates with no resampling. It exposes two
-  channels (paths A and B).
+  channels (paths A and B). Every read carries the capture time of its first sample (`SOAPY_SDR_HAS_TIME`; the system clock, ns since the Unix epoch), estimated from the
+  arrival of the samples: steady to about 20 us within a run (`tools/soapy_time.py`), late by the fastest delivery. No timed commands.
 - **`wsdr_tcp`**: an rtl_tcp server for the 8812BU on USB 2. It resamples to any client rate.
 - **In a browser** ([web/](web/README.md)): the Receiver as WebAssembly over WebUSB, with a test page that
   streams and shows a spectrum, in Chrome or Edge with nothing installed. 40 MS/s on USB 3 drops about 0.04 % of the
