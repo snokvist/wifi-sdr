@@ -145,8 +145,8 @@ void Receiver::mt_open(uint16_t pid) {
 
 std::vector<double> Receiver::tx_frequencies() const {
   if (_caps.tx && _caps.pid == kPidMt7921)
-    return {5745e6}; // (the only one it was tried at on air)
-  return _caps.tx ? std::vector<double>{2422e6, 2437e6, 2452e6, 5745e6, 5765e6, 5785e6, kTxHz, 5825e6} : std::vector<double>{};
+    return {5745e6, 5180e6, 5200e6, 5220e6, 5240e6}; // (those it was tried at on air; the first one is the default)
+  return _caps.tx ? std::vector<double>{2422e6, 2437e6, 2452e6, 5180e6, 5200e6, 5220e6, 5240e6, 5745e6, 5765e6, 5785e6, kTxHz, 5825e6} : std::vector<double>{};
 }
 
 void Receiver::tx_start(double rate, double gain_db, uint32_t ahead, double freq) {
@@ -158,7 +158,7 @@ void Receiver::tx_start(double rate, double gain_db, uint32_t ahead, double freq
     throw std::invalid_argument("tx: 50 kS/s to " + std::to_string(_caps.tx_rate_max / 1e6).substr(0, 4) + " MS/s (more with SDR_TX_FAST=1 tools/sdr-up.sh)");
   const auto allowed = tx_frequencies();
   if (std::none_of(allowed.begin(), allowed.end(), [&](double hz) { return std::abs(freq - hz) <= kTxOffHz; }))
-    throw std::invalid_argument(_caps.pid == kPidMt7921 ? "tx: 5745 MHz +-100 kHz" : "tx: 2422, 2437, 2452, 5745, 5765, 5785, 5805 or 5825 MHz, +-100 kHz");
+    throw std::invalid_argument(_caps.pid == kPidMt7921 ? "tx: 5180, 5200, 5220, 5240 or 5745 MHz, +-100 kHz" : "tx: 2422, 2437, 2452, 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805 or 5825 MHz, +-100 kHz");
   const uint64_t hz = static_cast<uint64_t>(freq);
   // (fmin / fmax: NaN is 0)
   const uint32_t gain = static_cast<uint32_t>(std::lround(std::fmin(std::fmax(gain_db, 0.0), _caps.tx_gain_max) / kTxGainMax * kTxGainSteps));

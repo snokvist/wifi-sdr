@@ -281,7 +281,7 @@ public:
   long tx_write(const int16_t *iq, size_t n, long timeout_us);
   bool tx_ready(long timeout_us); // the next tx_write takes 131072 samples at once, or says that the stream has ended
   TxResult tx_stop(); // sends what is left first. A receive stream right after it begins 0.3 s later (the module waits)
-  static constexpr double kTxHz = 5805e6, kTxMinRate = 50e3, kTxOffHz = 100e3; // (kTxHz: the MT7922's default; the MT7921 has 5745 MHz only)
+  static constexpr double kTxHz = 5805e6, kTxMinRate = 50e3, kTxOffHz = 100e3; // (kTxHz: the MT7922's default; the MT7921's is 5745)
 
   void start(BankSink sink); // worker thread; no-op if running (after Lost/Error: a new worker)
   void stop();               // joins the worker
