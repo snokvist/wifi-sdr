@@ -5,12 +5,12 @@
     Format(rate, exact)                   rate: samples/s the sender's card can take at most, or with EXACT the only one it is clean at; .rate is what it gets
     .modulate(data, number, mode, khz)    -> int16 I, Q as bytes at .rate, turned by khz, with the pause that belongs after a packet
     .seconds(n, mode)                     time on the air of a packet of n bytes, its pause included
-    .receiver(options)                    -> an object with start(on_packet), stop(), dead() (why it can't go on, or None)
+    .receiver(options)                    -> an object with start(on_packet), stop(), dead() (why it can't go on, or None) and, if it likes, levels() (a dict for the log, once a second)
 
 on_packet(data, khz, quality): exactly the bytes given to modulate(), only if they are right; the sender's frequency error as heard and the quality (error vector, dB, lower is
 better; the link starts the transmitter anew while it stays above follow.POOR, so give None if yours means something else), or None where the receiver can't tell. It may come from
 another thread. Register a class in FORMATS and give its name with --format."""
-import ctypes as C, json, os, shutil, signal, subprocess, sys, threading
+import ctypes as C, json, os, re, shutil, signal, subprocess, sys, threading
 from fractions import Fraction
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,7 +57,7 @@ class Rtl8812:
     """devourer's rxdemo as the decoder; options: rxdemo (its path), usb ('bus-port'), rx_mhz"""
     UNIT = 78.125 / 128          # kHz a step of its frequency reading at 5 MHz width; good to +-78
 
-    def __init__(s, fmt, o): s.sa, s.o, s.p, s.bad, s.up, s.foreign = fmt.SA, o, None, 0, threading.Event(), 0; s.says = b''
+    def __init__(s, fmt, o): s.sa, s.o, s.p, s.bad, s.up, s.foreign = fmt.SA, o, None, 0, threading.Event(), 0; s.says = b''; s.lev = {}
 
     def start(s, on_packet):
         bus, port = s.o.usb.split('-', 1)
@@ -69,9 +69,18 @@ class Rtl8812:
     def _read(s, on_packet):
         for l in s.p.stdout:
             if l.startswith(b'{"ev":"rx.frame"') and (e := parse_frame(l, s.sa)) is not None:
+                s._level('level' if e else 'damaged', l)
                 if e: on_packet(*e)
                 else: s.bad += 1
+            elif l.startswith(b'{"ev":"rx.frame"'): s._level('others', l)
             elif b'entering RX loop' in l: s.up.set()
+
+    def _level(s, what, line):
+        if m := re.search(rb'"rssi":\[(-?\d+)', line[:400]): s.lev.setdefault(what, []).append(int(m[1]))
+
+    def levels(s):
+        """what the chip calls rssi: [number, median, highest] of our packets (level), of damaged ones (anybody's), of others', since the last time"""
+        l, s.lev = s.lev, {}; return {k: [len(v), sorted(v)[len(v) // 2], max(v)] for k, v in l.items()}
 
     def _messages(s):
         for l in s.p.stderr:

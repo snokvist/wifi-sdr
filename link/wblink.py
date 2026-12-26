@@ -97,6 +97,7 @@ class Link:
             if t - at >= 1:
                 with s.k: n = s.n.copy(); w, s.waits = sorted(s.waits), []; F = s.follow; x = dict(t=round(t - s.t0, 1), **{k: n[k] - was[k] for k in sorted(n) if n[k] != was[k]}, dropped=s.q.dropped - was['dropped'], shift=round(F.shift, 1), lo=round(F.lo, 1), heard=json.loads(s.report or '{}'))
                 if w: x['wait ms'] = [round(1e3 * w[int(q * (len(w) - 1))], 1) for q in (.5, .99)]
+                if hasattr(s.receiver, 'levels'): x.update(s.receiver.levels())
                 was = n; was['dropped'] = s.q.dropped; at = t
                 if f: f.write(json.dumps(x) + '\n')
                 if s.o.verbose: print(json.dumps(x), flush=True)
