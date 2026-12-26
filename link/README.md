@@ -2,7 +2,8 @@
 
 One end is a computer with two adapters: an MT7922 or MT7921 (driver in `mediatek/`) sends I/Q on one channel, an RTL8812BU receives on another, both at the same time. The link appears as `wblink0`; ping, ssh or any other program uses it unchanged.
 
-**State, 2026-12-26: not on air yet with this program.** The parts it is made of were (two-way, 16-QAM 3/4, 3.3 and 4.3 ms, by test scripts). Tried so far with a network cable in place of the radio and both cards sending with their transmitters off: see below.
+**State, 2026-12-26: one run of 60 s on the air, at close range** (`evidence/2026-12-26-first-run/`): 7 Mbit/s one way with 0.1 and 0.5 % lost, 4 Mbit/s both ways at once with 0 and 0.4 %, ping 7.5 ms there and back (8.9 beside the 4 Mbit/s). For 11 s of it, after the tests, a third of one
+direction's packets were lost; why isn't known. Not tried: longer, further, 7 Mbit/s both ways on the air.
 
 | File | |
 |---|---|
