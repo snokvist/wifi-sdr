@@ -1,0 +1,19 @@
+# The link on the air once with the short delay, 2026-12-26, 44 s: MT7922 (5825 MHz, lowest strength) and MT7921 (5745 MHz, strength 80), at close range, each heard by an RTL8812BU.
+# Driver with MT7921_SDR_TX_LEAD (3072 and 1536 samples), as at the time: 7/10 of the ring had to stay; since then all but 7680 words, which only the MT7921's long packets notice.
+# Before (../2026-12-26-first-run): ping alone 7.5 ms, beside 4 Mbit/s 8.9.
+
+1. ping, ms
+56 bytes, alone                        100 of 100 back, median 2.53, 90 % 2.71, 99 % 3.13, most 5.26
+1372 bytes, alone                      59 of 60 back, median 9.56, 90 % 9.80, 99 % 10.80, most 26.10
+56 bytes, beside 1 Mbit/s both ways    90 of 90 back, median 4.57, 90 % 6.42, 99 % 6.66, most 6.67
+56 bytes, beside 4 Mbit/s both ways    90 of 90 back, median 8.44, 90 % 9.42, 99 % 12.90, most 17.10
+
+2. UDP, 1400 bytes: lost of sent
+MT7922 -> MT7921's end   0 of 446 (1 Mbit/s), 0 of 1785 (4), 0 of 2500 (7)
+MT7921 -> MT7922's end   5 of 446 (1 Mbit/s), 0 of 1785 (4); asked for 7 Mbit/s 5.24 came, which is what its modulation carries
+
+3. The ends' own last lines (streams: ends, gaps and the fewest words left in the ring)
+a: {"end": "the time is over", "seconds": 44.3, "out": 6506, "out bytes": 7913102, "in": 5548, "lost": 7, "tuned": 4, "in bytes": 6003584, "dropped": 14, "damaged": 6, "lo_ppm": -3.16, "streams": [{"samples": 48691, "end": 1, "gaps": 19, "late": 0, "ring_low": 16384}, {"samples": 24752008, "end": 1, "gaps": 2507, "late": 0, "ring_low": 10425}, {"samples": 30911218, "end": 1, "gaps": 2677, "late": 0, "ring_low": 12871}, {"samples": 8755251, "end": 1, "gaps": 205, "late": 0, "ring_low": 16374}, {"samples": 375394, "end": 1, "gaps": 121, "late": 0, "ring_low": 17714}]}
+b: {"end": "the time is over", "seconds": 44.2, "in": 6498, "out": 5573, "lost": 0, "in bytes": 7912938, "out bytes": 6012260, "tuned": 3, "dropped": 616, "damaged": 0, "lo_ppm": 7.06, "streams": [{"samples": 36741, "end": 1, "gaps": 20, "late": 0, "ring_low": 15264}, {"samples": 850491, "end": 1, "gaps": 305, "late": 0, "ring_low": 12087}, {"samples": 20925139, "end": 1, "gaps": 1920, "late": 0, "ring_low": 11877}, {"samples": 28569074, "end": 1, "gaps": 1264, "late": 0, "ring_low": 12288}]}
+
+No stream broke off, and neither card played anything else than it was sent (it would be in the kernel log). One run, one place.
