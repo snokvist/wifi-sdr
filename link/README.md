@@ -1,0 +1,29 @@
+# link: a two-way radio link as a network interface, with an exchangeable signal format
+
+One end is a computer with two adapters: an MT7922 or MT7921 (driver in `mediatek/`) sends I/Q on one channel, an RTL8812BU receives on another, both at the same time. The link appears as `wblink0`; ping, ssh or any other program uses it unchanged.
+
+**State, 2026-12-26: not on air yet with this program.** The parts it is made of were (two-way, 16-QAM 3/4, 3.3 and 4.3 ms, by test scripts). Tried so far with a network cable in place of the radio and both cards sending with their transmitters off: see below.
+
+| File | |
+|---|---|
+| `wblink.py` | one end: interface, packet numbers, frequency reports, time limits |
+| `formats.py` | the signal formats: bytes to I/Q and back. **A format of your own goes here**; the interface is at the top of the file |
+| `wifi_tx.c` | the first format, `wifi5`: 802.11a frames 5 MHz wide, which the RTL8812BU decodes itself |
+| `senders.py` | the card, or a stand-in that only keeps the time |
+| `flows.py` | what waits for the radio: flows by turns, small ones first, too old packets dropped |
+| `follow.py` | the sender's frequency, corrected by the other end's reports |
+| `load.py`, `test_link.py` | load and losses; tests without radio (`python3 -I test_link.py`) |
+
+    sudo SDR_TX_FAST=1 mediatek/tools/sdr-up.sh                                       # without SDR_TX=1 the card can't transmit
+    sudo python3 -I link/wblink.py a --cable OTHER_HOST --card --seconds 60           # the other one: b --cable THIS_HOST
+    ping 10.77.0.2
+
+On the air: `SDR_TX=1` as well (the MT7921: also `SDR_TX_MT7921=1 SDR_TX_MT7921_POWER=80`), and `--on-air --usb BUS-PORT --rxdemo PATH` in place of `--cable`. Only where and when you may transmit.
+
+**When it stops sending.** After `--seconds` (60), when the other end has been silent for `--silence` s (5), at Ctrl-C. Killed hard: the card stopped 0.01 s later (measured). Its sending stuck for a second: the kernel ends it. Frozen as a whole (SIGSTOP): the driver ends the stream after 10 s; until then a weak carrier without packets remains.
+
+**Nothing is encrypted.** Anybody near can read it, and packets of others with the right first bytes would be taken. Use ssh, or WireGuard on top.
+
+**Measured with the cable, 2026-12-26** (MT7922 in a desktop computer, MT7921 with an Intel J4125; what the cards buffer, 3 to 4 ms each way, is not in these times):
+7 Mbit/s of UDP both ways at once for 6 s: 0 of 3750 lost each way, no sample late on either card; ping beside it 2.4 ms (mean), 7.2 at most. More than fits (12 Mbit/s, stand-ins for the cards): 7.1 arrive, ping stays at 2.2 ms. TCP: 7.4 Mbit/s, with 2 % of the packets lost 7.3.
+A packet of 1504 bytes takes the J4125 0.52 ms to compute and 1.56 ms on the air.

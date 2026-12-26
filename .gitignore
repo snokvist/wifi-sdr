@@ -13,3 +13,5 @@ coord/*
 # Per-session build trees and editor/agent state
 build-*/
 .serena/
+
+link/*.so
