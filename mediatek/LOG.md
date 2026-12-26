@@ -329,3 +329,9 @@
 - `tools/fw_emu.py` now runs STREAM too: 60 gains at 40 MS/s and with both chains, a slow PHY bus, words that are none, a pause that makes a gap. DPLAY stays at its place in a 64-byte line, its code is the same but for addresses.
 - `tools/gain_live.py`: the test for the card, receive only. The idea of changing gain inside the loop: BRNSystems/laptop-mt7927-sdr reports it for the MT7927 (F100); no code from there.
 - On an MT7922, receive only: about 480 changes, no sample lost, no fall-back (`evidence/2026-12-26-gain-live/`). The library uses it (`BankMeta::gain_db` -1 for the banks a change falls into, the same gen goes on). Not tried on an MT7921, nor at 160 and 320 MS/s.
+
+## 2026-12-26: Receiving with fewer interrupts
+
+- `sdr_poll_us` (default 100): samples are fetched by the clock while a stream runs, not at an interrupt for every packet. Less than half the load on a J4125 with an MT7921, for about 30 us of delay. `tools/rx_load.py` measures both by turns.
+- The live gain change was tried on that MT7921 too: 81 changes, no loss.
+- After a review: never more often than every 20 us, interrupts where the kernel's timers go by its tick, `rx_load.py --around` for beginning, ending, retuning and gain changes by the clock (46 streams, nothing lost).
