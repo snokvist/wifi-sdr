@@ -2,8 +2,11 @@
 
 One end is a computer with two adapters: an MT7922 or MT7921 (driver in `mediatek/`) sends I/Q on one channel, an RTL8812BU receives on another, both at the same time. The link appears as `wblink0`; ping, ssh or any other program uses it unchanged.
 
-**State, 2026-12-26: one run of 60 s on the air, at close range** (`evidence/2026-12-26-first-run/`): 7 Mbit/s one way with 0.1 and 0.5 % lost, 4 Mbit/s both ways at once with 0 and 0.4 %, ping 7.5 ms there and back (8.9 beside the 4 Mbit/s). For 12 s of it, after the tests, a third of
-one direction's packets were lost. Why isn't known: it began within a second of the program starting the receiving end's own transmitter anew (the other end had heard it poorly for a second), and ended by itself; something else in the air is possible too. Not tried: longer, further, 7 Mbit/s both ways on the air.
+**State, 2026-12-26: two runs on the air at close range, 1 and 10 minutes.**
+- Ten minutes (`evidence/2026-12-26-ten-minutes/`), 4 Mbit/s both ways at once: 4 of 139269 packets lost one way (MT7922 sending), 1390 (1.0 %) the other (MT7921 sending): a third of them in 10 single seconds in which its signal was weaker, the rest all along; why isn't known; ping 8.7 ms there and back. The MT7922 went 83 kHz down in frequency, 38 of it in the first minute and about 1 a minute at the end; the link followed. It ended 102 kHz beside its channel: the driver tunes up to 100 beside it, what goes beyond is turned into the samples (120 kHz at most).
+- One minute (`evidence/2026-12-26-first-run/`): also 7 Mbit/s one way with 0.1 and 0.5 % lost, ping alone 7.5 ms. For 12 s of it a third of one direction's packets were lost, from within a second of the program starting the receiving end's own transmitter anew. Why isn't known; it did not come back in the ten minutes.
+
+Not tried: further away, 7 Mbit/s both ways on the air.
 
 | File | |
 |---|---|
