@@ -1,0 +1,71 @@
+# Ten minutes on the air, 2026-12-26, with the owner's OK, at close range (distance not measured), cameras in the room off. End a: MT7922, 5825 MHz, lowest strength, carrier corrected by tx_null.py; end b: MT7921 with an Intel J4125,
+# 5745 MHz, strength 80; an RTL8812BU hears at each end. wifi5, 16-QAM 3/4. Load: rounds of 4 Mbit/s of UDP both ways at once for 10 s with ping beside it, then 4 s with only the 25 small packets a second of the link itself (QPSK 1/2).
+# No sample late in any of the streams, no new start of a transmitter. Whole computer, test load included: a 35 % of one core, b 62 %.
+
+{"end": "the time is over", "seconds": 600.2, "out": 149019, "out bytes": 199204308, "in": 147537, "lost": 1406, "in bytes": 197209285, "tuned": 10, "dropped": 0, "damaged": 1177, "lo_ppm": -3.21, "streams": [{"samples": 50774976, "end": 1, "gaps": 4603, "late": 0, "ring_low": 13571}, {"samples": 77497160, "end": 1, "gaps": 7055, "late": 0, "ring_low": 12955}, {"samples": 137120692, "end": 1, "gaps": 12587, "late": 0, "ring_low": 13333}, {"samples": 314130437, "end": 1, "gaps": 28630, "late": 0, "ring_low": 13012}, {"samples": 829025161, "end": 1, "gaps": 75974, "late": 0, "ring_low": 12639}]}
+{"end": "the time is over", "seconds": 600.2, "in": 149006, "out": 148953, "lost": 4, "in bytes": 199198432, "out bytes": 199195465, "tuned": 4, "dropped": 0, "damaged": 1, "lo_ppm": 6.64, "streams": [{"samples": 36485, "end": 1, "gaps": 20, "late": 0, "ring_low": 16384}, {"samples": 19549736, "end": 1, "gaps": 2465, "late": 0, "ring_low": 16384}, {"samples": 18999497, "end": 1, "gaps": 2431, "late": 0, "ring_low": 16384}, {"samples": 74046879, "end": 1, "gaps": 9376, "late": 0, "ring_low": 16384}, {"samples": 1019193290, "end": 1, "gaps": 130557, "late": 0, "ring_low": 15964}]}
+
+## 1. Each 30 s: packets heard, lost before them, tunings, new starts, kHz beside the channel, error vector of the OTHER end's packets here, dB; then the single bad seconds and the rounds
+# level, damaged, others: [number, median, highest] of what the chip calls rssi (its own scale). "others" are only packets 5 MHz wide: 0 of them says nothing about other Wi-Fi.
+s | a: in  lost tuned new  kHz evm | b: in  lost tuned new  kHz evm
+   0 |   7469  118    2    0  -33.1  -39 |   7618    0    3    0   57.5  -49
+  30 |   7584   37    3    0  -55.8  -40 |   7623    0    1    0   62.4  -48
+  60 |   7498  119    2    0  -70.1  -40 |   7625    0    0    0   63.4  -47
+  90 |   7241  378    1    0  -77.7  -38 |   7622    0    0    0   63.4  -47
+ 120 |   7560   57    0    0  -82.6  -39 |   7622    0    0    0   63.3  -45
+ 150 |   7581   40    1    0  -85.8  -39 |   7620    1    0    0   62.9  -45
+ 180 |   7571   48    0    0  -88.3  -39 |   7656    1    0    0   62.3  -45
+ 210 |   7564   54    0    0  -90.2  -39 |   7658    0    0    0   62.0  -45
+ 240 |   7665   50    0    0  -92.0  -39 |   7849    0    0    0   61.5  -45
+ 270 |   7590   60    1    0  -93.6  -39 |   7657    0    0    0   61.1  -45
+ 300 |   7796   48    0    0  -94.6  -39 |   7846    0    0    0   60.8  -45
+ 330 |   7608   44    0    0  -95.8  -38 |   7846    0    0    0   60.4  -45
+ 360 |   7763   44    0    0  -97.0  -38 |   7635    1    0    0   60.1  -44
+ 390 |   7786   60    0    0  -98.3  -38 |   7833    0    0    0   59.8  -44
+ 420 |   7611   42    0    0  -99.4  -38 |   7653    1    0    0   59.4  -44
+ 450 |   7808   39    0    0 -100.3  -38 |   7849    0    0    0   59.1  -44
+ 480 |   7611   53    0    0 -100.9  -38 |   7853    0    0    0   58.7  -44
+ 510 |   7775   46    0    0 -101.6  -38 |   7641    0    0    0   58.6  -44
+ 540 |   7778   54    0    0 -102.2  -38 |   7831    0    0    0   58.3  -44
+ 570 |   2666   15    0    0 -102.4  -38 |   2465    0    0    0   58.0  -50
+a level: median 38  damaged: 1177 loudest 44  others': 0 loudest 0
+   a 6.0 {'in': 344, 'lost': 25, 'level': [344, 38, 42], 'damaged': [25, 35, 41]} evm -39
+   a 7.0 {'in': 346, 'lost': 24, 'level': [346, 37, 38], 'damaged': [24, 37, 38]} evm -35
+   a 77.1 {'in': 70, 'lost': 15, 'level': [70, 35, 41], 'damaged': [15, 34, 39]} evm -39
+   a 85.1 {'in': 335, 'lost': 33, 'level': [335, 37, 45], 'damaged': [32, 33, 36]} evm -35
+   a 86.1 {'in': 340, 'lost': 30, 'level': [340, 38, 43], 'damaged': [25, 32, 37]} evm -38
+   a 96.1 {'in': 326, 'lost': 44, 'level': [326, 36, 41], 'damaged': [41, 31, 36]} evm -37
+   a 100.1 {'in': 275, 'lost': 87, 'level': [275, 34, 36], 'damaged': [93, 34, 36]} evm -35
+   a 101.1 {'in': 245, 'lost': 129, 'level': [245, 36, 38], 'damaged': [86, 30, 36]} evm -38
+   a 108.1 {'in': 347, 'lost': 22, 'level': [347, 38, 44], 'damaged': [21, 28, 43]} evm -38
+   a 109.1 {'in': 329, 'lost': 40, 'level': [329, 38, 45], 'damaged': [37, 29, 38]} evm -39
+b level: median 54  damaged: 1 loudest 54  others': 0 loudest 0
+a seconds with more than 5 % lost: [6, 7, 77, 85, 86, 96, 100, 101, 108, 109]
+b seconds with more than 5 % lost: []
+a to b: 39 rounds, 4 of 139269 lost, worst round 0.03 %
+b to a: 39 rounds, 1390 of 139269 lost, worst round 7.76 %
+ping: 3690 of 3705 back, mean 8.7 ms, at most 17.2
+
+## 2. Losses from b to a against level, and the frequencies over time
+b->a loaded: 388 s, 1364 of 140289 lost = 0.97 %, seconds without loss 47
+b->a idle: 179 s, 4 of 4631 lost = 0.09 %, seconds without loss 175
+10 bad seconds: 449 lost; the other loaded ones: 930 of 136968 = 0.68 %, most in one second 13
+level -> loss, loaded seconds:
+  level 34:    1 s,  24.03 % lost, evm -35
+  level 36:    5 s,  10.42 % lost, evm -37
+  level 37:    6 s,   3.59 % lost, evm -36
+  level 38:  336 s,   0.77 % lost, evm -39
+  level 39:   16 s,   0.76 % lost, evm -40
+  level 40:    6 s,   0.55 % lost, evm -40
+  level 41:    8 s,   0.52 % lost, evm -40
+  level 42:    4 s,   0.41 % lost, evm -42
+  level 43:    6 s,   0.00 % lost, evm -41
+levels of damaged packets, median of the seconds: 38.0  of right ones there: 38.0
+a tuned at [1.0, 23.0, 32.0, 42.0, 53.0, 67.1, 84.1, 113.1, 165.1, 276.2]
+   0-60 s: -37.8 kHz/min   60-120 s: -21.7 kHz/min   120-300 s: -5.2 kHz/min   300-450 s: -2.3 kHz/min   450-595 s: -1.2 kHz/min   largest shift in the samples after 10 s: 10.0
+b tuned at [1.0, 10.0, 21.0, 56.1]
+   0-60 s: +25.3 kHz/min   60-120 s: +0.9 kHz/min   120-300 s: -0.8 kHz/min   300-450 s: -0.7 kHz/min   450-595 s: -0.6 kHz/min   largest shift in the samples after 10 s: 7.9
+bad seconds next to a tuning at either end: [85.1]
+level at b: [43, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]  b lost at [(169.2, 1), (202.2, 1), (363.4, 1), (425.4, 1)]
+
+What it shows: the losses from b to a go with a weak signal at a. That this is the cause (too little margin for 16-QAM 3/4 in that direction) is likely, not proven. The outage of the first run (12 s, a to b) did not come back; no transmitter had to be started anew either, so its cause stays open.
