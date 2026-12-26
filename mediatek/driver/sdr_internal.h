@@ -77,6 +77,9 @@ struct mt7921_sdr {
 	u32 chain;			/* capture tap 4 + chain */
 	bool gain_saved;
 	u32 gain_base[2][4];		/* per chain: PHY +0xc4, +0x108, +0x150, +0xd0 */
+	bool gain_forced;		/* a manual gain is in force: another one can be set while the stream runs */
+	u32 gain_seq;
+	struct mt7921_sdr_gain_at gain_at;	/* MT7921_SDR_GAIN_AT */
 
 	struct miscdevice misc;
 	struct mutex lock;		/* serialises ioctls, open and shutdown */
@@ -100,6 +103,7 @@ int sdr_rf_band_of(struct mt7921_sdr *s, u64 hz);
 int sdr_rf_tune(struct mt7921_sdr *s, u64 hz);
 int sdr_rf_rate(struct mt7921_sdr *s, u32 rate);
 int sdr_rf_gain(struct mt7921_sdr *s, const struct mt7921_sdr_gain *g);
+int sdr_rf_gain_live(struct mt7921_sdr *s, const struct mt7921_sdr_gain *g);
 
 /* sdr_stream.c */
 int sdr_service_setup(struct mt7921_sdr *s);

@@ -19,7 +19,7 @@ bool mt7921_sdr_rx(struct sk_buff *skb)
 {
 	struct mt7921_sdr_rx *r = &mt7921_sdr_rx_state;
 	struct mt76_connac2_mcu_rxd *rxd;
-	u32 seq, gaps, head, off;
+	u32 seq, gaps, head, off, word;
 	u8 *ring;
 
 	if (skb_linearize(skb) || skb->len < SDR_EVT_HDR)
@@ -40,6 +40,12 @@ bool mt7921_sdr_rx(struct sk_buff *skb)
 	gaps = get_unaligned_le32(skb->data + SDR_EVT_GAPS);
 	r->dev_gaps = max(r->dev_gaps, gaps);
 
+	word = get_unaligned_le32(skb->data + SDR_EVT_GAIN);
+	if (word != r->gain_word) {	/* never behind this payload's start: the program changes a gain before it sends what it has */
+		r->gain_until = r->stored + 4ull * (get_unaligned_le32(skb->data + SDR_EVT_GAIN_AT) - seq * (SDR_EVT_PAYLOAD / 4));
+		smp_store_release(&r->gain_word, word);
+	}
+
 	head = r->ring_head;
 	ring = READ_ONCE(r->ring);	/* shutdown clears it, then waits before freeing */
 	/* whole payloads only, so each sits at a multiple of its size */
@@ -53,6 +59,7 @@ bool mt7921_sdr_rx(struct sk_buff *skb)
 			r->breaks++;	/* doesn't continue the payload stored before it */
 		r->ring_seq = seq + 1;
 		r->ring_gaps = gaps;
+		WRITE_ONCE(r->stored, r->stored + SDR_EVT_PAYLOAD);
 		r->ring_brk[off / SDR_EVT_PAYLOAD] = r->breaks;
 		smp_store_release(&r->ring_head, head + SDR_EVT_PAYLOAD);
 		wake_up_interruptible(&r->ring_wq);

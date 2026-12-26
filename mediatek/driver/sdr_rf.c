@@ -3,6 +3,7 @@
 /* MT7922 / MT7921 SDR mode: A-die and PHY state. Every write is logged in an undo log first. */
 
 #include "sdr_internal.h"
+#include "sdr_fw.h"
 
 struct sdr_rfv { u8 port; u16 addr; u32 val; };
 struct sdr_rfr { u8 port; u16 addr; };
@@ -446,6 +447,7 @@ int sdr_rf_gain(struct mt7921_sdr *s, const struct mt7921_sdr_gain *g)
 	int c, k;
 
 	s->err = 0;
+	s->gain_forced = false;
 	/* AGC's own values, saved once before the first force, are what "auto" restores */
 	for (c = 0; c < 2 && !s->gain_saved; c++)
 		for (k = 0; k < 4; k++)
@@ -473,5 +475,36 @@ int sdr_rf_gain(struct mt7921_sdr *s, const struct mt7921_sdr_gain *g)
 	}
 	dev_info(s->dev->mt76.dev, "sdr: gain %s lna %u lpf %u digital %d (err %d)\n",
 		 g->manual ? "manual" : "auto", g->lna, g->lpf, g->digital, s->err);
+	s->gain_forced = g->manual && !s->err;
 	return s->err ? -EIO : 0;
+}
+
+/* Another manual gain while the stream runs: the clamps through the bridge, as sdr_rf_tune() does it, then the PHY words by the program, between
+ * two packets. It writes what sdr_gain_force() does, twice, too. Chain 1 follows its clamp alone, so the change begins before the program's
+ * part. Every register here is in the undo log already, from the first manual gain. -ETIMEDOUT: the caller stops the stream, which takes
+ * the word back, and sets the gain the other way. */
+int sdr_rf_gain_live(struct mt7921_sdr *s, const struct mt7921_sdr_gain *g)
+{
+	struct mt7921_sdr_rx *r = &mt7921_sdr_rx_state;
+	u32 word = SDR_GAINMAGIC << 24 | (++s->gain_seq & 15) << 20 | (g->digital & 63) << 8 | g->lpf << 4 | g->lna;
+	unsigned long timeout = jiffies + msecs_to_jiffies(50);
+	u64 from = READ_ONCE(r->stored);	/* what is here was taken before */
+	int c;
+
+	s->err = 0;
+	s->quiet = true;
+	for (c = 0; c < 2; c++)
+		sdr_rf_upd(s, c, 0x768, 0xff800000, 0x80000000 | g->lna << 27 | g->lpf << 23);
+	s->quiet = false;
+	if (s->err)
+		return s->err;
+	mt76_wr(s->dev, SDR_STOPREG, word);
+	while (smp_load_acquire(&r->gain_word) != word) {
+		if (time_after(jiffies, timeout))
+			return -ETIMEDOUT;
+		usleep_range(50, 100);
+	}
+	s->gain_at.from = from;
+	s->gain_at.until = r->gain_until;
+	return 0;
 }
