@@ -1,16 +1,18 @@
-# wifi-sdr
+# waybeam-sdr
 
-Realtek 88x2 USB Wi-Fi adapters as raw-IQ receivers.
+Wi-Fi chips as raw-IQ radios: Realtek 88x2 USB adapters, and MediaTek MT7922 and MT7921 PCIe cards. Until 2026-12-26 this repository was called
+wifi-sdr; the kernel module for the MediaTek cards, which was mt-wifi-sdr, is now in [`mediatek/`](mediatek/). The names in the code
+(`driver=wsdr`, `wsdr_*`) stay.
 
 The RTL8822B and RTL8822C baseband has a logic-analyser (LA) tap that writes 12-bit ADC samples into a
-ring in the chip's TX FIFO. wifi-sdr keeps that ring free-running and loads a small MIPS16e2 program onto
+ring in the chip's TX FIFO. The code here keeps that ring free-running and loads a small MIPS16e2 program onto
 the chip's embedded CPU (RAM only). The program ships every 64 KiB ring bank to the host over the USB
 bulk-IN (C2H) path. On the host, the banks are reassembled, checked for gaps and staleness, and
 offered as an SDR stream. Chip bring-up (firmware, RF, tuning) comes from
-[devourer](https://github.com/OpenIPC/devourer), a userspace libusb driver.
+[devourer](https://github.com/OpenIPC/devourer), a userspace libusb driver. How the MediaTek cards do it: [mediatek/README.md](mediatek/README.md).
 
 Status: **experimental, receive only**, plus two experimental transmitters: [analog video](#experimental-analog-video-tx)
-as a test source for the receive side, and any I/Q with the MT7922. Every number here was measured on two bench units on one host.
+as a test source for the receive side, and any I/Q with the MediaTek cards. Every number here was measured on two bench units on one host.
 The evidence is under [`evidence/`](evidence/), and the details are in [FINDINGS.md](FINDINGS.md).
 
 ## What works
@@ -36,13 +38,13 @@ gapped run; `RxCaps::min_rate_sel`, `ship_us`), or takes `Receiver::limit_contin
 the chip cannot close that gap: the chip's CPU and its USB DMA cannot use the same ring bank at once
 (FINDINGS "One master per ring bank").
 ⁴ Through `wsdr::Receiver` (`--pid 0x0616`; `src/receiver_mt7922.cpp`) and the Soapy module (`pid=0x0616`): an internal M.2 card in SDR mode
-under the separate mt-wifi-sdr kernel module, which takes the host's Wi-Fi and Bluetooth until switched back.
-Use mt-wifi-sdr 0228e70 or later: older ones refuse centres between 5850 and 5925 MHz (the MT7921: above 5850), which ends the Receiver with an error, and the MT7922 hears nothing at some centres from 5806 to 5850. Before 9084a3b
+under the kernel module in [`mediatek/`](mediatek/), which takes the host's Wi-Fi and Bluetooth until switched back.
+Build it from the same checkout. Modules older than 0228e70 refuse centres between 5850 and 5925 MHz (the MT7921: above 5850), which ends the Receiver with an error, and the MT7922 hears nothing at some centres from 5806 to 5850. Before 9084a3b
 a busy host also makes the card lose samples, and the Receiver restarts the stream.
 The banks have the 8812BU's layout (chain 0 as path A, chain 1 as path B; where only one chain streams, at 80 and 160 MS/s or with `RxSettings::one_chain`, `RxSettings::chain`
 picks it and it comes as path A; a SoapySDR stream of channel 1 alone does that by itself); the tools that open adapters
 directly over USB (`wsdr_probe`, `wsdr_tcp`) do not take it.
-⁵ As the MT7922 (`--pid 0x7961`), on 2.4 and 5 GHz, up to 5945 MHz; it transmits too (below); mt-wifi-sdr as above; not in a PC that also has an MT7922. Through the Receiver 40 MS/s on both chains and
+⁵ As the MT7922 (`--pid 0x7961`), on 2.4 and 5 GHz, up to 5945 MHz; it transmits too (below); kernel module as above; not in a PC that also has an MT7922. Through the Receiver 40 MS/s on both chains and
 80 MS/s on one run without a loss, on a Celeron J4125 too. The Soapy module needs more CPU: there its DC removal (on by default) left 37 of 40 MS/s on two
 channels and 43 of 80 on one; switched off (`setDCOffsetMode`), 80 MS/s still gave 78. At 40 MS/s strong signals from outside the 40 MHz fold in
 (LOG 2026-12-20).
@@ -54,7 +56,7 @@ width is the anti-alias filter, 4.8 dB lower floor than the 20 MHz channel folde
 "Narrowband widths"; `RxSettings::narrow = false` for the old 20 MHz channel).
 
 OEM-branded 8812BU: the **TP-Link Archer T3U Plus** (`2357:0138`), **Archer T4U v3** (`2357:0115`, tested in
-[kepyur](https://github.com/gilankpam/kepyur)) and **Archer T3U** (`2357:012d`, reported working in [#23](https://github.com/snokvist/wifi-sdr/issues/23): 2.5 MS/s on
+[kepyur](https://github.com/gilankpam/kepyur)) and **Archer T3U** (`2357:012d`, reported working in [#23](https://github.com/snokvist/waybeam-sdr/issues/23): 2.5 MS/s on
 USB 2 and 40 MS/s continuous on USB 3, Intel Alder Lake xHCI) are RTL8812BUs under TP-Link's vendor id and work as the
 8812BU rows above. The **Archer T5U Plus** (`2357:0116`) is taken as one too: Linux's 8822BU driver lists its id, but
 nobody has tested it here yet. Select them as `--pid 0xb812` (the
@@ -109,11 +111,11 @@ The Realtek chips have no arbitrary-IQ transmit path (see `notes/tx-feasibility.
 packets with silence between them (`Receiver::tx_start`, and a TX channel in the Soapy module; `tools/soapy_tx.py`): 50 kS/s to 5.85 MS/s, or to 7.53
 with the chip's bus overclocked while transmitting (`SDR_TX_FAST=1 tools/sdr-up.sh`), which makes every rate cleaner.
 In SoapySDR and GNU Radio: stream argument `tx_convert=1` brings any signal to the highest rate (fewer and weaker copies beside it), the gain goes from -30 to 9.5 dB, and the DC offset takes the carrier off (0 leaves what
-mt-wifi-sdr's `tools/tx_null.py` has set, unless the program has set another value before). GNU Radio's sink drops the first tagged packet of a program: send one that doesn't matter first.
-It needs an mt-wifi-sdr with `MT7921_SDR_TX_START`, whose kernel module allows only 2422, 2437, 2452, 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805 (the default) and 5825 MHz (older ones fewer), from the lowest power (the default) to 9.5 dB above it (measured at 5805 MHz, with full samples only to 6), and only when loaded with `SDR_TX=1 tools/sdr-up.sh`. For approved tests.
+`mediatek/tools/tx_null.py` has set, unless the program has set another value before). GNU Radio's sink drops the first tagged packet of a program: send one that doesn't matter first.
+The kernel module allows only 2422, 2437, 2452, 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805 (the default) and 5825 MHz (older ones fewer), from the lowest power (the default) to 9.5 dB above it (measured at 5805 MHz, with full samples only to 6), and only when loaded with `SDR_TX=1 mediatek/tools/sdr-up.sh`. For approved tests.
 
-The MT7921 transmits in the same way (`pid=0x7961`; mt-wifi-sdr 0244d67 or later, 72c8d61 for 5180 to 5240 MHz, loaded with `SDR_TX=1 SDR_TX_MT7921=1`, for more than the lowest power `SDR_TX_MT7921_POWER=80`), here at 5745 (the default), 5180, 5200, 5220 and 5240 MHz, where it was tried (the four lower ones with a tone at the lowest power only): 50 kS/s to 3.95 MS/s, or 5.85 with
-`SDR_TX_FAST=1`. It is clean where a sample lasts a multiple of 8 of its processor's cycles (measured at 5.333, 2.667 and 1.333 MS/s): use `tx_convert=1`, which brings most rates up to exactly 5.333 MS/s, or to 3.2 without `SDR_TX_FAST=1`. Set `SDR_TX_FAST=1`: with it 2.667 MS/s gave 25 dB SNR, without it 3.2 MS/s gave 17 (whether the clock or the rate does it isn't known). Measured at the other end of a link: 20 dB SNR, as with mt-wifi-sdr's own tools (`evidence/mt7921-soapy-tx/`).
+The MT7921 transmits in the same way (`pid=0x7961`; module loaded with `SDR_TX=1 SDR_TX_MT7921=1`, for more than the lowest power `SDR_TX_MT7921_POWER=80`), here at 5745 (the default), 5180, 5200, 5220 and 5240 MHz, where it was tried (the four lower ones with a tone at the lowest power only): 50 kS/s to 3.95 MS/s, or 5.85 with
+`SDR_TX_FAST=1`. It is clean where a sample lasts a multiple of 8 of its processor's cycles (measured at 5.333, 2.667 and 1.333 MS/s): use `tx_convert=1`, which brings most rates up to exactly 5.333 MS/s, or to 3.2 without `SDR_TX_FAST=1`. Set `SDR_TX_FAST=1`: with it 2.667 MS/s gave 25 dB SNR, without it 3.2 MS/s gave 17 (whether the clock or the rate does it isn't known). Measured at the other end of a link: 20 dB SNR, as with `mediatek/tools/` (`evidence/mt7921-soapy-tx/`).
 Both cards take a frequency up to 100 kHz beside a channel: put the difference between two crystals there, not into the samples, or the leftover carrier lands on the signal.
 
 ## Front ends
@@ -297,7 +299,7 @@ Live views: `tools/cu_live.py` shows the 8812CU's A/B spectrum, waterfall and co
 
 ## Using the library
 
-`wsdrcore` builds as a subproject. When wifi-sdr is not the top-level project, the tools, tests and
+`wsdrcore` builds as a subproject. When it is not the top-level project, the tools, tests and
 Soapy module are skipped.
 
 ```cmake
@@ -348,6 +350,7 @@ on USB 3 (`wsdr_usbmode --to 3`).
 | `src/fw/` | The on-chip MIPS16e2 programs: marker, C2H bench, LA timing and the streamers, for each chip. |
 | `src/soapy/` | The SoapySDR module. |
 | `web/` | The web build: Emscripten CMake, libusb's WebUSB backend, `wsdr_web.cpp` and the test page (`web/site/`). |
+| `mediatek/` | The MT7922 and MT7921: kernel module, on-chip program, tools, findings and evidence, with their own README, log and licences. Usable without the rest. |
 | `src/mt76sdr/` | MT7612U probe. That chip has no raw-IQ path (`notes/mt7612u-sdr.md`). |
 | `tools/` | Analysis and check scripts, the rtw88 guard, the udev rule, and vendor-firmware extraction and RE helpers. |
 | `notes/` | Design and research notes: wide tap, 8822C custom code, firmware disassembly, TX feasibility, and more. |
@@ -376,8 +379,10 @@ on USB 3 (`wsdr_usbmode --to 3`).
 
 ## License
 
-The code in `src/` and `tools/` is GPL-2.0-only ([LICENSE](LICENSE)), matching devourer, which it links;
-`src/mt7921_sdr_ioctl.h` is BSD-3-Clause-Clear, as the driver it belongs to. Vendor firmware and
+The code in `src/` and `tools/` is GPL-2.0-only ([LICENSE](LICENSE)), matching devourer, which it links, but for
+`src/mt7921_sdr_ioctl.h` (BSD-3-Clause-Clear, as the header it includes);
+`mediatek/` has its own licences: the kernel driver is BSD-3-Clause-Clear, the rest there MIT ([mediatek/LICENSE](mediatek/LICENSE)); it comes from
+[unstablerobotgf/mt7922-sdr](https://github.com/unstablerobotgf/mt7922-sdr). No vendor firmware there either ([mediatek/FIRMWARE-POLICY.md](mediatek/FIRMWARE-POLICY.md)). Vendor firmware and
 driver files are extracted locally into `vendor/` by `tools/extract_vendor_fw.sh` and are never
 committed. ac54_sdr has no license, so it served only as documentation of the
 technique: no code was copied from it.

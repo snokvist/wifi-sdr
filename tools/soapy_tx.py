@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Send a file through the SoapySDR "wsdr" module (MT7922 with transmit allowed: owner-approved tests only).
 Usage: SOAPY_SDR_PLUGIN_PATH=build-soapy tools/soapy_tx.py FILE.cs16 RATE [--mhz 5805] [--gain DB] [--cf32] [--as-is] [--args driver=wsdr,pid=0x0616]
-The samples are brought to the highest rate the card takes (signals up to 84 % of RATE wide), unless --as-is. The carrier: mt-wifi-sdr's tools/tx_null.py.
+The samples are brought to the highest rate the card takes (signals up to 84 % of RATE wide), unless --as-is. The carrier: mediatek/tools/tx_null.py.
 """
 import argparse
 import sys

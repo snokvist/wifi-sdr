@@ -1,0 +1,167 @@
+# One run each, 2026-12-20, 5805 MHz, lowest power, MT7922 -> 8812BU (5 MHz mode), another 8812BU recording 40 MHz. The scripts' paths were made general afterwards; rates.py is the version of the third run. Output shortened.
+# Driver: tools/build.sh with MT76_PATCH = mt76-sdr-ubuntu-7.0, mt76-adie-read and mt76-5mhz-frames (all in driver/), loaded without sdr=1. That gives the source of the third run of rates.py, of rx.py and of live.py (but for the SDR mode's files, which were older there and play no part in this mode).
+# The first run's driver had no length check, no wait for the queue and no handling of stuck frames; the second run's had no nb5_rx.
+# session.sh joins the scripts the runs were started with. Run itself for the live run at the faster rates, for two.py and for their rehearsals.
+# The scripts changed after the runs only in paths, comments, ending.py's SHORT argument and a daemon flag in live.py; with the fourth run the faster rates, eval.py's look at the wrong checksums and ending.py's lower threshold were added (the earlier results stay the same); for the live run at the faster rates link.py's tolerance for the checksum's last two bits, their rates and a stop at the first wrong packet. In live.py's lines "twice" is always 0: link.py drops repeats.
+
+# rates.py and eval.py, first run: 60 frames a series, 200 and 1200 bytes. HT 0 blocked the queue: of it one frame went out, of OFDM 48 none before the switch-off
+8812BU: 75 frames right byte for byte, 107 with a wrong checksum, 0 with other contents, 0 twice
+HT 3: 200 bytes 0 of 30, 1200 bytes 0 of 30, rates [] (asked 15): -14.0 dBFS, 5 MHz below -36.0 dB, above -36.5 dB (noise -56.7)
+HT 2: 200 bytes 1 of 30, 1200 bytes 13 of 30, rates [14] (asked 14), SNR [59.0, 58.5]: -13.2 dBFS, 5 MHz below -35.9 dB, above -36.2 dB (noise -57.5)
+HT 1: 200 bytes 29 of 30, 1200 bytes 30 of 30, rates [13] (asked 13), SNR [58.0, 57.0]: -13.2 dBFS, 5 MHz below -35.7 dB, above -36.1 dB (noise -57.5)
+HT 0: 200 bytes 1 of 30, 1200 bytes 0 of 30, rates [12] (asked 12), SNR [7.0, 6.0]: -12.5 dBFS, 5 MHz below -35.2 dB, above -35.2 dB (noise -58.2)
+OFDM 48: 200 bytes 0 of 30, 1200 bytes 0 of 30, rates [] (asked 8): -69.8 dBFS, 5 MHz below 0.9 dB, above -1.0 dB (noise -0.9)
+at the switch-off (separate analysis of the recording, script not here): 119 frames from -0.1 to +80.7 ms after it, 70 ms on air, about 20 MHz wide
+
+# rates.py, second run: 200 and 1000 bytes
+8812BU: 115 frames right byte for byte, 66 with a wrong checksum, 0 with other contents, 0 twice
+OFDM 12: 200 bytes 30 of 30, 1000 bytes 30 of 30, rates [4] (asked 4), SNR [59.0, 61.0]: -14.3 dBFS, 5 MHz below -38.0 dB, above -38.5 dB (noise -56.4)
+OFDM 24: 200 bytes 24 of 30, 1000 bytes 30 of 30, rates [6] (asked 6), SNR [59.0, 60.0]: -13.7 dBFS, 5 MHz below -37.8 dB, above -38.3 dB (noise -57.1)
+OFDM 48: 200 bytes 0 of 30, 1000 bytes 0 of 30, rates [] (asked 8): -13.6 dBFS, 5 MHz below -37.5 dB, above -38.4 dB (noise -57.1)
+
+# ending.py on it
+OFDM 12, 200 bytes: 30 frames of 68 symbols; the last one carries 8 bits of the frame (of 24); level in steps of 1 us, last symbol: -1 -1 0 -0 -0 -1 0 -0 0 -1 -6 -33 -45 -52 -58 -55 | after it: -57 -56 -57 -56 -57 -56
+OFDM 12, 1000 bytes: 30 frames of 335 symbols; the last one carries 0 bits of the frame (of 24); level in steps of 1 us, last symbol: -1 -0 -0 -0 0 -1 -0 1 1 -1 -6 -34 -42 -51 -55 -56 | after it: -57 -56 -55 -56 -56 -56
+OFDM 24, 200 bytes: 30 frames of 34 symbols; the last one carries 32 bits of the frame (of 48); level in steps of 1 us, last symbol: -1 -1 0 -0 -0 0 0 -0 -1 -0 -5 -35 -47 -53 -56 -56 | after it: -56 -56 -57 -56 -56 -56
+OFDM 24, 1000 bytes: 30 frames of 168 symbols; the last one carries 0 bits of the frame (of 48); level in steps of 1 us, last symbol: -1 -1 -1 0 -0 -0 0 -0 -1 -1 -6 -35 -43 -52 -56 -57 | after it: -56 -57 -56 -57 -56 -56
+OFDM 48, 200 bytes: 30 frames of 17 symbols; the last one carries 80 bits of the frame (of 96); level in steps of 1 us, last symbol: -1 -0 -0 0 -0 -1 -1 -0 -0 -0 -4 -34 -42 -52 -56 -57 | after it: -56 -57 -56 -56 -57 -56
+OFDM 48, 1000 bytes: 30 frames of 84 symbols; the last one carries 48 bits of the frame (of 96); level in steps of 1 us, last symbol: -1 -1 -1 -0 -0 0 0 -1 -0 -0 -6 -35 -45 -52 -57 -57 | after it: -57 -56 -56 -56 -56 -56
+
+# settle.py on it, long frames: error vector in dB at symbol 0 1 2 4 8 16 32 64 128
+OFDM 12: -37.8 -37.0 -36.8 -37.3 -36.1 -35.1 -32.3 -27.6 -22.1
+OFDM 24: -37.4 -36.4 -36.5 -36.4 -35.6 -35.1 -31.7 -27.7 -22.2
+OFDM 48: -36.5 -36.3 -36.6 -35.9 -35.5 -35.1 -31.9 -27.6
+calculated from the carrier offset (28.6 kHz at 5805 MHz, one clock for carrier and samples) with a floor of -36.5 dB: symbol 32: -32.3, 64: -27.7, 128: -22.2
+
+# rates.py, third run: 202 and 1006 bytes, whole symbols
+8812BU: 181 frames right byte for byte, 0 with a wrong checksum, 0 with other contents, 0 twice
+OFDM 12: 202 bytes 30 of 30, 1006 bytes 30 of 30, rates [4] (asked 4), SNR [57.5, 57.5]: -13.6 dBFS, 5 MHz below -37.3 dB, above -38.0 dB (noise -57.2)
+OFDM 24: 202 bytes 30 of 30, 1006 bytes 30 of 30, rates [6] (asked 6), SNR [58.0, 55.5]: -13.0 dBFS, 5 MHz below -36.9 dB, above -37.8 dB (noise -57.8)
+OFDM 48: 202 bytes 30 of 30, 1006 bytes 30 of 30, rates [8] (asked 8), SNR [57.0, 56.0]: -13.1 dBFS, 5 MHz below -37.1 dB, above -37.7 dB (noise -57.7)
+
+# rates.py, fourth run (11:56): the faster rates (36, 48 and 54 Mb/s at 20 MHz: 9, 12 and 13.5 on air), 214 and 1078 bytes, whole symbols. Driver of the third run. The recorder got 14 dB less than in the third run, the receiving 8812BU about the same (median RSSI 81 / 86 to 88 against 81 to 82 / 88.5 to 89)
+8812BU: 152 frames right byte for byte, 29 with a wrong checksum (29 of them right but for the checksum's last two bits), 0 with other contents, 0 twice
+OFDM 72: 214 bytes 27 of 30, 1078 bytes 27 of 30, rates [9] (asked 9), SNR [55.5, 61.5]: -27.7 dBFS, 5 MHz below -36.9 dB, above -37.2 dB (noise -43.2)
+OFDM 96: 214 bytes 27 of 30, 1078 bytes 23 of 30, rates [10] (asked 10), SNR [56.0, 63.0]: -27.0 dBFS, 5 MHz below -37.0 dB, above -37.4 dB (noise -43.9)
+OFDM 108: 214 bytes 26 of 30, 1078 bytes 21 of 30, rates [11] (asked 11), SNR [57.0, 63.0]: -27.1 dBFS, 5 MHz below -37.2 dB, above -37.8 dB (noise -43.8)
+of the 29: only the checksum's last bit wrong in 22, its last two bits in 7 (separate analysis, script not here)
+
+# ending.py on it
+OFDM 72, 214 bytes: 30 frames of 13 symbols; the last one carries 0 bits of the frame (of 144); level in steps of 1 us, last symbol: -2 -1 0 1 -1 -2 0 1 -1 -2 -3 -31 -39 -42 -43 -43 | after it: -43 -43 -43 -43 -43 -42
+OFDM 72, 1078 bytes: 27 frames of 61 symbols; the last one carries 0 bits of the frame (of 144); level in steps of 1 us, last symbol: -2 -1 -0 1 -1 -1 0 1 -1 -1 -4 -34 -40 -42 -44 -43 | after it: -43 -43 -42 -43 -43 -43
+OFDM 96, 214 bytes: 30 frames of 10 symbols; the last one carries 0 bits of the frame (of 192); level in steps of 1 us, last symbol: -2 -0 -1 -1 -0 1 0 0 -1 -1 -4 -33 -40 -43 -43 -43 | after it: -43 -43 -43 -43 -43 -44
+OFDM 96, 1078 bytes: 30 frames of 46 symbols; the last one carries 0 bits of the frame (of 192); level in steps of 1 us, last symbol: -1 -1 0 0 -1 -1 -1 -1 -1 -0 -4 -32 -41 -44 -43 -44 | after it: -43 -43 -44 -44 -43 -44
+OFDM 108, 214 bytes: 30 frames of 9 symbols; the last one carries 0 bits of the frame (of 216); level in steps of 1 us, last symbol: -0 -2 0 1 0 -1 0 1 0 -1 -4 -30 -39 -42 -43 -42 | after it: -42 -42 -43 -43 -43 -43
+OFDM 108, 1078 bytes: 30 frames of 41 symbols; the last one carries 0 bits of the frame (of 216); level in steps of 1 us, last symbol: -1 -2 -1 -0 0 -1 1 1 0 -1 -5 -34 -41 -42 -43 -44 | after it: -43 -43 -43 -43 -43 -44
+
+# rx.py air
+RESULT as it is: MT7922 got 0 of 40 (witness 8812BU: 38), other frames 0
+RESULT firmware's width code 4: MT7922 got 0 of 40 (witness 8812BU: 39), other frames 0
+RESULT firmware's width code 5: MT7922 got 0 of 40 (witness 8812BU: 40), other frames 0
+RESULT clock / 4: MT7922 got 0 of 40 (witness 8812BU: 40), other frames 0
+RESULT clock / 8: MT7922 got 0 of 40 (witness 8812BU: 40), other frames 0
+RESULT clock / 4, class 4: MT7922 got 0 of 40 (witness 8812BU: 40), other frames 0
+RESULT clock / 4, class 5: MT7922 got 0 of 40 (witness 8812BU: 40), other frames 0
+
+# rx.py ctl: nothing sent, a 5 GHz channel with other people's Wi-Fi
+RESULT as it is: other frames 900
+RESULT firmware's width code 4: other frames 0
+RESULT firmware's width code 5: other frames 0
+RESULT clock / 4: other frames 85
+RESULT clock / 8: other frames 251
+RESULT clock / 4, class 4: other frames 0
+RESULT clock / 4, class 5: other frames 0
+RESULT as it is: other frames 95
+
+# live.py air
+10:21:53 quiet before: -69.9 dBFS in our 5 MHz
+10:21:57 switched on: 1 0000000a d0000000
+10:22:00 3 Mb/s on air, 2 s: 556 frames given to the card, 556 of 556 packets arrived (0.00 % lost), 0 wrong, 0 twice, 1.84 Mb/s of data; delay ms: median 5.1, 99 % 6.0, worst 7.0; on air 1.3 s
+10:22:20 3 Mb/s on air, 20 s: 5588 frames given to the card, 5584 of 5588 packets arrived (0.07 % lost), 0 wrong, 0 twice, 1.83 Mb/s of data; delay ms: median 5.2, 99 % 6.1, worst 7.3; on air 13.4 s
+10:22:41 6 Mb/s on air, 20 s: 9326 frames given to the card, 9317 of 9326 packets arrived (0.10 % lost), 0 wrong, 0 twice, 3.09 Mb/s of data; delay ms: median 3.2, 99 % 3.6, worst 4.4; on air 11.8 s
+10:23:00 1.5 Mb/s on air, 18 s: 2778 frames given to the card, 2774 of 2778 packets arrived (0.14 % lost), 0 wrong, 0 twice, 1.01 Mb/s of data; delay ms: median 9.0, 99 % 11.2, worst 12.8; on air 13.1 s
+10:23:02 switched off: 0 00000000 90000000
+10:23:04 after the switch-off: -69.7 dBFS in our 5 MHz (before: -69.9); loudest 3 us in all 40 MHz around it: -52.7 dBFS
+
+# live.py air with FAST=1 (12:15): 9, 12 and 13.5 Mb/s on air. Packets "with the checksum's last bits wrong" are among those that arrived: without the tolerance they would be lost (5.1, 5.3, 14.4 and 15.6 % in all)
+12:15:51 quiet before: -70.0 dBFS in our 5 MHz
+12:15:56 switched on: 1 0000000a d0000000
+12:15:58 9 Mb/s on air, 2 s: 1178 frames given to the card, 1178 of 1178 packets arrived (0.00 % lost), 0 wrong, 60 with the checksum's last bits wrong, 0 twice, 3.99 Mb/s of data; delay ms: median 2.6, 99 % 3.2, worst 3.6; on air 1.1 s
+12:16:14 9 Mb/s on air, 15 s: 9045 frames given to the card, 9041 of 9045 packets arrived (0.04 % lost), 0 wrong, 472 with the checksum's last bits wrong, 0 twice, 3.98 Mb/s of data; delay ms: median 2.6, 99 % 2.9, worst 4.3; on air 7.9 s
+12:16:29 12 Mb/s on air, 15 s: 10573 frames given to the card, 10517 of 10573 packets arrived (0.53 % lost), 0 wrong, 1471 with the checksum's last bits wrong, 0 twice, 4.62 Mb/s of data; delay ms: median 2.3, 99 % 2.5, worst 3.4; on air 7.2 s
+12:16:45 13.5 Mb/s on air, 15 s: 11313 frames given to the card, 11291 of 11313 packets arrived (0.19 % lost), 0 wrong, 1747 with the checksum's last bits wrong, 0 twice, 4.90 Mb/s of data; delay ms: median 2.1, 99 % 2.5, worst 5.6; on air 6.9 s
+12:16:48 switched off: 0 00000000 90000000
+12:16:49 after the switch-off: -69.7 dBFS in our 5 MHz (before: -70.0); loudest 3 us in all 40 MHz around it: -53.7 dBFS
+of the 82 missing packets 77 stand alone, the others come as a group of 3 and one of 2 (from live.json)
+
+# two.py air (12:30): both directions, one 8812BU at the far end. There 6 Mb/s on air, 60 to 1400 bytes; back 1.5 Mb/s on air, 60 bytes, 100 a second. devourer aa669e8 (a build from before its #589 can go deaf when switched to 5 MHz).
+# "bad" under back counts the MT7922's own frames, which the near 8812BU hears too. Delays: one way, for round trips both ways
+12:30:03 switched on: 1 0000000a d0000000
+12:30:08 there alone, 5 s, there: 1141 of 1141 packets arrived (0.0 % lost), 0 wrong, 1.55 Mb/s; ms: median 2.5, 99 % 2.8, worst 3.9
+12:30:14 back alone, 5 s, back: 500 of 500 packets arrived (0.0 % lost), 0 wrong, 0.05 Mb/s; ms: median 1.3, 99 % 3.7, worst 5.0
+12:30:26 both, 40 % load, 12 s, there: 2767 of 2774 packets arrived (0.3 % lost), 0 wrong, 1.54 Mb/s; ms: median 2.5, 99 % 3.3, worst 5.7
+12:30:26 both, 40 % load, 12 s, back: 1110 of 1200 packets arrived (7.5 % lost), 0 wrong, 0.04 Mb/s; ms: median 1.2, 99 % 4.3, worst 5.9
+12:30:38 both, 80 % load, 12 s, there: 5598 of 5617 packets arrived (0.3 % lost), 0 wrong, 3.07 Mb/s; ms: median 2.5, 99 % 3.3, worst 6.6
+12:30:38 both, 80 % load, 12 s, back: 1022 of 1200 packets arrived (14.8 % lost), 0 wrong, 0.04 Mb/s; ms: median 1.4, 99 % 4.5, worst 7.6
+12:30:44 round trips, 5 s, trip: 251 of 251 packets arrived (0.0 % lost), 0 wrong, 0.02 Mb/s; ms: median 2.2, 99 % 4.4, worst 5.1
+12:30:44 handed over {'sent': 9783} {'sent': 3151} ; received there {'got': 9757, 'tail': 11} back {'bad': 9654, 'got': 2883, 'tail': 0}
+12:30:44 switched off: 0 00000000 90000000
+lost packets back: 77 of 83 groups are single at 40 % load, 125 of 150 at 80 %; after a lost one the next was lost in 8 and 16 % of the cases, about as often as any other (from two.json)
+
+# two.py air with COPIES=1 (12:39): answers sent once, twice and three times, 7 ms apart (at 10 ms a copy would queue behind the next answer). "bad" under back also counts the copies not needed
+12:39:44 switched on: 1 0000000a d0000000
+12:39:56 both, 80 % load, answers once, 12 s, there: 5597 of 5617 packets arrived (0.4 % lost), 0 wrong, 3.07 Mb/s; ms: median 2.5, 99 % 3.3, worst 4.1
+12:39:56 both, 80 % load, answers once, 12 s, back: 1025 of 1200 packets arrived (14.6 % lost), 0 wrong, 0.04 Mb/s; ms: median 1.4, 99 % 4.7, worst 7.0
+12:40:09 both, 80 % load, answers twice, 12 s, there: 5578 of 5617 packets arrived (0.7 % lost), 0 wrong, 3.06 Mb/s; ms: median 2.5, 99 % 3.7, worst 4.7
+12:40:09 both, 80 % load, answers twice, 12 s, back: 1167 of 1200 packets arrived (2.7 % lost), 0 wrong, 0.05 Mb/s; ms: median 1.6, 99 % 10.3, worst 13.5
+12:40:21 both, 80 % load, answers three times, 12 s, there: 5543 of 5617 packets arrived (1.3 % lost), 0 wrong, 3.03 Mb/s; ms: median 2.5, 99 % 3.9, worst 5.3
+12:40:21 both, 80 % load, answers three times, 12 s, back: 1191 of 1200 packets arrived (0.7 % lost), 0 wrong, 0.05 Mb/s; ms: median 1.7, 99 % 16.1, worst 19.5
+12:40:21 handed over {'sent': 16851} {'sent': 3600} ; received there {'got': 16718, 'tail': 8} back {'bad': 18823, 'got': 3383, 'tail': 0}
+12:40:21 switched off: 0 00000000 90000000
+if the copies were lost independently, 26 and 4 of 1200 answers would be missing with two and three; measured 33 and 9
+
+# arq.py, SIMULATED link, three runs per case with different random losses, 18 side by side (PC 13 to 17 % busy). Lost for good, counted from the first packet through (3847 packets when at once); delay median / worst in ms
+lost there 0.4 %, back 14.6 %, buffer 50 ms, rist: 0 of 3847, 0 of 3847, 0 of 3847; delay 55 / 64; packets back a second 26 to 27; channel up to 74 % full
+lost there 0.4 %, back 14.6 %, buffer 50 ms, srt: 0 of 3847, 0 of 3847, 0 of 3847; delay 57 / 67; packets back a second 80 to 81; channel up to 79 % full
+lost there 0.4 %, back 14.6 %, buffer 100 ms, rist: 0 of 3847, 0 of 3847, 0 of 3847; delay 104 / 107; packets back a second 26 to 27; channel up to 74 % full
+lost there 0.4 %, back 14.6 %, buffer 100 ms, srt: 0 of 3847, 0 of 3847, 1 of 3847; delay 106 / 111; packets back a second 80 to 81; channel up to 79 % full
+lost there 5.0 %, back 20.0 %, buffer 50 ms, rist: 5 of 3847, 8 of 3847, 19 of 3847; delay 56 / 64; packets back a second 47 to 50; channel up to 82 % full
+lost there 5.0 %, back 20.0 %, buffer 50 ms, srt: 4 of 3847, 6 of 3847, 8 of 3847; delay 56 / 68; packets back a second 91 to 93; channel up to 84 % full
+lost there 5.0 %, back 20.0 %, buffer 100 ms, rist: 0 of 3847, 0 of 3847, 0 of 3847; delay 104 / 108; packets back a second 47 to 48; channel up to 81 % full
+lost there 5.0 %, back 20.0 %, buffer 100 ms, srt: 0 of 3847, 1 of 3847, 1 of 3847; delay 106 / 114; packets back a second 92 to 93; channel up to 84 % full
+lost there 10.0 %, back 30.0 %, buffer 50 ms, rist: 41 of 3847, 48 of 3846, 52 of 3847; delay 56 / 74; packets back a second 71 to 71; channel up to 88 % full
+lost there 10.0 %, back 30.0 %, buffer 50 ms, srt: 29 of 2696 (first after 4.0 s), 32 of 3847, 47 of 3847; delay 56 / 72; packets back a second 100 to 103 (late run counted from its start); channel up to 89 % full
+lost there 10.0 %, back 30.0 %, buffer 100 ms, rist: 2 of 3847, 4 of 3847, 7 of 3847; delay 104 / 110; packets back a second 71 to 74; channel up to 89 % full
+lost there 10.0 %, back 30.0 %, buffer 100 ms, srt: 1 of 2417 (first after 5.0 s), 10 of 3847, 11 of 3847; delay 106 / 111; packets back a second 101 to 103 (late run counted from its start); channel up to 89 % full
+longest group lost in a row: rist 14 and 10 at 50 ms, 1 at 100 ms; srt 2
+no packet with wrong data in any run
+in 7 earlier srt runs the connection broke while being set up twice, once at 0.4 and 14.6 % lost (log: "CONFUSED: expected UMSG_HANDSHAKE", a keepalive came before the handshake's answer)
+
+# two.py with RIST, ON AIR once, 2026-12-20 13:47, 5805 MHz, lowest power, short distance: 3 Mb/s of data (1316-byte packets) through ristsender -> MT7922 -> far 8812BU -> ristreceiver, RIST's answers back through the far 8812BU; buffer 100 ms, rtt-min 5, without RIST's encryption (two.py has it since)
+as it is, 15 s: 4275 of 4275 packets, 0 wrong; delay median 104.3, 99 % 105.1, worst 107.5 ms; frames there 4594 sent, 0 lost; back 319 sent (21 a second), 36 lost (11.3 %)
+5 % of the frames thrown away at the far end, 15 s: 4275 of 4275 packets, 0 wrong; delay median 104.3, 99 % 106.3, worst 107.5 ms; frames there 4962 sent, 252 thrown away, 20 lost on air (0.4 %); back 737 sent (49 a second), 113 lost (15.3 %)
+RIST's own count over both: 236 data packets missing at first, all 236 recovered, 129 arrived twice
+
+# RIST's encryption (aes-type=128, secret), 2026-12-20, SIMULATED, no radio: ristsender and ristreceiver 0.2.11 with two.py's options over loopback, every packet captured
+all 2507 packets there and 218 back encrypted from the first one on, no name or hardware address readable (without it: the address in 17 there, 14 back); still readable: RIST's header, a nonce, the packet number, sizes and times
+4 bytes more a packet (largest 1348); delay median 101.9 ms with and without it; with 5 % lost there and 15 % back 3420 of 3420 packets arrived either way
+secret missing at the sender only: no data arrives, but the sender's name and address go out in clear text
+
+# the same on air with RIST's encryption, ON AIR once, 2026-12-20 14:04, otherwise as at 13:47
+as it is, 15 s: 4275 of 4275 packets, 0 wrong; delay median 104.3, 99 % 105.1, worst 107.5 ms; frames there 4592 sent, 1 lost; back 316 sent (21 a second), 29 lost (9.2 %)
+5 % of the frames thrown away at the far end, 15 s: 4275 of 4275 packets, 0 wrong; delay median 104.3, 99 % 106.3, worst 107.5 ms; frames there 4869 sent, 249 thrown away, 24 lost on air (0.5 %); back 649 sent (43 a second), 95 lost (14.6 %)
+RIST's own count over both: 237 data packets missing at first, all 237 recovered, 52 arrived twice
+both ends log that they use a 128-bit key; the frames' contents were not recorded, so that nothing is readable on air rests on the test over loopback above
+both runs: frame counts are good to about one at the borders of the 15 s; outside them, probably while RIST starts, 3 of 47 (13:47) and 6 of 48 (14:04) frames there were lost
+
+# two.py with TELEM=1, ON AIR once, 2026-12-20 15:32, 5805 MHz, lowest power, short distance: telemetry-like traffic, plain UDP, 80 bytes, 50 packets a second each way at once, 1.5 Mb/s on air both ways; every packet sent once, twice (there 5 ms apart, back 7) and three times. No RIST, no encryption
+15:32:50 switched on: 1 0000000a d0000000
+15:33:00 telemetry once, 10 s, there: 499 of 499 packets arrived (0.0 % lost), 0 wrong, 0.03 Mb/s; ms: median 1.4, 99 % 2.2, worst 2.5
+15:33:00 telemetry once, 10 s, back: 498 of 501 packets arrived (0.6 % lost), 0 wrong, 0.03 Mb/s; ms: median 1.4, 99 % 4.1, worst 5.1
+15:33:10 telemetry twice, 10 s, there: 499 of 499 packets arrived (0.0 % lost), 0 wrong, 0.03 Mb/s; ms: median 1.3, 99 % 2.1, worst 6.5
+15:33:10 telemetry twice, 10 s, back: 501 of 501 packets arrived (0.0 % lost), 0 wrong, 0.03 Mb/s; ms: median 1.3, 99 % 8.5, worst 10.6
+15:33:21 telemetry three times, 10 s, there: 499 of 499 packets arrived (0.0 % lost), 0 wrong, 0.03 Mb/s; ms: median 1.3, 99 % 2.1, worst 6.5
+15:33:21 telemetry three times, 10 s, back: 501 of 501 packets arrived (0.0 % lost), 0 wrong, 0.03 Mb/s; ms: median 1.3, 99 % 8.5, worst 8.5
+15:33:21 handed over {'sent': 1497} {'sent': 1503} ; received there {'got': 1497, 'tail': 0, 'bad': 1489} back {'bad': 4386, 'got': 1500, 'tail': 0}
+15:33:21 switched off: 0 00000000 90000000
+the 3 answers missing were single ones. "bad" also counts the copies not needed and, under back, the MT7922's own frames. Too few losses to tell twice from three times; nothing shown about range

@@ -648,3 +648,7 @@ loss is reported and the stream restarts once.
 ## 2026-12-26 — Transmitting at 5180, 5200, 5220 and 5240 MHz
 - Both MediaTek cards, with the kernel module of mt-wifi-sdr 72c8d61 or later; an older one refuses them. On air as one tone a channel at the lowest power, measured in mt-wifi-sdr (`evidence/2026-12-26-tx-5g-low/`).
 - Through the Soapy module on the MT7921 with the transmitter off: all five channels without a gap or a late refill, others refused, 5745 MHz still the default.
+
+## 2026-12-26 — waybeam-sdr: new name, mt-wifi-sdr moves in
+- The repository was wifi-sdr. mt-wifi-sdr is now `mediatek/`, with its history (`git subtree add`, at 72c8d61, so commit ids in the texts still work; a `#N` in its old commit messages means its own pull requests).
+- One copy of the ioctl header: `src/mt7921_sdr_ioctl.h` includes the driver's. Older log entries and notes keep the old names.

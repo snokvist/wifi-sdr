@@ -1,4 +1,4 @@
-# wifi-sdr in the browser
+# waybeam-sdr in the browser
 
 `wsdr::Receiver` built as WebAssembly. The adapter is reached over WebUSB, so a page in Chrome or Edge can stream
 IQ from an 8812BU with nothing installed. `site/` is a test page: open an adapter, stream, and see the status and a

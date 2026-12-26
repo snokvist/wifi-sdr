@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# wifi-sdr host tools. Builds devourer (OpenIPC/devourer, GPL-2.0) as a subproject for chip bring-up,
+# waybeam-sdr host tools. Builds devourer (OpenIPC/devourer, GPL-2.0) as a subproject for chip bring-up,
 # and assembles the on-chip MIPS16e2 programs with GNU binutils (apt: binutils-mipsel-linux-gnu).
 cmake_minimum_required(VERSION 3.21)
 project(wsdr C CXX)
@@ -16,7 +16,7 @@ if(NOT EXISTS ${_wsdr_devourer}/CMakeLists.txt)
   set(_wsdr_devourer "$ENV{HOME}/dev/snokvist/devourer")
 endif()
 set(DEVOURER_DIR "${_wsdr_devourer}" CACHE PATH "devourer source tree")
-message(STATUS "wifi-sdr: devourer from ${DEVOURER_DIR}")
+message(STATUS "waybeam-sdr: devourer from ${DEVOURER_DIR}")
 # Only the dies this project targets: 8822B (Jaguar2), 8822C / 8822E (Jaguar3).
 foreach(opt JAGUAR1 8814 JAGUAR2_8821C 8733B KESTREL_8852B KESTREL_8852C)
   set(DEVOURER_${opt} OFF CACHE BOOL "" FORCE)
@@ -76,7 +76,7 @@ target_include_directories(iqdsp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # -fno-math-errno: else lrint, twice a sample (to_u8), is a libm call instead of one instruction
 target_compile_options(iqdsp PRIVATE -Wall -Wextra -fno-math-errno)
 
-# Tools, tests and the Soapy module only when wifi-sdr is the top-level project.
+# Tools, tests and the Soapy module only when this is the top-level project.
 if(NOT PROJECT_IS_TOP_LEVEL)
   return()
 endif()

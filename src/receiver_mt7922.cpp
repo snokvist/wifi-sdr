@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Receiver on a MediaTek MT7922 or MT7921 (PCIe) in SDR mode: the mt-wifi-sdr kernel module's /dev/mt7921_sdr
-// (github.com/snokvist/mt-wifi-sdr; the ioctls in mt7921_sdr_ioctl.h). The module is loaded by
+// Receiver on a MediaTek MT7922 or MT7921 (PCIe) in SDR mode: the kernel module's /dev/mt7921_sdr
+// (mediatek/; the ioctls in mt7921_sdr_ioctl.h). The module is loaded by
 // that repo's tools/sdr-up.sh, which takes the host's Wi-Fi and Bluetooth off the card until sdr-down.sh:
 // nothing here loads or unloads it.
 //
@@ -21,7 +21,7 @@
 // A new centre within one band goes to the running stream (TUNE, ~12 ms, no stop) and what the card sent until
 // the reader has caught up, at least 2 ms, is thrown away; any other change (gain, rate, band) stops and starts
 // it (~40 ms of samples; GAIN on a running stream would restart the capture inside the module anyway, chain
-// order unknown after). With a module before mt-wifi-sdr d41ecd3, whose mailbox waits slept 10 ms a command,
+// order unknown after). With a kernel module before d41ecd3, whose mailbox waits slept 10 ms a command,
 // that was ~320 ms. Either way a new gen. A grid sweep's step is tuned as soon as the one before has ended, and what the
 // card sends until its slot starts is thrown away. A sweep step outside the bands is an Error for its time, then the next.
 #include "receiver.h"
@@ -59,11 +59,11 @@ namespace {
 using clk = std::chrono::steady_clock;
 
 constexpr double kMtGappedBps = 371e6; // what arrives at 160 MS/s, bytes/s (a piece of 335872 every 0.905 ms, measured)
-// Transmit gain over the lowest power: 80 even steps, measured (mt-wifi-sdr evidence/2026-12-18-tx/results.txt 116, 117)
+// Transmit gain over the lowest power: 80 even steps, measured (mediatek/evidence/2026-12-18-tx/results.txt 116, 117)
 constexpr double kTxGainMax = 9.5;
 constexpr int kTxGainSteps = 80;
 
-// The card's permanent MAC, as mt-wifi-sdr's sdr-up.sh gave it to the module (no Wi-Fi interface exists in SDR mode); or "".
+// The card's permanent MAC, as mediatek/tools/sdr-up.sh gave it to the module (no Wi-Fi interface exists in SDR mode); or "".
 std::string mt_mac() {
   std::string m;
   std::getline(std::ifstream("/sys/module/mt7921e/parameters/sdr_mac"), m);
@@ -89,7 +89,7 @@ void Receiver::mt_open(uint16_t pid) {
     const int e = errno;
     set_state(RxState::Closed);
     const std::string why = std::string(kMt7922Dev) + ": " + std::strerror(e) +
-                            (e == ENOENT ? " (SDR mode is off: mt-wifi-sdr tools/sdr-up.sh)" : "");
+                            (e == ENOENT ? " (SDR mode is off: mediatek/tools/sdr-up.sh)" : "");
     throw OpenError(e == ENOENT ? OpenError::NotFound : e == EACCES || e == EPERM ? OpenError::Permission
                                                                                    : OpenError::Busy,
                     why);
@@ -164,15 +164,15 @@ void Receiver::tx_start(double rate, double gain_db, uint32_t ahead, double freq
   const uint32_t gain = static_cast<uint32_t>(std::lround(std::fmin(std::fmax(gain_db, 0.0), _caps.tx_gain_max) / kTxGainMax * kTxGainSteps));
   const uint32_t r = static_cast<uint32_t>(std::lround(rate));
   if (::ioctl(_mt_fd, MT7921_SDR_TX_AHEAD, &ahead) != 0 && ahead != 262144)
-    throw std::runtime_error(std::string("tx: limit of waiting samples: ") + (errno == ENOTTY ? "this mt-wifi-sdr module has none yet" : std::strerror(errno)));
+    throw std::runtime_error(std::string("tx: limit of waiting samples: ") + (errno == ENOTTY ? "this kernel module (mediatek/) has none yet" : std::strerror(errno)));
   mt7921_sdr_tx_null null{};
   const auto &set = _tx_null[freq > 3e9];
   if (set)
     null = {set->first, set->second};
   if (::ioctl(_mt_fd, MT7921_SDR_TUNE, &hz) != 0 || (_caps.tx_gain_max > 0 && ::ioctl(_mt_fd, MT7921_SDR_TX_GAIN, &gain) != 0) ||
       (set && ::ioctl(_mt_fd, MT7921_SDR_TX_NULL, &null) != 0) || ::ioctl(_mt_fd, MT7921_SDR_TX_START, &r) != 0)
-    throw std::runtime_error(std::string("tx: ") + (errno == ENOTTY   ? "this mt-wifi-sdr module has no transmit stream or no carrier correction yet"
-                                                 : errno == ERANGE ? "this mt-wifi-sdr module is too old for " + std::to_string(static_cast<double>(hz) / 1e6) + " MHz"
+    throw std::runtime_error(std::string("tx: ") + (errno == ENOTTY   ? "this kernel module (mediatek/) has no transmit stream or no carrier correction yet"
+                                                 : errno == ERANGE ? "this kernel module (mediatek/) is too old for " + std::to_string(static_cast<double>(hz) / 1e6) + " MHz"
                                                                    : std::strerror(errno)));
 }
 
