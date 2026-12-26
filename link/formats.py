@@ -57,14 +57,14 @@ class Rtl8812:
     """devourer's rxdemo as the decoder; options: rxdemo (its path), usb ('bus-port'), rx_mhz"""
     UNIT = 78.125 / 128          # kHz a step of its frequency reading at 5 MHz width; good to +-78
 
-    def __init__(s, fmt, o): s.sa, s.o, s.p, s.bad, s.up, s.foreign = fmt.SA, o, None, 0, threading.Event(), 0
+    def __init__(s, fmt, o): s.sa, s.o, s.p, s.bad, s.up, s.foreign = fmt.SA, o, None, 0, threading.Event(), 0; s.says = b''
 
     def start(s, on_packet):
         bus, port = s.o.usb.split('-', 1)
         env = dict({k: v for k, v in os.environ.items() if not k.startswith('DEVOURER_')}, DEVOURER_PID='0xb812', DEVOURER_USB_BUS=bus, DEVOURER_USB_PORT=port, DEVOURER_CHANNEL=str((s.o.rx_mhz - 5000) // 5), DEVOURER_NB_BW='5', DEVOURER_STREAM_OUT='1', DEVOURER_RX_KEEP_CORRUPTED='1')
         s.p = subprocess.Popen(['setpriv', '--pdeathsig', 'TERM', s.o.rxdemo], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)          # (it ends with us, whatever ends us)
         s.th = threading.Thread(target=s._read, args=(on_packet,), daemon=True); s.th.start(); threading.Thread(target=s._messages, daemon=True).start()
-        if not s.up.wait(20): s.stop(); raise RuntimeError('the RTL8812BU does not start (another program on it?)')
+        if not s.up.wait(20): s.stop(); raise RuntimeError(f'the RTL8812BU does not start (another program on it?): {s.says.decode(errors="replace").strip()}')
 
     def _read(s, on_packet):
         for l in s.p.stdout:
@@ -75,6 +75,7 @@ class Rtl8812:
 
     def _messages(s):
         for l in s.p.stderr:
+            s.says = l
             if b'entering RX loop' in l: s.up.set()
 
     def dead(s): return f'the receiver ended with {s.p.returncode}' if s.p.poll() is not None else None if s.th.is_alive() else 'the receiver is not read any more'

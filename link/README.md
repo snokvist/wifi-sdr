@@ -2,8 +2,8 @@
 
 One end is a computer with two adapters: an MT7922 or MT7921 (driver in `mediatek/`) sends I/Q on one channel, an RTL8812BU receives on another, both at the same time. The link appears as `wblink0`; ping, ssh or any other program uses it unchanged.
 
-**State, 2026-12-26: one run of 60 s on the air, at close range** (`evidence/2026-12-26-first-run/`): 7 Mbit/s one way with 0.1 and 0.5 % lost, 4 Mbit/s both ways at once with 0 and 0.4 %, ping 7.5 ms there and back (8.9 beside the 4 Mbit/s). For 11 s of it, after the tests, a third of one
-direction's packets were lost; why isn't known. Not tried: longer, further, 7 Mbit/s both ways on the air.
+**State, 2026-12-26: one run of 60 s on the air, at close range** (`evidence/2026-12-26-first-run/`): 7 Mbit/s one way with 0.1 and 0.5 % lost, 4 Mbit/s both ways at once with 0 and 0.4 %, ping 7.5 ms there and back (8.9 beside the 4 Mbit/s). For 12 s of it, after the tests, a third of
+one direction's packets were lost. Why isn't known: it began within a second of the program starting the receiving end's own transmitter anew (the other end had heard it poorly for a second), and ended by itself; something else in the air is possible too. Not tried: longer, further, 7 Mbit/s both ways on the air.
 
 | File | |
 |---|---|
@@ -19,13 +19,13 @@ direction's packets were lost; why isn't known. Not tried: longer, further, 7 Mb
     sudo python3 -I link/wblink.py a --cable OTHER_HOST --card --seconds 60           # the other one: b --cable THIS_HOST
     ping 10.77.0.2
 
-`--drift 40` lets the other end seem 40 kHz off, so the frequency is followed and the card tuned as on the air; `--hear` runs the receiver as well (needs `--usb` and `--rxdemo`).
+`--drift 40` lets the other end seem 40 kHz off, so the frequency is followed and the card tuned; `--hear` runs the receiver as well (needs `--usb` and `--rxdemo`). What this can't show: whether the receiver understands the card, whether the card is tuned the right way, a new start for a poor signal, a drift that goes on.
 
 On the air: `SDR_TX=1` as well (the MT7921: also `SDR_TX_MT7921=1 SDR_TX_MT7921_POWER=80`; it has to be end b, which sends at 5745 MHz), and `--on-air --usb BUS-PORT --rxdemo PATH` in place of `--cable`. Only where and when you may transmit.
 
-**When it stops sending.** After `--seconds` (60), when the other end has been silent for `--silence` s (5; at the start 15 more), when the receiver ends, at Ctrl-C. The sending thread itself looks at these before every packet. An outage in one direction ends both ends; for the frequency search of `follow.py` to help, `--silence` has to be above 20. Killed hard: the card stopped 0.01 s later (measured). Its sending stuck for a second: the kernel ends it. Frozen as a whole (SIGSTOP): the driver ends the stream after 10 s; until then a weak carrier without packets remains.
+**When it stops sending.** After `--seconds` (60), when the other end has been silent for `--silence` s (5; at the start 15 more), when the receiver ends, at Ctrl-C. The sending thread itself looks at these before every packet. An outage in one direction ends both ends; for the frequency search of `follow.py` to help, `--silence` has to be above 20, and 60 for all the places it looks at. Killed hard: the card stopped 0.01 s later (measured). Its sending stuck for a second: the kernel ends it. Frozen as a whole (SIGSTOP): the driver ends the stream after 10 s; until then a weak carrier without packets remains.
 
-**What a format of your own can't do yet.** Send without a pause: `modulate()` is asked packet by packet, and between packets the driver sends silence; a continuous signal needs a call to fill the gaps and a state that goes on. Report another quality than an error vector in dB. A software receiver has to be a process of its own (as `rxdemo` is), or it takes the time the sending needs.
+**What a format of your own can't do yet.** Send without a pause: `modulate()` is asked packet by packet, and between packets the driver sends silence; a continuous signal needs a call to fill the gaps and a state that goes on. Report another quality than an error vector in dB. Without a measured frequency (None) nothing is corrected or searched. A software receiver has to be a process of its own (as `rxdemo` is), or it takes the time the sending needs.
 
 **Nothing is encrypted.** Anybody near can read it, and packets of others with the right first bytes would be taken. Use ssh, or WireGuard on top.
 

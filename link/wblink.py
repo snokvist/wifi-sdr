@@ -31,7 +31,7 @@ class Tun:
 class Link:
     def __init__(s, o, fmt, sender, send_cable=None):
         s.o, s.fmt, s.tx, s.cable = o, fmt, sender, send_cable; s.q = flows.Flows(wait=o.wait / 1e3); s.hear, s.follow = follow.Listener(), follow.Follower(0., o.lo * o.tx_mhz / 1e3); s.k = threading.Lock(); s.stop = threading.Event(); s.why = 'stopped'
-        s.number = 0; s.n = collections.Counter(); s.last = None; s.heard = None; s.report = b''; s.waits = []; s.tun = s.receiver = None; s.said = b''; s.tracks = o.on_air or o.drift is not None; s.t0 = now(); s.side = 'ab'.index(o.end)
+        s.number = 0; s.n = collections.Counter(); s.last = None; s.heard = None; s.report = b''; s.waits = []; s.tun = s.receiver = None; s.said = b''; s.measured = False; s.tracks = o.on_air or o.drift is not None; s.t0 = now(); s.side = 'ab'.index(o.end)
 
     def limits(s, t):
         """the ends nobody asks for. Asked for by whoever sends, before every packet: no other thread has to be alive for them"""
@@ -52,7 +52,7 @@ class Link:
         with s.k:
             if s.last is not None: d = (number - s.last) & 0xffff; s.n['lost'] += d - 1 if 0 < d < 5000 else 0          # (else the other end began anew)
             s.last = number; s.heard = t; s.n['in'] += 1
-            if khz is not None: s.hear.packet(khz / follow.UNIT, quality)
+            if khz is not None: s.measured = True; s.hear.packet(khz / follow.UNIT, quality)
             if kind & 127 == CTRL:
                 if (r := data[HEAD.size:]) != s.said: s.said = r; s.follow.report(r, t)          # (each is sent again and again; an old one says nothing about now)
                 return
@@ -79,7 +79,7 @@ class Link:
                 if x is None: continue
                 kind, data, mode = DATA, x[1], s.o.mode; s.waits.append(now() - x[0]); s.n['out bytes'] += len(data)
             with s.k:
-                if s.tracks and s.heard: t = now(); s.follow.packet(t); s.follow.tick(t)          # (nobody there yet, or no frequency measured: nothing to look for)
+                if s.tracks and s.measured: t = now(); s.follow.packet(t); s.follow.tick(t)          # (nobody there yet, or a format that measures no frequency: nothing to look for)
                 khz = s.follow.shift
             data = HEAD.pack(MAGIC, kind | s.side << 7, s.number) + data; iq = s.fmt.modulate(data, s.number, mode, khz); s.number = s.number + 1 & 0xffff; s.n['out'] += 1; sent = now()
             yield iq, s.fmt.seconds(len(data), mode)

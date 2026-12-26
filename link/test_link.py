@@ -15,7 +15,9 @@ f = flows.Flows(wait=9, room=20000); [f.put(ip(1400, 1), 0) for _ in range(50)];
 f = flows.Flows(wait=9); [f.put(ip(1400, k % 4), 0) for k in range(400)]; s = [f.get(lambda: 0, 0)[1][20:22] for _ in range(100)]; ok('four flows by turns', all(24 <= s.count(x) <= 26 for x in set(s)))
 f = flows.Flows(wait=9, room=1 << 24); [f.put(ip(1400, 1), 0) for _ in range(400)]; n = 0
 for k in range(300): f.put(ip(60, 100 + k), 0); n += len(f.get(lambda: 0, 0)[1]) == 1400
-ok(f'ever new small flows do not starve the big one: {n} of 300 packets are its', n >= 5 and len(f.q) <= 64); ok('fragments stay with their packet', flows.flow_of(ip(1400, 1, frag=0x2000)) == flows.flow_of(ip(500, 9, frag=0x00b0)))
+ok(f'ever new small flows do not starve the big one: {n} of 300 packets are its', n >= 5 and len(f.q) <= 64); f = flows.Flows(wait=9, room=1 << 24); [f.put(ip(1400, 1), 0) for _ in range(400)]; n = 0
+for k in range(300): f.put(ip(60, 2 + k % 2), 0); n += len(f.get(lambda: 0, 0)[1]) == 1400
+ok(f'nor do two that come and go: {n} of 300 packets are its', n >= 8); ok('fragments stay with their packet', flows.flow_of(ip(1400, 1, frag=0x2000)) == flows.flow_of(ip(500, 9, frag=0x00b0)))
 # the format: lengths, times, limits
 for rate, exact in ((7.53e6, False), (16e6 / 3, True)):
     w = formats.Wifi5(rate, exact); e = [abs(len(w.modulate(bytes(n), 5, m)) / 4 / w.rate - w.seconds(n, m)) for n in (4, 100, 1504, w.MAX) for m in w.MODES]; ok(f'wifi5 at {w.rate} S/s ({w.r}): times right to 10 us', max(e) < 1e-5)
@@ -72,16 +74,24 @@ def no(*a):
     try: senders.Card(*a); return False
     except RuntimeError: return True
 C1 = senders.Card(5825, 0, False); dry = open(d + '/dry').read(); ok('the driver must not be able to transmit in a dry run, and the other way round', no(5825, 0, True) and dry == 'Y' and not no(5825, 0, False) and (put('sdr_tx', 'Y'), no(5825, 0, False))[1])
-calls = []; senders.fcntl.ioctl = lambda fd, n, *a: calls.append((n, os.fstat(fd)) and n); C1.fmt_rate = 7500000; fds = lambda: len(os.listdir('/proc/self/fd')); n0 = fds()
+calls = []; args = {}; senders.fcntl.ioctl = lambda fd, n, *a: (os.fstat(fd), calls.append(n), args.update({n: a})); C1.fmt_rate = 7500000; fds = lambda: len(os.listdir('/proc/self/fd')); n0 = fds()
 def boom(): yield b'\0' * 400, .1; raise ValueError
 try: C1.stream(boom(), 0.); caught = False
 except ValueError: caught = True
-ok('an error while sending closes the card', caught and fds() == n0); C1.stream(iter([(b'\0' * 400, .1)]), 12.); ok('tuning, strength, start, stop, closed', calls[-5:] == [senders.TUNE, senders.TX_GAIN, senders.TX_AHEAD, senders.TX_START, senders.TX_STOP] and fds() == n0); senders.fcntl.ioctl = keep[3]; senders.P, senders.DRY, senders.DEV = keep[:3]
+ok('an error while sending closes the card', caught and fds() == n0); C1.gain = 7; C1.stream(iter([(b'\0' * 400, .1)]), 12.); ok('tuned to the channel plus the offset, with the strength asked for', args[senders.TUNE][0] == struct.pack('<Q', 5825012000) and args[senders.TX_GAIN][0] == struct.pack('<I', 7)); ok('tuning, strength, start, stop, closed', calls[-5:] == [senders.TUNE, senders.TX_GAIN, senders.TX_AHEAD, senders.TX_START, senders.TX_STOP] and fds() == n0); senders.fcntl.ioctl = keep[3]; senders.P, senders.DRY, senders.DEV = keep[:3]
+import glob; put('chip', '0x7961'); put('sdr_tx', 'Y'); put('dry', 'Y'); keep2 = glob.glob; glob.glob = lambda *a: [d + '/chip']; senders.P, senders.DRY = d + '/', d + '/dry'; ok('an MT7921 sends on its clean channels only', no(5825, 80, True) and open(d + '/dry').read() == 'Y' and not no(5745, 80, True)); glob.glob = keep2; senders.P, senders.DRY = keep[:2]
+# what only the air needs
+ok('on the air the frequency is followed', link('--on-air', '--usb', '2-1', '--rxdemo', 'x').tracks and not link().tracks); L = link('--cable', 'x', '--drift', '0'); L.number = 65535; g = L.packets(); next(g); next(g); ok('packet numbers start over', L.number == 1)
+L = link('--cable', 'x', '--drift', '0'); [L.packet(pk(k, 1, 1, b'{"seq":%d,"khz":0,"n":13,"evm":-20}' % k), 0., -40) for k in range(1, 5)]; ok('heard poorly: the transmitter is begun anew, once', list(L.packets()) == [] and L.n['begun anew'] == 1 and next(L.packets()) and L.n['begun anew'] == 1)
+L = link('--cable', 'x', '--drift', '0', '--silence', '99'); L.packet(pk(1), None, None); L.follow.heard = -99.; g = L.packets(); next(g); next(g); ok('no frequency measured: no search', L.follow.shift == 0 and L.follow.at is None); signal.setitimer(signal.ITIMER_REAL, 0)
+def stops(ends):
+    ends = iter(ends); L = link(); L.tx = type('T', (), dict(stream=lambda s, p, k: dict(end=next(ends, 1)) if (L.n.update(x=1), L.n['x'] < 15)[1] else (L.end('enough'), dict(end=1))[1]))(); L.run(); return L.why
+ok('a card that stops again and again; new tunings are no such stops', stops([1] * 8 + [4]) == 'enough' and 'again and again' in stops([4] * 9) and 'the card stopped' in stops([3]))
 # the receiver, played by a small program: messages between, a cut line, somebody else's packet, all byte values; then it dies
 big = bytes(range(256)) * 5; fake = d + '/rxdemo'; long = json.dumps({'ev': 'rx.frame', 'cfo': 64, 'len': len(big) + 28, 'crc': 0, 'evm': [-40, -128], 'sa': w.SA, 'body': (big + b'abcd').hex()}, separators=(',', ':')); open(fake, 'w').write(f"""#!/bin/sh
-echo 'x: entering RX loop' >&2
+echo "$DEVOURER_CHANNEL" > {d}/channel; echo 'x: entering RX loop' >&2
 [ -n "$DEVOURER_ACK_RESPONDER" ] && exit 9
 echo '{long}'; echo 'noise'; echo '{long[:900]}'; echo '{line(sa="0" * 12).decode()}'; echo '{{"ev":"rx.frame"}}'; echo '{line().decode()}'; sleep "$(cat {d}/wait)"
 """); os.chmod(fake, 0o755); put('wait', '1'); os.environ['DEVOURER_ACK_RESPONDER'] = '1'; o = wblink.options(['a', '--cable', 'x', '--rxdemo', fake]); R = w.receiver(o); G = []; R.start(lambda *a: G.append(a)); time.sleep(.4); alive = R.dead() is None; time.sleep(1.2)
-ok('the receiver: right bytes only, its death is noticed', [g[0] for g in G] == [big, b'\1\2\3\4'] and R.bad == 2 and alive and R.dead() is not None); put('wait', '60'); R = w.receiver(o); R.start(lambda *a: 1 / 0); time.sleep(.3); ok('an error behind it is noticed too', R.dead() is not None); t0 = time.monotonic(); R.stop(); ok('and it can be stopped', R.p.poll() is not None and time.monotonic() - t0 < 1)
+ok('the receiver: right bytes only, its death is noticed', [g[0] for g in G] == [big, b'\1\2\3\4'] and R.bad == 2 and alive and R.dead() is not None); ch = open(d + '/channel').read().strip(); put('wait', '60'); R = w.receiver(wblink.options(['b', '--cable', 'x', '--rxdemo', fake])); R.start(lambda *a: 1 / 0); time.sleep(.3); ok('an error behind it is noticed too', R.dead() is not None); t0 = time.monotonic(); R.stop(); ok('each end listens where the other one sends', (ch, open(d + '/channel').read().strip()) == ('149', '165')); ok('and it can be stopped', R.p.poll() is not None and time.monotonic() - t0 < 1)
 import shutil; shutil.rmtree(d); print('FAILED' if bad else 'all ok'); sys.exit(bool(bad))

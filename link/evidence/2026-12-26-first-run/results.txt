@@ -1,5 +1,5 @@
 # The link program on the air for the first time, 2026-12-26, with the owner's OK: one run of 60 s, at close range (distance not measured). End a: MT7922 in a desktop computer, 5825 MHz, lowest strength, carrier corrected by tx_null.py;
-# end b: MT7921 with an Intel J4125, 5745 MHz, strength 80. An RTL8812BU hears at each end. wifi5, 16-QAM 3/4, reports in QPSK 1/2. Both cards: no sample late.
+# end b: MT7921 with an Intel J4125, 5745 MHz, strength 80. An RTL8812BU hears at each end. wifi5, 16-QAM 3/4, reports in QPSK 1/2. Both cards: no sample late in any of their 6 streams (the driver's log; below only the last 5 of each).
 
 ## 1. On the air
 ping alone, 80 in 4 s: 79 back; 7.242 / 7.499 / 7.990 ms (least, mean, most)
@@ -71,7 +71,7 @@ each second: packets heard, lost before them, T: the card tuned anew, N: transmi
  57 |   24   0 -  -56.7  -39 |   25   0 --   61.7  -50
  58 |   25   0 -  -57.3  -39 |   25   0 --   61.9  -51
  59 |   25   0 -  -58.0  -39 |   25   0 --   61.9  -53
-From 34 to 45 s, after the tests, with 25 packets a second on the way, b lost 97 of a's packets, and at the beginning of it a heard b poorly too. Nothing was changed at either end then. Not known what it was; somebody else in the air is possible.
+From 34 to 45 s, after the tests, with 25 packets a second on the way, b lost 97 of a's packets, and at the beginning of it a heard b poorly too. At 34 s the program started b's transmitter anew (N), because a had heard b poorly since 33 s (-18, -26 dB). b's losses begin in that second, and end at 45 s without any new start or tuning. Not known what it was: this new start, or somebody else in the air, or both.
 
 ## 2. The rehearsal before it: the same with both cards' transmitters off, packets by cable, a made-up drift of 35 and -50 kHz, both receivers running: nothing lost
 {"end": "the time is over", "seconds": 45.2, "out": 6473, "out bytes": 7828532, "in": 6171, "lost": 0, "in bytes": 6807206, "tuned": 1, "dropped": 23, "damaged": 0, "lo_ppm": 8.58, "streams": [{"samples": 51614, "end": 1, "gaps": 18, "late": 0, "ring_low": 16956}, {"samples": 64224047, "end": 1, "gaps": 5192, "late": 0, "ring_low": 15538}]}
