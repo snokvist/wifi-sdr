@@ -652,3 +652,8 @@ loss is reported and the stream restarts once.
 ## 2026-12-26 — waybeam-sdr: new name, mt-wifi-sdr moves in
 - The repository was wifi-sdr. mt-wifi-sdr is now `mediatek/`, with its history (`git subtree add`, at 72c8d61, so commit ids in the texts still work; a `#N` in its old commit messages means its own pull requests).
 - One copy of the ioctl header: `src/mt7921_sdr_ioctl.h` includes the driver's. Older log entries and notes keep the old names.
+
+## 2026-12-26 — An RTL8812BU sends a chosen signal inside Wi-Fi packets
+- `tools/shape_ht40.py` finds the payload of an HT40 MCS7 packet whose carriers follow a given signal. On air between two RTL8812BUs, lowest power: 200 of 200 hidden QPSK packets right, SNR 9.5 dB (9.6 to 10.1 calculated); the same packets sent directly in
+  devourer's 5 MHz mode: 200 of 200, 30.4 dB. The chip starts its scrambler with 71 every time. `evidence/shaped-tx/`.
+- The idea comes from AVATAR-OPENRF (github.com/Fire18Parrot/AVATAR-OPENRF, itself built on this repository) and devourer's `tools/precoder`; written anew here.

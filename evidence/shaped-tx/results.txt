@@ -1,0 +1,17 @@
+# An RTL8812BU sends, an RTL8812BU at the other end of a room-size link records (wsdr_rxtest, gain 30); 2026-12-26, with the owner's OK. Lowest power index (0), 200 packets
+# 10 ms apart, one run each, one position. devourer 14b1642 (txdemo), shaperun.sh.
+
+## 5 MHz mode (DEVOURER_NB_BW=5), 12M rate = 3 Mbit/s: our link packets as ordinary 802.11a frames, 5745 MHz (evnative.py)
+recording 15.0 s
+200 frames, 200 with a right FCS
+of our 200: 200 complete and right
+SNR median 30.4, 5 % 29.1, 95 % 31.0 dB; carrier -51.2 kHz; rates {'qpsk12'}; seeds [71]
+from 3.59 to 5.61 s, header 40000000ffffffffffff57427505d60057427505d6000000 40000000ffffffffffff57427505d60057427505d600700c
+channel, dB over the 52 carriers: 0.5 0.8 0.5 0.2 -0.2 -0.7 -0.9 -0.7 -0.3 0.0 0.3 0.4
+others: []
+
+## The same kind of packets hidden in HT40 MCS7 packets of 8565 bytes, 457 us, centre 5755 MHz, hidden signal at 5743.5 MHz (evshaped.py). Calculated beforehand with the same receiver: 9.6 to 10.1 dB
+11.0 s; bursts: 3.48s 5.7% 27dB 3.69s 4.9% 24dB 3.89s 4.9% 24dB 4.10s 4.9% 24dB 4.30s 4.9% 24dB 4.51s 4.9% 23dB 4.71s 4.9% 23dB 4.92s 4.9% 23dB 5.12s 4.9% 24dB 5.32s 4.9% 24dB 5.53s 1.9% 24dB
+spectrum every 2 MHz from -20: -35.9 -20.3 -15.4 -14.9 -15.6 -17.3 -13.9 -15.0 -13.6 -13.0 -17.9 -12.0 -12.9 -13.3 -13.4 -13.9 -13.2 -13.5 -14.6 -22.1 -38.6
+200 hidden packets found, 200 with a right FCS; of our 200 200 complete and right
+SNR median 9.5, 5 % 9.1, 95 % 9.8 dB; carrier -50.8 kHz; seeds seen 127 different
