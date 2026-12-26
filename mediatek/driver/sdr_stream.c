@@ -773,6 +773,7 @@ static int sdr_tx_burst(struct mt7921_sdr *s, struct mt7921_sdr_tx *t)
 #define SDR_TXS_FIFO	SZ_256K		/* samples, a power of two */
 /* How far the ring is filled: the whole ring at 5 MS/s and above (MT7921: from 2.6), less below for a short delay. A held-up thread has at least what is left of
  * the fill without a refill and its sending, a sleep and the program's look-ahead of 4112 words: about 2.1 ms at 7.5 MS/s, 3.3 at 5; on the MT7921 2.4 at 5.83, 2.7 at 5.
+ * (With TX_LEAD the ring is kept full, but after a run over silence SDR_TXS_SPEND words of it may be missing: about as safe on the MT7922, on the MT7921 less, by a simulation.)
  * With less than a refill waiting, the writer has until the ring is down by three of them before silence fills it up; then the thread has two less. */
 static u32 sdr_txs_fill(u32 rate)
 {
@@ -799,6 +800,8 @@ static DECLARE_WAIT_QUEUE_HEAD(sdr_txs_wq);
  * result is not too high, as long as the clocks differ by less than about 240 ppm: SDR_TXS_SLACK over 128 blocks. The PC's must not be adjusted (raw).
  * If it were too high, words not yet played would be overwritten, and the sum at the end of the stream would be wrong. */
 #define SDR_TXS_SLACK	128		/* words */
+#define SDR_TXS_SPEND	7680		/* words the ring may lose to one run over silence: 1.7 ms are left at 7.5 MS/s, 1.6 on the MT7921 at 5.333 */
+#define SDR_TXS_NEAR	256		/* and this far behind it the feeder may still write */
 struct sdr_txs_pos {
 	bool begun;			/* the first block is out */
 	u32 rep;
@@ -830,17 +833,39 @@ static u32 sdr_txs_played(struct sdr_txs_pos *p, u32 rep)
 	return rep + clamp_t(s64, ahead, 0, 4096);
 }
 
+static DECLARE_WAIT_QUEUE_HEAD(sdr_txs_feed);	/* the thread, with nothing to send */
+
+/* With TX_LEAD: where in the ring the next samples go, of WAITING, while the program plays the word PLAYED and everything from REAL to FED is silence. The program
+ * reads a word only when it plays it (its look at the next block is for the tag, which stays), so silence can still become a packet.
+ * REST: so much of what waited then has still to follow what was put there last, right behind it, unless that is being played already. (It ends where a write() ended.)
+ * What goes over silence is sent twice, and the ring isn't refilled meanwhile: it falls by the rate / the card's 9.4 M words/s of that, 4/5 at 7.5 MS/s. So only as much
+ * as leaves all but SDR_TXS_SPEND of the fill, and what is longer begins that much further behind. (3/5, and silence only below the usual level, broke off after 8 minutes: now and then the
+ * card takes the words at 6 M a second for a millisecond, slower than it plays.) */
+static u64 sdr_txs_place(u64 played, u64 fed, u64 real, u32 waiting, u32 lead, u32 rest)
+{
+	u32 level = fed - played, floor = sdr_txs.fill - SDR_TXS_SPEND, len;
+	u64 at = max(round_up(real, 8), round_up(played + (rest ? SDR_TXS_NEAR : lead), 8));	/* 8: a message */
+
+	if (!rest) {
+		len = level > floor ? min_t(u64, div_u64((u64)(level - floor) * sdr_txs.period, 3500), level) & ~7 : 0;	/* (the period: 32768 at 1 MS/s) */
+		if (waiting > len)
+			at = max(at, fed - len);
+	}
+	return min(at, fed);
+}
+
 static int sdr_txs_thread(void *arg)
 {
 	struct mt7921_sdr *s = arg;
 	struct mt792x_dev *dev = s->dev;
 	struct mt7921_sdr_tx_result *r = &sdr_txs.res;
 	const u32 mb = SDR_MAILBOX + SDR_MB_DAC, null = sdr_tx_word(s, 0);
-	u32 sum = sdr_dplay_words * null, quiet = 0, end = 0, stop, level, n, i, pos, tag, w;
-	u64 fed = sdr_dplay_words, tail = 0;
+	u32 torn = 0, sum = sdr_dplay_words * null, quiet = 0, end = 0, stop, level, n, i, pos, tag, w;
+	u64 fed = sdr_dplay_words, tail = 0, real = 0, at;	/* REAL: behind the last sample written */
+	u32 lead, len, waiting, rest = 0;
+	bool inside = false;	/* of a write(), REST before it changed */
 	unsigned long limit = jiffies + 2 * HZ, idle = jiffies + SDR_TXS_IDLE;	/* (a ring lasts 0.5 s at most) */
-	bool pause = false;
-	struct sdr_txs_pos at = {};
+	struct sdr_txs_pos where = {};
 
 	/* taskset on the sender keeps this off a CPU with busy interrupts. Here, as a new kernel thread resets what was set before */
 	set_cpus_allowed_ptr(current, &sdr_txs.cpus);
@@ -851,41 +876,65 @@ static int sdr_txs_thread(void *arg)
 			WRITE_ONCE(s->dead, true);
 			break;
 		}
-		level = (u32)fed - sdr_txs_played(&at, mt76_rr(dev, mb + 48));
+		level = (u32)fed - sdr_txs_played(&where, mt76_rr(dev, mb + 48));
 		stop = smp_load_acquire(&sdr_txs.stop);	/* before the head, which stays where it is after that */
-		n = min_t(u64, smp_load_acquire(&sdr_txs.head) - tail, sdr_dplay_arm);
+		waiting = smp_load_acquire(&sdr_txs.head) - tail;
+		n = min(waiting, sdr_dplay_arm);
+		lead = READ_ONCE(s->tx_lead);
 		if (n)
 			idle = jiffies + SDR_TXS_IDLE;
 		if (!end)
 			end = stop == 2 ? 2 : time_after(jiffies, idle) ? 6 : sdr_tx_lost(s) ? 7 : 0;
 		if (!end)
 			sdr_stat_note(level, true);
-		if (end || level > sdr_txs.fill - sdr_dplay_arm ||
-		    (n < sdr_dplay_arm && level > sdr_txs.fill - 3 * sdr_dplay_arm && !stop)) {
-			usleep_range(50, 100);		/* END set: feeding is over, the ring runs empty */
+		at = (lead || rest) && n && !end && where.begun ? sdr_txs_place(fed - level, fed, real, waiting, lead, rest) : fed;
+		if (at == fed && (end || level > sdr_txs.fill - sdr_dplay_arm ||
+				  (!lead && n < sdr_dplay_arm && level > sdr_txs.fill - 3 * sdr_dplay_arm && !stop))) {
+			if (lead && !end && !n)		/* a write() ends it */
+				wait_event_interruptible_hrtimeout(sdr_txs_feed, smp_load_acquire(&sdr_txs.head) != tail, us_to_ktime(75));
+			else
+				usleep_range(50, 100);		/* END set: feeding is over, the ring runs empty */
 			continue;
 		}
 		if (!n && stop && quiet++ == 3 * SDR_DPLAY_CHUNK / sdr_dplay_arm) {	/* 6144 samples of silence: the program stops up to 4112 early */
 			end = 1;
 			continue;
 		}
-		tag = div_u64_rem(fed, sdr_dplay_words, &pos) & 1 ? SDR_DPLAY_TAG : 0;
-		for (i = 0; i < sdr_dplay_arm; i++) {
+		tag = div_u64_rem(at, sdr_dplay_words, &pos) & 1 ? SDR_DPLAY_TAG : 0;
+		len = sdr_dplay_arm;
+		if (at < fed) {
+			if (!rest)
+				rest = waiting;
+			n = min(n, rest);
+			len = min3((u32)round_up(n, 8), (u32)(fed - at), sdr_dplay_words - pos);
+			n = min(n, len);
+		}
+		for (i = 0; i < len; i++) {
 			w = i < n ? sdr_tx_word(s, sdr_txs_fifo[(tail + i) % SDR_TXS_FIFO]) : null;
-			sum += w;
+			sum += at == fed ? w : w - null;	/* silence there was counted */
 			sdr_txs.buf[i] = w | tag;
 		}
-		if (sdr_pda_send(dev, SDR_DPLAY_RING + 4 * pos, sdr_txs.buf, sdr_dplay_arm * 4,
-				 /* the ring is low, not just the writer slow: as fast as the card can */
-				 level < sdr_txs.fill - 3 * sdr_dplay_arm - 1024 ? min_t(u32, sdr_txs.period, SDR_DPLAY_FAST_PERIOD) : sdr_txs.period)) {
+		if (sdr_pda_send(dev, SDR_DPLAY_RING + 4 * pos, sdr_txs.buf, len * 4,
+				 /* over silence, or the ring is low, not just the writer slow: as fast as the card can */
+				 at < fed || level < sdr_txs.fill - 3 * sdr_dplay_arm - 1024 ? min_t(u32, sdr_txs.period, SDR_DPLAY_FAST_PERIOD) : sdr_txs.period)) {
 			end = 2;
 			continue;
 		}
 		limit = jiffies + 2 * HZ;
-		fed += sdr_dplay_arm;
-		if (n && pause && tail)
-			r->gaps++;
-		pause = n < sdr_dplay_arm;
+		if (n) {
+			if (tail && at > real) {
+				r->gaps++;
+				torn += inside;
+			}
+			real = at + n;
+		}
+		if (at == fed) {
+			fed += len;
+			rest = 0;
+		} else {
+			rest -= n;
+		}
+		inside = rest;
 		tail += n;
 		smp_store_release(&sdr_txs.tail, tail);
 		wake_up_interruptible(&sdr_txs_wq);
@@ -896,6 +945,8 @@ static int sdr_txs_thread(void *arg)
 		r->end = end;
 	r->late = mt76_rr(dev, mb + 60);
 	r->ring_low = r->end == 4 ? 0 : sdr_stat.low;
+	if (torn)
+		dev_warn(dev->mt76.dev, "sdr: tx stream: %u times the feeder was too late for the rest of a write()\n", torn);
 	/* what was left in the ring is silence, if the end came as planned */
 	if (r->end == 1 && mt76_rr(dev, mb + 76) != sum - ((u32)fed - mt76_rr(dev, mb + 32)) * null)
 		dev_err(dev->mt76.dev, "sdr: tx stream: the card did not play what it was sent\n");
@@ -1004,6 +1055,7 @@ static ssize_t sdr_fwrite(struct file *f, const char __user *ub, size_t count, l
 				ret = -EFAULT;
 			} else {
 				smp_store_release(&sdr_txs.head, sdr_txs.head + n);
+				wake_up(&sdr_txs_feed);
 				done += n * 4;
 			}
 		}
@@ -1102,6 +1154,7 @@ static int sdr_fopen(struct inode *inode, struct file *f)
 		s->open = true;
 		s->tx_power = 0;	/* a program that doesn't ask sends at the lowest */
 		s->tx_ahead = SDR_TXS_FIFO;
+		s->tx_lead = 0;
 	}
 	mutex_unlock(&s->lock);
 	return ret;
@@ -1307,6 +1360,14 @@ static long sdr_fioctl(struct file *f, unsigned int cmd, unsigned long arg)
 			ret = -EINVAL;
 		else
 			WRITE_ONCE(s->tx_ahead, ahead);
+		break;
+	case MT7921_SDR_TX_LEAD:
+		if (get_user(ahead, (u32 __user *)uarg))
+			ret = -EFAULT;
+		else if (ahead && (ahead < 512 || ahead > 8192))
+			ret = -EINVAL;
+		else
+			WRITE_ONCE(s->tx_lead, ahead);
 		break;
 	case MT7921_SDR_GAIN_AT:
 		if (copy_to_user(uarg, &s->gain_at, sizeof(s->gain_at)))

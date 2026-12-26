@@ -1,0 +1,28 @@
+# Packet sizes (wblink.py --mtu), 2026-12-26, NOTHING ON THE AIR: both ends with their cards, transmitters off, the packets themselves over a cable. latwblink.py notes when a packet came to the interface, the
+# driver with when.patch when its last sample would be played; lateval.py: medians for each end and their sum, ms. A ping on the air is that sum and what the receivers take, about 0.9 ms (from the small pings of
+# results.txt: 2.6 less 1.7). With that, beside 4 Mbit/s: 8.2 here, 8.4 measured on the air. One run a size, 70 to 100 packets a line. The driver as merged.
+mtu 1500
+   small, alone               MT7922  0.87  MT7921  0.78  sum: mean  1.68 median  1.64 99 %  3.38 ms
+   long (mtu, 1400 most)     MT7922  3.76  MT7921  2.96  sum: mean  6.81 median  6.73 99 %  7.99 ms
+   small, beside 1 Mbit/s     MT7922  0.86  MT7921  0.82  sum: mean  2.92 median  3.27 99 %  6.72 ms
+   small, beside 4 Mbit/s     MT7922  2.78  MT7921  4.41  sum: mean  7.32 median  7.29 99 %  9.11 ms
+mtu 1000
+   small, alone               MT7922  0.83  MT7921  0.77  sum: mean  1.65 median  1.61 99 %  3.81 ms
+   long (mtu, 1400 most)     MT7922  3.39  MT7921  2.29  sum: mean  5.68 median  5.68 99 %  5.92 ms
+   small, beside 1 Mbit/s     MT7922  0.93  MT7921  0.80  sum: mean  2.82 median  2.25 99 %  6.75 ms
+   small, beside 4 Mbit/s     MT7922  3.26  MT7921  4.34  sum: mean  7.28 median  7.54 99 %  8.24 ms
+mtu 800
+   small, alone               MT7922  0.81  MT7921  0.77  sum: mean  1.61 median  1.58 99 %  2.06 ms
+   long (mtu, 1400 most)     MT7922  3.10  MT7921  1.97  sum: mean  4.44 median  5.04 99 %  5.54 ms
+   small, beside 1 Mbit/s     MT7922  0.89  MT7921  0.81  sum: mean  2.65 median  1.89 99 %  6.37 ms
+   small, beside 4 Mbit/s     MT7922  3.21  MT7921  3.45  sum: mean  6.64 median  6.69 99 %  7.84 ms
+mtu 700
+   small, alone               MT7922  0.82  MT7921  0.78  sum: mean  1.61 median  1.60 99 %  1.85 ms
+   long (mtu, 1400 most)     MT7922  1.43  MT7921  1.80  sum: mean  3.38 median  3.23 99 %  5.05 ms
+   small, beside 1 Mbit/s     MT7922  0.92  MT7921  0.80  sum: mean  2.66 median  2.37 99 %  4.94 ms
+   small, beside 4 Mbit/s     MT7922  2.98  MT7921  3.66  sum: mean  6.50 median  6.59 99 %  7.47 ms
+
+At 700 bytes both cards begin a long packet at once (800 is still too long for the MT7922: 6990 samples). Beside 4 Mbit/s the packets come too closely for that: what goes over silence is sent twice, and the MT7922's
+card takes words only 1.2 to 1.3 times as fast as it plays them. Speed at most by the packets' times: 1500 bytes 7.6 and 5.3 Mbit/s of UDP, 1000: 7.0 and 5.0, 800: 6.6 and 4.8, 700: 6.4 and 4.6.
+In 2 of 9 rehearsals of the link (40 to 44 s each) with this driver or an earlier state of it the MT7922's feeder was late for a packet or two of about 7000, which on the air would damage them; never on the air run,
+the MT7921, or in 14 minutes without the link's programs beside it.

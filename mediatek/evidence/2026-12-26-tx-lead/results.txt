@@ -1,0 +1,43 @@
+# MT7921_SDR_TX_LEAD, 2026-12-26, NOTHING ON THE AIR (the driver loaded without SDR_TX, debugfs tx_dry): lead_bench.py with the driver that probe.patch gives. An MT7922 in a desktop computer,
+# an MT7921 with a J4125. "after silence": writes that found nothing else waiting; delay: from write() to the DAC for their first sample, by the driver's reckoning. "ok" means: ended as planned, all samples
+# taken, no write() torn, and the sum of what the card played is right. Kinds: small 2000 samples every 4 to 12 ms; mix 2000 to 11401 every 1.5 to 6; busy 7600 or 11401 every 0.2 to 2.2; link: a 1400-byte packet
+# of the link every 4 to 20 ms; cont: written as fast as taken, by a program without priority (with every core busy it comes late, with the setting or without)
+
+1. Every core busy (a program that counts, on each)
+MT7922
+ok   load 7.50 MS/s lead 3072 small      496 writes,    496 after silence (496 over it): mean 0.52, 99 % under 0.75, most 0.73 ms; end 1, +0 samples, 495 gaps, late 0, ring low 19553, thread 19 % 
+ok   load 7.50 MS/s lead 3072 link       418 writes,    418 after silence (418 over it): mean 2.18, 99 % under 2.38, most 2.39 ms; end 1, +0 samples, 417 gaps, late 0, ring low 12525, thread 20 % 
+ok   load 7.50 MS/s lead 3072 mix       2036 writes,   2016 after silence (1963 over it): mean 1.53, 99 % under 2.50, most 2.55 ms; end 1, +0 samples, 2028 gaps, late 0, ring low 10735, thread 20 % 
+ok   load 7.50 MS/s lead 3072 busy      5373 writes,   2115 after silence (2024 over it): mean 2.34, 99 % under 2.62, most 2.77 ms; end 1, +0 samples, 2735 gaps, late 0, ring low 9911, thread 26 % 
+ok   load 7.50 MS/s lead    0 link       318 writes,    318 after silence (0 over it): mean 2.55, 99 % under 2.75, most 2.73 ms; end 1, +0 samples, 317 gaps, late 0, ring low 12517, thread 18 % 
+MT7921
+ok   load 5.33 MS/s lead 1536 small      498 writes,    498 after silence (498 over it): mean 0.36, 99 % under 0.50, most 0.53 ms; end 1, +0 samples, 497 gaps, late 0, ring low 16384, thread 24 % 
+ok   load 5.33 MS/s lead 1536 link       419 writes,    419 after silence (419 over it): mean 0.89, 99 % under 2.25, most 2.32 ms; end 1, +0 samples, 418 gaps, late 0, ring low 9501, thread 30 % 
+ok   load 5.33 MS/s lead 1536 mix       2078 writes,   2024 after silence (1935 over it): mean 0.92, 99 % under 2.50, most 2.54 ms; end 1, +0 samples, 2043 gaps, late 0, ring low 9369, thread 32 % 
+ok   load 5.33 MS/s lead 1536 busy      4470 writes,    822 after silence (814 over it): mean 3.12, 99 % under 3.62, most 3.66 ms; end 1, +0 samples, 1311 gaps, late 0, ring low 10522, thread 31 % 
+ok   load 5.33 MS/s lead    0 link       325 writes,    325 after silence (0 over it): mean 3.30, 99 % under 3.50, most 3.51 ms; end 1, +0 samples, 324 gaps, late 0, ring low 16317, thread 24 % 
+
+2. 14 minutes, quiet computers (the second line: by how much each write over silence took longer than its transfer, 25 us a column)
+MT7922
+   so far: 356289 over silence, 0 later than the lead, most 408 us; by 25 us: 40247 282368 24546 155 3622 4528 145 142 266 137 52 47 23 4 3 3 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0; cpu all/late: 0:119674/0 1:18980/0 5:48757/0 6:109078/0 7:14433/0 11:45367/0
+ok   idle 7.50 MS/s lead 3072 mix     167420 writes, 164801 after silence (163210 over it): mean 1.48, 99 % under 2.50, most 2.61 ms; end 1, +0 samples, 165483 gaps, late 0, ring low 9711, thread 16 % 
+   so far: 420790 over silence, 0 later than the lead, most 408 us; by 25 us: 46405 338511 24869 182 4182 5506 164 211 406 191 65 60 27 4 3 3 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0; cpu all/late: 0:136332/0 1:36217/0 5:48757/0 6:120457/0 7:33660/0 11:45367/0
+ok   idle 7.50 MS/s lead 3072 link     16453 writes,  16453 after silence (16444 over it): mean 2.17, 99 % under 2.38, most 2.46 ms; end 1, +0 samples, 16452 gaps, late 0, ring low 9666, thread 16 % 
+MT7921
+   so far: 815673 over silence, 0 later than the lead, most 213 us; by 25 us: 22014 721272 60200 1 683 11485 17 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0; cpu all/late: 0:203586/0 1:330707/0 2:277364/0 3:4016/0
+ok   idle 5.33 MS/s lead 1536 mix     167872 writes, 163451 after silence (156255 over it): mean 0.87, 99 % under 2.50, most 3.00 ms; end 1, +0 samples, 165001 gaps, late 0, ring low 9450, thread 30 % 
+   so far: 999802 over silence, 0 later than the lead, most 213 us; by 25 us: 28554 879087 77192 1 818 14129 20 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0; cpu all/late: 0:370311/0 1:330707/0 2:277364/0 3:21420/0
+ok   idle 5.33 MS/s lead 1536 link     16488 writes,  16488 after silence (16488 over it): mean 0.86, 99 % under 2.25, most 2.36 ms; end 1, +0 samples, 16487 gaps, late 0, ring low 9464, thread 28 % 
+
+3. How small a lead may be, 5 s each (an earlier state: ring not kept full)
+MT7922
+ok   idle 7.50 MS/s lead 2048 small      624 writes,    624 after silence (624 over it): mean 0.37, 99 % under 0.62, most 0.59 ms; end 1, +0 samples, 623 gaps, late 0, ring low 13949, thread 15 % 
+ok   idle 7.50 MS/s lead 1536 small      624 writes,    624 after silence (624 over it): mean 0.30, 99 % under 0.50, most 0.53 ms; end 1, +0 samples, 623 gaps, late 0, ring low 14997, thread 15 % 
+FAIL idle 7.50 MS/s lead 1024 small      622 writes,    622 after silence (622 over it): mean 0.24, 99 % under 0.38, most 0.45 ms; end 1, +0 samples, 621 gaps, late 0, ring low 12696, thread 15 % PLAYED WRONG
+FAIL idle 7.50 MS/s lead  512 small      603 writes,    603 after silence (603 over it): mean 0.16, 99 % under 0.38, most 0.38 ms; end 1, +0 samples, 603 gaps, late 0, ring low 15319, thread 15 % PLAYED WRONG TORN
+MT7921
+FAIL idle 5.33 MS/s lead  768 small      619 writes,    619 after silence (619 over it): mean 0.21, 99 % under 0.38, most 0.38 ms; end 1, +0 samples, 619 gaps, late 0, ring low 15082, thread 23 % PLAYED WRONG TORN
+FAIL idle 5.33 MS/s lead  512 small      617 writes,    617 after silence (617 over it): mean 0.16, 99 % under 0.38, most 0.28 ms; end 1, +0 samples, 628 gaps, late 0, ring low 14927, thread 23 % PLAYED WRONG TORN
+
+4. The state before: 3/5 of the ring left after a run over silence, and silence only two chunks below full: broke off
+FAIL idle 7.50 MS/s lead 3072 mix     125739 writes, 124103 after silence (123600 over it): mean 1.32, 99 % under 2.25, most 2.53 ms; end 4 BROKE OFF after 483.85 s, +0 samples, 124692 gaps, late 0, ring low 0, thread 0 % 

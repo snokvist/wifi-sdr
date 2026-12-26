@@ -657,3 +657,7 @@ loss is reported and the stream restarts once.
 - `tools/shape_ht40.py` finds the payload of an HT40 MCS7 packet whose carriers follow a given signal. On air between two RTL8812BUs, lowest power: 200 of 200 hidden QPSK packets right, SNR 9.5 dB (9.6 to 10.1 calculated); the same packets sent directly in
   devourer's 5 MHz mode: 200 of 200, 30.4 dB. The chip starts its scrambler with 71 every time. `evidence/shaped-tx/`.
 - The idea comes from AVATAR-OPENRF (github.com/Fire18Parrot/AVATAR-OPENRF, itself built on this repository) and devourer's `tools/precoder`; written anew here.
+
+## 2026-12-26 — The radio link answers sooner
+- Ping over the link 2.6 ms instead of 7.5 with nothing else on it, once on the air for 44 s (`link/evidence/2026-12-26-short-delay/`); beside 4 Mbit/s both ways 8.4 instead of 8.9. By `MT7921_SDR_TX_LEAD` in the driver.
+- `link/wifi_tx.c` codes 64 bits at a time and filters in 16 bits: 1400 bytes take a J4125 0.52 instead of 1.54 ms (16-QAM 1/2). The frames are the same, bit by bit, before the filter.

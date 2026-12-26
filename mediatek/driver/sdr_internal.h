@@ -71,6 +71,7 @@ struct mt7921_sdr {
 	int band;			/* index into bands[], -1 before the first tune */
 	ktime_t tx_end;			/* of the last TX burst, 0: none */
 	u32 tx_ahead;			/* write() lets the next samples in once no more than this wait; SDR_TXS_FIFO at every open */
+	u32 tx_lead;			/* MT7921_SDR_TX_LEAD, 0 (off) at every open */
 	u32 tx_power;			/* tone power field, 0..SDR_TX_POWER_MAX; 0 at every open */
 	struct mt7921_sdr_tx_null tx_null[2];	/* by band, MT7921_SDR_TX_NULL */
 	u32 rate;

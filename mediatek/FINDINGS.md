@@ -967,3 +967,14 @@ at 320 MHz, and a dry stream of 7.5 MS/s for 15 s. 10 MS/s stays out of reach.**
   in each running SoapySDR stream without a missing sample, the stamps at most 10 us off. At 160 and 320 MS/s as much gets through as with interrupts (370 and 367 MB/s, the same gaps); the library's stamps at 160 are up to 0.45 ms old, not 0.36.
 - **Ten minutes in one piece** on the MT7921 and J4125, both chains at 40 MS/s: 192 GB, nothing lost, 46 % of a core; 85 gain changes on the way, their limits in order, also past 2^32 samples of the card's counter (every 54 s) (`evidence/2026-12-26-rx-load/`, section 4).
 - **Not tried by the clock:** a transmit stream after a receive stream.
+
+## Packets over the silence that waits, 2026-12-26 (`evidence/2026-12-26-tx-lead/`)
+
+- **A packet written after a pause is on the air 0.5 ms later on the MT7922 (7.5 MS/s) and 0.36 on the MT7921 (5.333), not 2.6 and 3.3** (`MT7921_SDR_TX_LEAD`, off by default; mean from write() to the DAC, by the driver's own reckoning, transmitter off). The program on the card reads a
+  word only when it plays it, so silence that waits in the ring can still become a packet. docs/streaming.md has the rules.
+- **Long packets gain less**, as what goes over silence is sent twice and the ring falls meanwhile: 10950 samples (1400 bytes in the link's fastest modulation) on the MT7922 2.2 instead of 2.6 ms; 11370 on the MT7921 0.9 instead of 3.3.
+- **How near:** 1024 samples on the MT7922 and 768 on the MT7921 were too few in 5 s with a packet every 8 ms (the sum of what was played was wrong). The link uses 3072 and 1536. Keeping the CPU out of its deeper sleep changed nothing.
+- **The card does not always take words at the same speed.** 2048 normally take 224 us; about 2 % of the chunks take 300 to 420, several in a row, with this setting or without. Why isn't known (one group of messages more in the queue: no difference). With only 3/5 of the ring
+  left after a run over silence, a stream on the MT7922 broke off after 484 s. Now the ring is kept full, and at most 7680 words of it are spent.
+- **14 minutes on each chip**, 420000 and a million packets over silence: none late, none broke off. With the radio link's programs beside it (`link/`) the MT7922's feeder was late for a packet or two in 2 of 9 runs of 40 s; why it is held up isn't known.
+- `lead_bench.py` measures it with the driver that `probe.patch` gives; `results.txt` has the runs.

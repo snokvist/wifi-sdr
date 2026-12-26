@@ -116,6 +116,12 @@ struct mt7921_sdr_tx_result {
  * returns: 24576 samples at 5 MS/s, 18432 at 2.5, 16384 at 1 (just after TX_START 24576 at every rate; the MT7921 never holds more than 20480). A writer that comes late
  * leaves a gap sooner: at 5 MS/s give it a real-time priority, and at least 4096 (2048 leaves gaps). At any time. -EINVAL else. */
 #define MT7921_SDR_TX_AHEAD	_IOW('S', 12, __u32)
+/* For packets with a short delay: samples written while only silence waits in the card go over that silence, this many samples behind the one being played, instead of
+ * behind all of it. 512 to 8192; 0: off, what every open() starts with. At any time. 3072 for an MT7922 at 7.5 MS/s and 1536 for an MT7921 at 5.333 leave some room (1024 and 768 were too few). With less the
+ * card plays the beginning of a packet before it is there: the kernel log says "did not play what it was sent". Packets that follow each other closely, or longer than
+ * about 6600 samples (MT7922 at 7.5 MS/s; MT7921 at 5.333: 11600), begin later, at most behind all of the silence. Not for a continuous signal: there is no silence inside a write(),
+ * but there may be between two, even if the second one came in time. */
+#define MT7921_SDR_TX_LEAD	_IOW('S', 15, __u32)
 /* A signal while it waits cuts the stream off (-EINTR, results filled in). -EPIPE without a stream. */
 #define MT7921_SDR_TX_STOP	_IOR('S', 11, struct mt7921_sdr_tx_result)
 
