@@ -1,4 +1,4 @@
-# wblink.py with two additions for one measurement: end b sends its data packets in 16-QAM 3/4 (even number) and 16-QAM 1/2 (odd number) by turns; end a notes every packet of the link its receiver reports (LOG.pkt: s, number, kind, rate, damaged, level, evm)
+# wblink.py with two additions for one measurement (start b with --mode qam34): end b sends its data packets in 16-QAM 3/4 (even number) and 16-QAM 1/2 (odd number) by turns; end a notes every packet of the link its receiver reports (LOG.pkt: s, number, kind, rate, damaged, level, evm)
 import json, os, sys, time
 H = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(H, '..', '..')); sys.dont_write_bytecode = True
 import formats, wblink

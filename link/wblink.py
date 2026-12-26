@@ -30,7 +30,7 @@ class Tun:
 
 class Link:
     def __init__(s, o, fmt, sender, send_cable=None):
-        s.o, s.fmt, s.tx, s.cable = o, fmt, sender, send_cable; s.q = flows.Flows(wait=o.wait / 1e3); s.hear, s.follow = follow.Listener(), follow.Follower(0., o.lo * o.tx_mhz / 1e3); s.k = threading.Lock(); s.stop = threading.Event(); s.why = 'stopped'
+        o.mode = o.mode or (fmt.CAREFUL if getattr(sender, 'exact', False) else fmt.MODES[-1]); s.o, s.fmt, s.tx, s.cable = o, fmt, sender, send_cable; s.q = flows.Flows(wait=o.wait / 1e3); s.hear, s.follow = follow.Listener(), follow.Follower(0., o.lo * o.tx_mhz / 1e3); s.k = threading.Lock(); s.stop = threading.Event(); s.why = 'stopped'
         s.number = 0; s.n = collections.Counter(); s.last = None; s.heard = None; s.report = b''; s.waits = []; s.tun = s.receiver = None; s.said = b''; s.measured = False; s.tracks = o.on_air or o.drift is not None; s.t0 = now(); s.side = 'ab'.index(o.end)
 
     def limits(s, t):
@@ -116,14 +116,14 @@ class Link:
 def options(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); A = ap.add_argument
     A('end', choices='ab'); A('--on-air', action='store_true', help='TRANSMIT'); A('--seconds', type=float, default=60); A('--silence', type=float, default=5, help='end after so many s without the other end'); A('--format', default='wifi5', choices=formats.FORMATS)
-    A('--mode', help='modulation of the data (default: the format\'s for this end; the last of its MODES is the fastest)'); A('--tx-mhz', type=int); A('--rx-mhz', type=int); A('--gain', type=int, help='strength 0 to 80, 0.12 dB each; default: MT7922 0, MT7921 80'); A('--lo', type=float, default=0, help='ppm this card needs, from the last run')
+    A('--mode', help='modulation of the data (default: the fastest; from an MT7921 the format\'s CAREFUL one)'); A('--tx-mhz', type=int); A('--rx-mhz', type=int); A('--gain', type=int, help='strength 0 to 80, 0.12 dB each; default: MT7922 0, MT7921 80'); A('--lo', type=float, default=0, help='ppm this card needs, from the last run')
     A('--usb', default='2-1', help="the receiver's bus-port"); A('--rxdemo', default='rxdemo'); A('--cable', metavar='HOST', help='the packets through the network, not the radio'); A('--port', type=int, default=5290); A('--card', action='store_true', help='with --cable: a card as well, transmitter off')
     A('--lose', type=float, default=0, help='with --cable: lose this share'); A('--drift', type=float, help='with --cable: kHz the other end seems to be off'); A('--hear', action='store_true', help='with --cable: run the receiver as well'); A('--name', default='wblink0'); A('--mtu', type=int, default=1500); A('--wait', type=float, default=30, help='drop what has waited so many ms'); A('--log'); A('--verbose', action='store_true')
-    o = ap.parse_args(argv); a = o.end == 'a'; o.tx_mhz = o.tx_mhz or (5825 if a else 5745); o.rx_mhz = o.rx_mhz or (5745 if a else 5825); F = formats.FORMATS[o.format]; o.mode = o.mode or F.DEFAULT[o.end]
+    o = ap.parse_args(argv); a = o.end == 'a'; o.tx_mhz = o.tx_mhz or (5825 if a else 5745); o.rx_mhz = o.rx_mhz or (5745 if a else 5825); F = formats.FORMATS[o.format]
     if o.on_air and (o.cable or o.lose or o.drift is not None or o.hear or o.card): ap.error('--on-air or --cable and its options, not both')
     if not abs(o.lo) <= 15 or o.tx_mhz == o.rx_mhz: ap.error('lo: 15 ppm at most; and two channels')
     if not (o.on_air or o.cable): ap.error('--on-air to transmit, or --cable HOST')
-    if o.mode not in F.MODES or not 576 <= o.mtu <= F.MAX - HEAD.size or not 0 < o.seconds <= 3600: ap.error(f'mode {F.MODES}, mtu 576 to {F.MAX - HEAD.size}, seconds up to 3600')
+    if o.mode not in (None, *F.MODES) or not 576 <= o.mtu <= F.MAX - HEAD.size or not 0 < o.seconds <= 3600: ap.error(f'mode {F.MODES}, mtu 576 to {F.MAX - HEAD.size}, seconds up to 3600')
     return o
 
 
