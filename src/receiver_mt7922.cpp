@@ -12,7 +12,8 @@
 //   rate_sel -1: 160 MS/s, one chain as at 80, gapped: PCIe 2.0 x1 carries a little over half of it, in contiguous pieces
 //   of about 0.5 ms. A bank is made from one piece only (MT7921_SDR_BREAKS; a module without it: no 160 MS/s).
 //   MT7922 only.
-// No slower rates (max_rate_sel 1): the card has none, and nothing decimates here yet.
+//   rate_sel 2 to 5: 20, 10, 5, 2.5 MS/s, both chains, or one (RxSettings::one_chain) at half the work: the card at 40 MS/s, filtered and halved here (halve.h), good to 80 % of the rate.
+//   The banks keep 12 bits: at the lowest gains their rounding is about as strong as the noise in so narrow a band.
 // The hardware centre is the 8812BU's for the same settings (channel_for / centre_of, the 5 MHz raster), so
 // shift_hz, reach and offset tuning mean what they mean on an 8812BU; it must also lie in one of the card's
 // bands (mt_chip.h), else the run is an Error until the settings change.
@@ -32,6 +33,7 @@
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #if defined(__linux__) && !defined(__EMSCRIPTEN__)
@@ -43,6 +45,7 @@
 #include "mt7921_sdr_ioctl.h"
 #endif
 
+#include "halve.h"
 #include "mt_chip.h"
 #include "stream88xx.h"
 
@@ -104,7 +107,7 @@ void Receiver::mt_open(uint16_t pid) {
   _caps.superspeed = true; // (PCIe: as fast as a USB 3 link for every rate it has)
   _caps.chip = chip.name;
   _caps.min_rate_sel = 0;
-  _caps.max_rate_sel = 1;
+  _caps.max_rate_sel = 5;
   uint32_t piece;
   _caps.gapped_min_rate_sel = pid == kPidMt7922 && ::ioctl(fd, MT7921_SDR_BREAKS, &piece) == 0 ? -1 : 6;
   _caps.paths = 2;
@@ -113,11 +116,22 @@ void Receiver::mt_open(uint16_t pid) {
   _caps.gain_max = chip.gain_max();
   std::ifstream tx("/sys/module/mt7921e/parameters/sdr_tx");
   std::ifstream dry("/sys/kernel/debug/mt7921_sdr/tx_dry"); // (for root) tests with the transmitter off
-  _caps.tx = pid == kPidMt7922 && (tx.get() == 'Y' || dry.get() == 'Y'); // (the MT7921's module refuses it whatever the parameter says)
+  const bool mt21 = pid == kPidMt7921;
+  std::ifstream also("/sys/module/mt7921e/parameters/sdr_tx_mt7921"); // (SDR_TX_MT7921=1 tools/sdr-up.sh; an older module has none: it refuses)
+  const char also21 = static_cast<char>(also.get());
+  _caps.tx = (tx.get() == 'Y' && (!mt21 || also21 == 'Y')) || (dry.get() == 'Y' && (!mt21 || also.is_open()));
   std::ifstream fast("/sys/module/mt7921e/parameters/sdr_tx_fast");
-  _caps.tx_rate_max = !_caps.tx ? 0 : fast.get() == 'Y' ? 7.53e6 : 5.85e6;
+  const bool quick = fast.get() == 'Y';
+  _caps.tx_rate_max = !_caps.tx ? 0 : mt21 ? (quick ? 5.85e6 : 3.95e6) : quick ? 7.53e6 : 5.85e6;
+  _caps.tx_rate_best = !_caps.tx ? 0 : mt21 ? (quick ? 16e6 / 3 : 3.2e6) : quick ? 7.53e6 : 5.5e6; // (MT7921: 24 or 40 cycles at 128 MHz)
+  _caps.tx_rate_exact = mt21;
   const uint32_t lowest = 0;
   _caps.tx_gain_max = _caps.tx && ::ioctl(fd, MT7921_SDR_TX_GAIN, &lowest) == 0 ? kTxGainMax : 0; // (an older module: no gain)
+  if (mt21) { // as strong as the module was allowed to (SDR_TX_MT7921_POWER)
+    int most = 0;
+    std::ifstream("/sys/module/mt7921e/parameters/sdr_tx_mt7921_power") >> most;
+    _caps.tx_gain_max *= std::clamp(most, 0, kTxGainSteps) / static_cast<double>(kTxGainSteps);
+  }
   _hw_channel = 0;
   _gen = gen_max(); // (the first run is numbered above every earlier one)
   _open = true;
@@ -130,19 +144,21 @@ void Receiver::mt_open(uint16_t pid) {
 }
 
 std::vector<double> Receiver::tx_frequencies() const {
+  if (_caps.tx && _caps.pid == kPidMt7921)
+    return {5745e6}; // (the only one it was tried at on air)
   return _caps.tx ? std::vector<double>{2422e6, 2437e6, 2452e6, 5745e6, 5765e6, 5785e6, kTxHz, 5825e6} : std::vector<double>{};
 }
 
 void Receiver::tx_start(double rate, double gain_db, uint32_t ahead, double freq) {
   if (_mt_fd < 0 || !_caps.tx)
-    throw std::runtime_error("tx: transmit is not available (an MT7922 with transmit allowed: SDR_TX=1 tools/sdr-up.sh)");
+    throw std::runtime_error("tx: transmit is not available (an MT7922 with transmit allowed: SDR_TX=1 tools/sdr-up.sh, an MT7921: SDR_TX_MT7921=1 as well)");
   if (_active)
     throw std::runtime_error("tx: stop the receive stream first");
   if (!(rate >= kTxMinRate && rate <= _caps.tx_rate_max))
-    throw std::invalid_argument("tx: 50 kS/s to 5.85 MS/s, to 7.53 with SDR_TX_FAST=1 tools/sdr-up.sh");
+    throw std::invalid_argument("tx: 50 kS/s to " + std::to_string(_caps.tx_rate_max / 1e6).substr(0, 4) + " MS/s (more with SDR_TX_FAST=1 tools/sdr-up.sh)");
   const auto allowed = tx_frequencies();
-  if (std::find(allowed.begin(), allowed.end(), freq) == allowed.end())
-    throw std::invalid_argument("tx: 2422, 2437, 2452, 5745, 5765, 5785, 5805 or 5825 MHz");
+  if (std::none_of(allowed.begin(), allowed.end(), [&](double hz) { return std::abs(freq - hz) <= kTxOffHz; }))
+    throw std::invalid_argument(_caps.pid == kPidMt7921 ? "tx: 5745 MHz +-100 kHz" : "tx: 2422, 2437, 2452, 5745, 5765, 5785, 5805 or 5825 MHz, +-100 kHz");
   const uint64_t hz = static_cast<uint64_t>(freq);
   // (fmin / fmax: NaN is 0)
   const uint32_t gain = static_cast<uint32_t>(std::lround(std::fmin(std::fmax(gain_db, 0.0), _caps.tx_gain_max) / kTxGainMax * kTxGainSteps));
@@ -156,7 +172,7 @@ void Receiver::tx_start(double rate, double gain_db, uint32_t ahead, double freq
   if (::ioctl(_mt_fd, MT7921_SDR_TUNE, &hz) != 0 || (_caps.tx_gain_max > 0 && ::ioctl(_mt_fd, MT7921_SDR_TX_GAIN, &gain) != 0) ||
       (set && ::ioctl(_mt_fd, MT7921_SDR_TX_NULL, &null) != 0) || ::ioctl(_mt_fd, MT7921_SDR_TX_START, &r) != 0)
     throw std::runtime_error(std::string("tx: ") + (errno == ENOTTY   ? "this mt-wifi-sdr module has no transmit stream or no carrier correction yet"
-                                                 : errno == ERANGE ? "this mt-wifi-sdr module is too old for " + std::to_string(hz / 1000000) + " MHz"
+                                                 : errno == ERANGE ? "this mt-wifi-sdr module is too old for " + std::to_string(static_cast<double>(hz) / 1e6) + " MHz"
                                                                    : std::strerror(errno)));
 }
 
@@ -218,7 +234,7 @@ void Receiver::mt_worker() {
   // Both chains: the card's words alternate chain 0, chain 1 from a START on, and reads may end on either.
   // odd: the next word the card sends is chain 1's (kept across a retune, cleared by a stop).
   bool odd = false;
-  int run_rate = 0; // rate_sel of the running stream
+  int run_rate = 0; // rate_sel of the running stream, as the card has it: 1 for all the slower ones
   uint64_t got = 0; // bytes read of it
   // After a retune on the running stream: throw away what the card sent before it and while the synthesizer
   // settled, until a read comes back short (the reader has caught up; gapped, where every read ends at a break:
@@ -321,8 +337,9 @@ void Receiver::mt_worker() {
     const int width = width_of(cur, false);
     const int ch = channel_for(cur.freq, width, true);
     const double centre = centre_of(ch);
-    const bool both = cur.rate_sel >= 1, gapped = cur.rate_sel < _caps.min_rate_sel;
-    const double fs = rate_of(cur.rate_sel);
+    const bool both = cur.rate_sel == 1 || (cur.rate_sel > 1 && !cur.one_chain), gapped = cur.rate_sel < _caps.min_rate_sel;
+    const int halvings = std::max(0, cur.rate_sel - 1), card_sel = cur.rate_sel - halvings;
+    const double fs = rate_of(cur.rate_sel), card_fs = rate_of(card_sel);
     const int band = mt_band(chip, centre);
     if (band < 0) {
       if (running)
@@ -352,7 +369,7 @@ void Receiver::mt_worker() {
     const uint32_t chain = both ? 2 : cur.chain == 1 ? 1 : 0;
     const bool same_gain = gs.manual == run_gain.manual && (!gs.manual || (gs.lna == run_gain.lna && gs.lpf == run_gain.lpf));
     bool ok = true, retuned = false;
-    if (running && run_rate == cur.rate_sel && run_band == band && run_chain == chain && same_gain) {
+    if (running && run_rate == card_sel && run_band == band && run_chain == chain && same_gain) {
       // the same rate, band, chain and gain: retune the running stream (if the centre moved at all)
       if (centre != run_centre) {
         const uint64_t hz = static_cast<uint64_t>(std::llround(centre));
@@ -362,7 +379,7 @@ void Receiver::mt_worker() {
       if (running)
         stop_drain();
       running = false;
-      const mt7921_sdr_start st{static_cast<uint32_t>(std::lround(fs / 1e6)), static_cast<uint32_t>(std::lround(centre / 1e6))};
+      const mt7921_sdr_start st{static_cast<uint32_t>(std::lround(card_fs / 1e6)), static_cast<uint32_t>(std::lround(centre / 1e6))};
       ok = ::ioctl(_mt_fd, MT7921_SDR_CHAIN, &chain) == 0 && ::ioctl(_mt_fd, MT7921_SDR_GAIN, &gs) == 0 &&
            ::ioctl(_mt_fd, MT7921_SDR_START, &st) == 0;
       info0 = {};
@@ -379,7 +396,7 @@ void Receiver::mt_worker() {
       continue;
     }
     running = true;
-    run_rate = cur.rate_sel;
+    run_rate = card_sel;
     run_band = band;
     run_chain = chain;
     run_gain = gs;
@@ -423,6 +440,10 @@ void Receiver::mt_worker() {
     bool fresh = true;  // ... no bank of it has gone out yet
     bool skip_b = both && odd; // a chain 1 word whose chain 0 word went before this run: dropped
     uint32_t half = 0;         // both chains: the chain 0 word of the pair being read (odd set)
+    Decimator<4> slower(both ? halvings : 0);
+    Decimator<2> slower1(both ? 0 : halvings);
+    std::vector<int16_t> raw; // the slower rates: words, as I, Q, that wait for the next halving
+    size_t start = halvings ? Decimator<4>::kStart : 0; // output frames still to be dropped
     std::string why;
     bool lost = false;
     const auto t_start = clk::now();
@@ -484,6 +505,88 @@ void Receiver::mt_worker() {
       // gapped: bytes that arrived after this read's and still wait (the module counts 32 bits of 8 KiB packets)
       const double waiting = static_cast<double>((info.bytes - info.drops - got) % (1ull << 45));
       const size_t words = static_cast<size_t>(n) / 4;
+      // A bank is full; after_s: the time from its last sample to the read's end (gapped: to arrive)
+      const auto full = [&](double after_s) {
+        fill = 0;
+        if (!gapped) {
+          at = cc.stamp(arrival, after_s * 1e6, 0); // (less what came after it)
+        } else { // a bank follows the one before; a piece's first by its arrival (what came after it took its time too)
+          at += bank_s;
+          if (fresh)
+            at = std::max(at, cc.stamp(arrival, after_s * 1e6, 0));
+          fresh = false;
+        }
+        meta.t_utc = at + utc_ahead();
+        if (grid && at >= slot_end && !step_done) { // captured after the step's slot: not this step's
+          step_done = true;
+          if (run_banks == 0) {
+            std::lock_guard<std::mutex> l(_m);
+            _st.late_steps++;
+          }
+        }
+        if (step_done) // (the rest of this read is only counted, so the chains stay in step)
+          return;
+        meta.seq = seq++;
+        run_banks++;
+        {
+          std::lock_guard<std::mutex> l(_m);
+          _st.banks++;
+          // As in Receiver::worker: the shift follows a frequency change that needs no restart, and once such
+          // changes stop, the run moves to the nearest centre.
+          if (step < 0 && _cfg == cfg) // (else it stays: banks of this read may still go out after a hardware change)
+            meta.shift_hz = _set.freq - centre;
+          if (_recentre_at != clk::time_point{} && clk::now() >= _recentre_at) {
+            _recentre_at = {};
+            _cfg++;
+            _restart = true;
+          }
+        }
+        _sink(reinterpret_cast<const uint8_t *>(bank.data()), kBank * 8, meta);
+        step_done = grid && at + bank_s >= slot_end;
+      };
+      if (halvings) {
+        const auto slow = [&](auto &dec) {
+          constexpr size_t kL = std::decay_t<decltype(dec)>::kLanes, kPiece = 8192; // words at a time: they stay in the processor's cache
+          size_t i = skip_b && words ? 1 : 0;
+          skip_b = skip_b && !words;
+          if (both)
+            odd ^= words & 1;
+          while (i < words) {
+            const size_t m = std::min(kPiece, words - i), had = raw.size();
+            raw.resize(had + 2 * m); // (may end with chain 0's half of a frame)
+            int16_t *to = &raw[had];
+            for (size_t k = 0; k < m; k++) { // I, Q: 14 bits, sign extended
+              const uint32_t w = buf[i + k];
+              to[2 * k] = static_cast<int16_t>(static_cast<int16_t>(w >> 14) >> 2);
+              to[2 * k + 1] = static_cast<int16_t>(static_cast<int16_t>(w << 2) >> 2);
+            }
+            i += m;
+            const size_t have = raw.size() / kL, use = have / dec.factor() * dec.factor();
+            if (!use)
+              continue;
+            const std::vector<int16_t> &y = dec.push(raw.data(), use);
+            raw.erase(raw.begin(), raw.begin() + static_cast<ptrdiff_t>(kL * use));
+            const size_t out = y.size() / kL;
+            // from the last frame that came out to the read's end
+            const double late = (dec.delay() + static_cast<double>(have - use) + static_cast<double>(words - i) * 2 / kL) / card_fs;
+            for (size_t k = std::min(start, out); k < out; k++) {
+              const int16_t *f = &y[kL * k];
+              uint64_t v = to_iq12(f[0]) | to_iq12(f[1]) << 12;
+              if constexpr (kL == 4)
+                v |= to_iq12(f[2]) << 24 | to_iq12(f[3]) << 36;
+              bank[fill++] = v;
+              if (fill == kBank)
+                full(static_cast<double>(out - 1 - k) / fs + late);
+            }
+            start -= std::min(start, out);
+          }
+        };
+        if (both)
+          slow(slower);
+        else
+          slow(slower1);
+        continue;
+      }
       for (size_t i = 0; i < words; i++) {
         const uint32_t w = buf[i];
         if (both) {
@@ -500,44 +603,8 @@ void Receiver::mt_worker() {
         } else {
           bank[fill++] = mt_iq12(w);
         }
-        if (fill == kBank) {
-          fill = 0;
-          if (!gapped) {
-            at = cc.stamp(arrival, static_cast<double>(words - 1 - i) / (both ? 2 : 1) / fs * 1e6, 0); // (less what came after it)
-          } else { // a bank follows the one before; a piece's first by its arrival (what came after it took its time too)
-            at += bank_s;
-            if (fresh)
-              at = std::max(at, cc.stamp(arrival, (waiting + 4. * static_cast<double>(words - 1 - i)) / kMtGappedBps * 1e6, 0));
-            fresh = false;
-          }
-          meta.t_utc = at + utc_ahead();
-          if (grid && at >= slot_end && !step_done) { // captured after the step's slot: not this step's
-            step_done = true;
-            if (run_banks == 0) {
-              std::lock_guard<std::mutex> l(_m);
-              _st.late_steps++;
-            }
-          }
-          if (step_done) // (the rest of this read is only counted, so the chains stay in step)
-            continue;
-          meta.seq = seq++;
-          run_banks++;
-          {
-            std::lock_guard<std::mutex> l(_m);
-            _st.banks++;
-            // As in Receiver::worker: the shift follows a frequency change that needs no restart, and once such
-            // changes stop, the run moves to the nearest centre.
-            if (step < 0 && _cfg == cfg) // (else it stays: banks of this read may still go out after a hardware change)
-              meta.shift_hz = _set.freq - centre;
-            if (_recentre_at != clk::time_point{} && clk::now() >= _recentre_at) {
-              _recentre_at = {};
-              _cfg++;
-              _restart = true;
-            }
-          }
-          _sink(reinterpret_cast<const uint8_t *>(bank.data()), kBank * 8, meta);
-          step_done = grid && at + bank_s >= slot_end;
-        }
+        if (fill == kBank)
+          full(gapped ? (waiting + 4. * static_cast<double>(words - 1 - i)) / kMtGappedBps : static_cast<double>(words - 1 - i) / (both ? 2 : 1) / fs);
       }
     }
     if (step_done && !grid)

@@ -42,7 +42,7 @@ namespace wsdr {
 
 struct RxSettings {
   double freq = 5180e6; // requested centre
-  int rate_sel = 5;     // fs = 80 MHz >> rate_sel: 5 = 2.5, 4 = 5, 3 = 10, 2 = 20, 1 = 40 MS/s; 0 = 80 MS/s
+  int rate_sel = 5;     // (at 2.5 MS/s a frequency more than 1.25 MHz from the 5 MHz raster is out of reach) fs = 80 MHz >> rate_sel: 5 = 2.5, 4 = 5, 3 = 10, 2 = 20, 1 = 40 MS/s; 0 = 80 MS/s
                         // (8812BU, gapped only: 80 MHz width + vendor BW80 RX DFIR, ~77 MHz at -6 dB);
                         // -1 = 160 MS/s (MT7922, gapped only)
   bool wide = true;     // at 40 MS/s: 40 MHz channel width (8812BU: + vendor BW40 RX DFIR; 8822C: devourer's
@@ -63,7 +63,8 @@ struct RxSettings {
                         // once no change has come for kRecentreMs. For a client that drags the frequency
                         // (SoapySDR): each step across the 5 MHz raster otherwise ends the run. 0: always the
                         // nearest centre (shift at most 2.5 MHz). The band edge on the shifted side is aliased.
-  int chain = 0;        // MT7922, MT7921 at 80 and 160 MS/s, where one chain streams: 0 or 1, delivered as path A (BankMeta::chain)
+  int chain = 0;        // MT7922, MT7921 where one chain streams (80 and 160 MS/s; one_chain): 0 or 1, delivered as path A (BankMeta::chain)
+  bool one_chain = false; // MT7922, MT7921 below 40 MS/s: only the chain above, as path A (BankMeta::paths 1), for half the bus and CPU load
   int depth = 0;        // bulk-IN transfers kept queued (~16 kB each); 0: 256 at >= 20 MS/s and on the 8812CU,
                         // else 64; at most 1024. More rides out longer stalls of the stream thread on a busy
                         // host (a Quest 3S with every core loaded: 768, 31 ms at 40 MS/s, 12 MB). All adapters
@@ -81,12 +82,15 @@ struct RxCaps {
   double ship_us = 0;       // USB 2: the latest a bank of open()'s short gapped run finished shipping, from
                             // its due time (BankInfo::end_us; 0: not measured)
   int gapped_min_rate_sel = 6; // fastest rate in gapped mode (8812BU: 0; 8812CU: 1; MT7922: -1); 6 = none
-  int max_rate_sel = 5;     // slowest rate (MT7922, MT7921: 1)
+  int max_rate_sel = 5;     // slowest rate (MT7922, MT7921: 2 to 5 made on the host)
   int paths = 1;            // 2: path A and path B (kDmaBothPaths)
   double gain_max = 0, gain_step = 1;
-  bool tx = false;          // Receiver::tx_start works (MT7922 whose module was loaded with transmit allowed)
+  bool tx = false;          // Receiver::tx_start works (MT7922 or MT7921 whose module was loaded with transmit allowed)
   double tx_gain_max = 0;   // its gain_db goes from 0 to this
-  double tx_rate_max = 0;   // 5.85 MS/s, or 7.53 with the module's sdr_tx_fast (SDR_TX_FAST=1 tools/sdr-up.sh): cleaner as well
+  double tx_rate_max = 0;   // MT7922: 5.85 MS/s, or 7.53 with the module's sdr_tx_fast (SDR_TX_FAST=1 tools/sdr-up.sh): cleaner as well; MT7921: 3.95 or 5.85
+  double tx_rate_best = 0;  // where the signal is cleanest, for a client that can convert: MT7922 the highest (5.5 or 7.53); MT7921 a period of a
+                            // multiple of 8 of its processor's cycles: 16/3 MS/s, or 3.2 without sdr_tx_fast (measured: 8 dB noisier than 8/3 with it)
+  bool tx_rate_exact = false; // tx_rate_best counts only when met exactly
 };
 
 // What a transmit stream did (Receiver::tx_stop)
@@ -256,14 +260,15 @@ public:
   bool is_open() const { return _open; }
   RxCaps caps() const { return _caps; }
 
-  // Transmit stream, MT7922 only, and only if RxCaps::tx: its module holds it to tx_frequencies(), for tests the owner has approved.
+  // Transmit stream, MT7922 and MT7921, and only if RxCaps::tx: its module holds it to tx_frequencies(), for tests the owner has approved.
   // Not while receiving (stop() first). Between tx_start and tx_stop the transmitter is on: what tx_write gets goes out as it comes,
   // up to 57 ms later at 5 MS/s, and silence while there is nothing. gain_db: 0 (the lowest power) to RxCaps::tx_gain_max, clamped;
   // measured with samples up to 1/4 of full scale. tx_start throws std::invalid_argument for a rate out of range or a
   // frequency not in the list, std::runtime_error when it can't transmit.
   // ahead: for a short delay, how many samples may still wait when tx_write takes the next ones, 2048 to 262144 (no limit;
   // a module without MT7921_SDR_TX_AHEAD takes only that).
-  // freq: one of tx_frequencies(), Hz; an older module takes fewer of them (kTxHz always), and the others throw there.
+  // freq: one of tx_frequencies(), Hz, or up to kTxOffHz beside it, for the difference between two crystals (in the LO, so that the
+  // leftover carrier stays at the signal's centre); an older module takes fewer of them (kTxHz always) and none beside, and throws there.
   void tx_start(double rate, double gain_db = 0, uint32_t ahead = 262144, double freq = kTxHz);
   // Against the carrier in the band of freq (2.4 or 5 GHz): added to all that is sent there from the next tx_start on, silence included; full scale is
   // 1, at most kTxNullMax each. It replaces what mt-wifi-sdr's tools/tx_null.py measured and set, and the module keeps it until sdr-down, for
@@ -276,7 +281,7 @@ public:
   long tx_write(const int16_t *iq, size_t n, long timeout_us);
   bool tx_ready(long timeout_us); // the next tx_write takes 131072 samples at once, or says that the stream has ended
   TxResult tx_stop(); // sends what is left first. A receive stream right after it begins 0.3 s later (the module waits)
-  static constexpr double kTxHz = 5805e6, kTxMinRate = 50e3;
+  static constexpr double kTxHz = 5805e6, kTxMinRate = 50e3, kTxOffHz = 100e3; // (kTxHz: the MT7922's default; the MT7921 has 5745 MHz only)
 
   void start(BankSink sink); // worker thread; no-op if running (after Lost/Error: a new worker)
   void stop();               // joins the worker

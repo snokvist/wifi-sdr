@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // SoapySDR driver "wsdr": the RTL8812BU (RTL8822B), RTL8812CU (RTL8822C) and RTL8812EU (RTL8822E) LA streams, and
-// the MediaTek MT7922 and MT7921 in SDR mode, as SDR receivers; the MT7922 also transmits.
+// the MediaTek MT7922 and MT7921 in SDR mode, as SDR receivers; both transmit.
 //
 // Build and use (no system install needed):
 //   cmake -S . -B build-soapy -DWSDR_SOAPY=ON && cmake --build build-soapy -j --target wsdrSupport
@@ -17,7 +17,7 @@
 // What the client sees:
 //   frequency    a double, so 5 GHz needs no tricks; snapped to the 5 MHz synthesizer grid
 //                (2.4 GHz ch1..14, 5 GHz ch16..233), the residual (<= 2.5 MHz) shifted digitally
-//   sample rate  native LA rates, no resampling: 2.5 / 5 MS/s on USB 2; on USB 3 also 10 / 20 / 40 MS/s.
+//   sample rate  Realtek: native LA rates, no resampling: 2.5 / 5 MS/s on USB 2; on USB 3 also 10 / 20 / 40 MS/s.
 //                At 40 MS/s the radio runs at 40 MHz channel width with the vendor 40 MHz RX DFIR, so
 //                the whole +-20 MHz is real (bandwidth 40 MHz; setBandwidth <= 25 MHz forces the 20 MHz
 //                path). Below 40 MS/s the band is the BW20 DFIR (bandwidth min(rate, 18.4 MHz);
@@ -28,7 +28,8 @@
 //                8812BU below 20 MS/s tunes a 10 / 5 MHz channel (RxSettings::narrow): bandwidth
 //                min(rate, 8.8 / 4.8 MHz), the flat part of those filters (notes/usb2-bandwidth-ideas.md)
 //   8812CU       USB 2 only here: 2.5 / 5 MS/s, 20 MHz path.
-//   MT7922       40 MS/s on both channels or 80 MS/s on one (a stream of both reads zeros on channel 1 there), 2390-2500,
+//   MT7922       40 MS/s (the default) and, made from it on the host, 20, 10, 5, 2.5 MS/s on both channels (one alone: half the load), or
+//                80 MS/s on one (a stream of both reads zeros on channel 1 there), 2390-2500,
 //                5150-6440 MHz (the MT7921 to 5945); gain element "RF", 0..41.3 dB (mt_chip.h)
 //                transmits, if its module allows it (Receiver::tx_start): one TX channel at 2422, 2437, 2452, 5745, 5765, 5785, 5805
 //                (the default) or 5825 MHz, 50 kS/s to 5.85 MS/s (7.53 with the module's sdr_tx_fast, which also makes every rate cleaner); gain element "TX", -30 to 9.5 dB:
@@ -51,7 +52,13 @@
 //                setDCOffset is the correction against the carrier in the band set at that moment; the module keeps it until sdr-down, for later programs
 //                too, and getDCOffset knows only what this program set. 0 leaves what mt-wifi-sdr's tools/tx_null.py has set, unless this program has set
 //                another value before.
-//   MT7921       as the MT7922, without 6 GHz and transmitting; gain 0..47.8 dB
+//   MT7921       as the MT7922, without 6 GHz; gain 0..47.8 dB. Transmits at 5745 MHz (module with SDR_TX_MT7921=1), 50 kS/s to 3.95 MS/s, or
+//                5.85 with sdr_tx_fast; gain "TX" up to what SDR_TX_MT7921_POWER allows. Clean where a sample lasts a multiple of 8
+//                processor cycles (measured: 16/3, 8/3 and 4/3 MS/s): tx_convert=1 brings most rates up to exactly 16/3 with sdr_tx_fast, else 3.2 (8 dB noisier than 8/3). Its leftover carrier is strong: put the offset between two crystals
+//                into setFrequency (+-100 kHz, both cards), not into the samples
+//   time         readStream gives the capture time of its first sample (SOAPY_SDR_HAS_TIME): the system clock, ns since the Unix epoch, as
+//                getHardwareTime. Estimated from the arrival of the banks (receiver.h, CaptureClock): late by the fastest delivery, steady
+//                within a run. A call ends where samples are missing. No timed commands
 //   channels     two RX channels on both chips: 0 = path A, 1 = path B, from the same LA word
 //                (dma_type 4). On the 8812BU B leads A by ~146 ns, not compensated; on the 8812CU by nothing. On the 8812BU coherent at 40 MS/s; its lower rates
 //                select samples without a filter, so there the two channels are separate receivers
@@ -105,8 +112,8 @@ constexpr double kAnalogBw = 18.4e6; // measured -3 dB width of the LA tap (+-9.
 
 // The Receiver's banks, raw, from its stream thread to readStream: the sink only copies (receiver.h).
 // Single producer / single consumer over fixed 64 KiB slots; a slot is filled or read outside the lock.
-// A full ring drops the incoming bank and reports an overflow once to the reader. (A bank after banks the
-// stream dropped, BankMeta::gap, or after a fault is reported by readStream when the reader reaches it.)
+// A full ring drops the incoming bank; the next one that fits counts it in its BankMeta::gap. Banks missing before a bank (dropped here
+// or by the stream), or a fault, are reported by readStream as an overflow when the reader reaches them.
 class BankRing {
 public:
   static constexpr size_t kBytes = Stream8822b::kBankBytes;
@@ -117,14 +124,15 @@ public:
       _meta.assign(slots, {});
     }
     _head = _tail = _count = 0;
-    _ovf = _stop = false;
+    _lost = 0;
+    _stop = false;
   }
   void push(const uint8_t *bank, size_t bytes, const BankMeta &m) {
     size_t i;
     {
       std::lock_guard<std::mutex> l(_m);
       if (_count == _meta.size()) {
-        _ovf = true;
+        _lost++;
         return;
       }
       i = _head;
@@ -133,19 +141,16 @@ public:
     _meta[i] = m;
     {
       std::lock_guard<std::mutex> l(_m);
+      _meta[i].gap += std::exchange(_lost, 0);
       _head = (_head + 1) % _meta.size();
       _count++;
     }
     _cv.notify_one();
   }
-  // The oldest bank, valid until release(): 1, or 0 timeout, -1 overflow pending (cleared), -2 stopped.
+  // The oldest bank, valid until release(): 1, or 0 timeout, -2 stopped.
   int front(const uint8_t *&bank, const BankMeta *&m, long timeout_us) {
     std::unique_lock<std::mutex> l(_m);
-    _cv.wait_for(l, std::chrono::microseconds(std::max(0L, timeout_us)), [&] { return _count || _ovf || _stop; });
-    if (_ovf) {
-      _ovf = false;
-      return -1;
-    }
+    _cv.wait_for(l, std::chrono::microseconds(std::max(0L, timeout_us)), [&] { return _count || _stop; });
     if (!_count)
       return _stop ? -2 : 0;
     bank = &_buf[_tail * kBytes];
@@ -171,7 +176,8 @@ private:
   std::unique_ptr<uint8_t[]> _buf;
   std::vector<BankMeta> _meta;
   size_t _head = 0, _tail = 0, _count = 0;
-  bool _ovf = false, _stop = false;
+  uint32_t _lost = 0; // banks dropped since the last one that fitted
+  bool _stop = false;
 };
 
 struct WsdrStream {
@@ -217,11 +223,15 @@ public:
       _nco[k].process(_x[k].data(), kN);
     }
     pos = 0;
+    _t = m.t_utc;
   }
   static constexpr size_t kN = Stream8822b::kBankSamples;
   // m follows a restart the client didn't cause (a fault: samples are missing before it)
   bool after_fault(const BankMeta &m) const { return _gen && m.gen != _gen && m.cfg == _cfg; }
   size_t left() const { return kN - pos; }
+  double time() const { return _t + static_cast<double>(pos) / _fs; } // of the next sample handed out (BankMeta::t_utc's clock)
+  // m doesn't follow on in time from the bank before: a new run (retune, gain, rate: samples are missing), or the system clock was set
+  bool breaks(const BankMeta &m) const { return m.gen != _gen || std::abs(m.t_utc - _t - static_cast<double>(kN) / _fs) > 1e-3; }
   const cf *at(size_t k) const { return _x[k].data() + pos; }
   size_t pos = kN; // samples of the current bank already handed out
 
@@ -231,7 +241,7 @@ private:
   std::vector<DcBlock> _dc;
   std::vector<Nco> _nco;
   uint32_t _gen = 0, _cfg = 0;
-  double _shift = 0, _fs = 0, _gain = -1;
+  double _shift = 0, _fs = 0, _gain = -1, _t = 0;
 };
 
 SoapySDR::KwargsList find_wsdr(const SoapySDR::Kwargs &args);
@@ -239,7 +249,7 @@ SoapySDR::KwargsList find_wsdr(const SoapySDR::Kwargs &args);
 class SoapyWsdr : public SoapySDR::Device {
 public:
   explicit SoapyWsdr(const SoapySDR::Kwargs &args) : _rx(std::make_shared<Logger>()) {
-    RxSettings initial; // (2.5 MS/s)
+    RxSettings initial; // (2.5 MS/s; the MediaTek cards 40)
     if (args.count("freq"))
       initial.freq = std::stod(args.at("freq"));
     uint16_t pid = kPid8812bu;
@@ -250,6 +260,8 @@ public:
       if (!found.empty())
         pid = static_cast<uint16_t>(std::stoul(found.front().at("pid"), nullptr, 0));
     }
+    if (mt_pid(pid))
+      initial.rate_sel = 1; // 40 MS/s: every frequency is within reach of the 5 MHz raster, and it needs no work here
     int bus = -1;
     if (args.count("bus")) { // pick one of several identical adapters (as find_wsdr lists them)
       const std::string &b = args.at("bus");
@@ -261,6 +273,10 @@ public:
     }
     _rx.open(pid, initial, bus, args.count("port") ? args.at("port") : std::string()); // throws; SoapySDR reports it
     _caps = _rx.caps();
+    if (const auto f = _rx.tx_frequencies(); !f.empty() && std::find(f.begin(), f.end(), Receiver::kTxHz) == f.end())
+      _tx_hz = f.front();
+    if (_caps.tx)
+      _tx_rate = std::min(5e6, _caps.tx_rate_exact ? _caps.tx_rate_best : _caps.tx_rate_max);
     SoapySDR::logf(SOAPY_SDR_INFO, "wsdr: %s on %s, sample rates up to %.1f MS/s", _caps.chip.c_str(), link(),
                    Receiver::rate_of(_caps.min_rate_sel) / 1e6);
   }
@@ -272,7 +288,7 @@ public:
   std::string getHardwareKey() const override { return _caps.chip; } // RTL8822B / RTL8822C / RTL8822E / MT7922 / MT7921
   SoapySDR::Kwargs getHardwareInfo() const override {
     if (mt())
-      return {{"chip", _caps.chip}, {"link", link()}, {"path", "chain 0 (ch 0), chain 1 (ch 1); both at once at 40 MS/s only"}};
+      return {{"chip", _caps.chip}, {"link", link()}, {"path", "chain 0 (ch 0), chain 1 (ch 1); both at once up to 40 MS/s"}};
     return {{"chip", _caps.chip}, {"link", link()},
             {"path", std::string("A (ch 0), B (ch 1)") + (_caps.cu ? "" : "; B leads A by ~146 ns")},
             {"source", "LA ring, C2H bank streamer"}};
@@ -362,7 +378,7 @@ public:
   }
   // (TX: what goes to the driver in one piece, so without silence inside)
   size_t getStreamMTU(SoapySDR::Stream *s) const override {
-    return !is_tx(s) ? Stream8822b::kBankSamples : _tx_convert ? static_cast<size_t>(131072 * std::min(1.0, _tx_rate / _caps.tx_rate_max)) - 40 : 131072;
+    return !is_tx(s) ? Stream8822b::kBankSamples : _tx_convert ? static_cast<size_t>(131072 * std::min(1.0, _tx_rate / (_caps.tx_rate_exact ? _caps.tx_rate_best : _caps.tx_rate_max))) - 40 : 131072;
   }
   int activateStream(SoapySDR::Stream *stream, const int flags, const long long, const size_t) override {
     if (flags)
@@ -388,8 +404,11 @@ public:
         return SOAPY_SDR_STREAM_ERROR;
       chans = _stream->channels;
     }
-    if (mt()) // (at 80 MS/s the card streams one chain: the one asked for, chain 0 for both)
-      update([&](RxSettings &s) { s.chain = chans.size() == 1 && chans[0] == 1; });
+    if (mt()) // (at 80 MS/s the card streams one chain: the one asked for, chain 0 for both; below 40 MS/s one if one is enough)
+      update([&](RxSettings &s) {
+        s.chain = chans.size() == 1 && chans[0] == 1;
+        s.one_chain = chans.size() == 1;
+      });
     // 0.25 s at the fastest rate (USB 3: 1221 banks, 80 MB; USB 2: 153 banks)
     _ring.reset(static_cast<size_t>(std::ceil(Receiver::rate_of(_caps.min_rate_sel) / 4 / BankDsp::kN)));
     _dsp = std::make_unique<BankDsp>(chans);
@@ -456,7 +475,8 @@ public:
     _tx_active = false; // until the client activates it again
     return SOAPY_SDR_STREAM_ERROR;
   }
-  // Hands out what the current bank has left, then whole banks already waiting (no more waiting).
+  // Hands out what the current bank has left, then whole banks already waiting (no more waiting). timeNs: when the first sample was
+  // captured, the system clock in ns since the Unix epoch (BankMeta::t_utc; getHardwareTime is the same clock).
   int readStream(SoapySDR::Stream *stream, void *const *buffs, const size_t numElems, int &flags, long long &timeNs,
                  const long timeoutUs) override {
     flags = 0;
@@ -473,10 +493,6 @@ public:
         const uint8_t *bank;
         const BankMeta *m;
         const int r = _ring.front(bank, m, out ? 0 : timeoutUs);
-        if (r == -1) {
-          _ovf_next = true; // (reported now if nothing was read yet, else on the next call)
-          break;
-        }
         if (r == -2)
           return out ? static_cast<int>(out) : SOAPY_SDR_STREAM_ERROR;
         if (r == 0)
@@ -486,11 +502,17 @@ public:
           _ovf_next = true; // (the bank stays at the front: read after the overflow is reported)
           break;
         }
+        if (out && d.breaks(*m)) // one call, one piece of time: timeNs is its first sample's
+          break;
         _gap_told = false;
         d(bank, *m, _dc_remove.load(std::memory_order_relaxed));
         _ring.release();
       }
       const size_t n = std::min(numElems - out, d.left());
+      if (!out) {
+        timeNs = std::llround(d.time() * 1e9);
+        flags |= SOAPY_SDR_HAS_TIME;
+      }
       for (size_t k = 0; k < st->channels.size(); k++) {
         const cf *x = d.at(k);
         if (st->format == SOAPY_SDR_CS16) {
@@ -525,6 +547,10 @@ public:
     }
     return SOAPY_SDR_TIMEOUT;
   }
+
+  // ---- time ----
+  bool hasHardwareTime(const std::string &what) const override { return what.empty(); }
+  long long getHardwareTime(const std::string &) const override { return std::llround(utc_now() * 1e9); }
 
   // ---- antenna ----
   std::vector<std::string> listAntennas(const int dir, const size_t) const override {
@@ -589,11 +615,12 @@ public:
   void setFrequency(const int dir, const size_t, const double frequency, const SoapySDR::Kwargs &) override {
     if (dir != SOAPY_SDR_RX) {
       for (const double hz : _rx.tx_frequencies())
-        if (std::abs(frequency - hz) <= 1) {
-          _tx_hz = hz;
+        if (std::abs(frequency - hz) <= Receiver::kTxOffHz) {
+          _tx_hz = std::round(frequency);
           return;
         }
-      throw std::runtime_error("wsdr: transmits at 2422, 2437, 2452, 5745, 5765, 5785, 5805 or 5825 MHz only");
+      throw std::runtime_error(_caps.pid == kPidMt7921 ? "wsdr: transmits at 5745 MHz only, +-100 kHz"
+                                                       : "wsdr: transmits at 2422, 2437, 2452, 5745, 5765, 5785, 5805 or 5825 MHz only, +-100 kHz");
     }
     update([&](RxSettings &s) { s.freq = frequency; });
   }
@@ -609,7 +636,7 @@ public:
     if (dir != SOAPY_SDR_RX) {
       SoapySDR::RangeList v;
       for (const double hz : _rx.tx_frequencies())
-        v.emplace_back(hz, hz);
+        v.emplace_back(hz - Receiver::kTxOffHz, hz + Receiver::kTxOffHz);
       return v;
     }
     if (mt()) {
@@ -629,8 +656,10 @@ public:
   // ---- sample rate / bandwidth ----
   void setSampleRate(const int dir, const size_t, const double rate) override {
     if (dir != SOAPY_SDR_RX) {
+      if (!_caps.tx)
+        throw std::runtime_error("wsdr: RX only");
       if (!(rate >= Receiver::kTxMinRate && rate <= _caps.tx_rate_max))
-        throw std::runtime_error("wsdr: transmits at 50 kS/s to 5.85 MS/s, to 7.53 with the module's sdr_tx_fast");
+        throw std::runtime_error("wsdr: transmits at 50 kS/s to " + std::to_string(_caps.tx_rate_max / 1e6).substr(0, 4) + " MS/s (more with the module's sdr_tx_fast)");
       _tx_rate = rate;
       return;
     }
@@ -647,7 +676,13 @@ public:
   }
   std::vector<double> listSampleRates(const int dir, const size_t) const override {
     if (dir != SOAPY_SDR_RX)
-      return !_caps.tx ? std::vector<double>{} : _caps.tx_rate_max < 7.5e6 ? std::vector<double>{1e6, 2e6, 2.5e6, 4e6, 5e6} : std::vector<double>{1e6, 2e6, 2.5e6, 4e6, 5e6, 7.5e6};
+    {
+      std::vector<double> v;
+      for (const double r : {1e6, 2e6, 2.5e6, 3.2e6, 4e6, 5e6, 16e6 / 3, 7.5e6})
+        if (r <= _caps.tx_rate_max && (_caps.tx_rate_exact || (r != 3.2e6 && r != 16e6 / 3)))
+          v.push_back(r);
+      return v;
+    }
     std::vector<double> v;
     for (int r = _caps.max_rate_sel; r >= _caps.min_rate_sel; r--)
       v.push_back(Receiver::rate_of(r));
@@ -673,6 +708,8 @@ public:
   }
   double getBandwidth(const int dir, const size_t) const override { return dir == SOAPY_SDR_RX ? bandwidth_of(_rx.settings()) : _tx_rate.load(); }
   double bandwidth_of(const RxSettings &s) const {
+    if (mt() && s.rate_sel > 1) // made from 40 MS/s on the host (halve.h)
+      return 0.8 * Receiver::rate_of(s.rate_sel);
     const int w = Receiver::width_of(s, _caps.cu);
     // the band the filter passes (8812BU: the DFIR dfir_for writes; with the chip AGC a 40 MHz channel at
     // 20 MS/s keeps BW40 and folds)
@@ -705,7 +742,9 @@ private:
     _tx_shaped = shaped;
     const double rate = _tx_rate, gain = _tx_gain;
     if (shaped) {
-      _tx_shape.configure(rate, !_tx_convert ? 0 : _caps.tx_rate_max > 7e6 ? _caps.tx_rate_max : 5.5e6, std::pow(10, std::min(gain, 0.0) / 20));
+      _tx_shape.configure(rate, _tx_convert ? _caps.tx_rate_best : 0, std::pow(10, std::min(gain, 0.0) / 20), _caps.tx_rate_exact);
+      if (_tx_convert && _caps.tx_rate_exact && std::abs(_tx_shape.rate() - _caps.tx_rate_best) > 1)
+        SoapySDR::logf(SOAPY_SDR_WARNING, "wsdr: %.0f S/s can't be brought to exactly %.0f, where this card is clean: sent at %.0f", rate, _caps.tx_rate_best, _tx_shape.rate());
     }
     try {
       _rx.tx_start(shaped ? _tx_shape.rate() : rate, std::max(gain, 0.0), _tx_ahead, _tx_hz);

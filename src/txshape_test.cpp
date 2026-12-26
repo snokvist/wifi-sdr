@@ -90,6 +90,17 @@ int main(int argc, char **argv) {
   s.configure(5e6, 7.53e6, 0.7);
   s.push(x.data(), x.size() / 2, true, out);
   check(s.clipped() == 0, "3 dB lower: nothing cut", static_cast<double>(s.clipped()));
+  // The MT7921 is clean at whole multiples of 8 processor cycles only: exactly there, or as without
+  for (const double rate : {1e6, 2e6, 2.5e6, 4e6, 5e6, 4.9e6}) {
+    s.configure(rate, 16e6 / 3, 1, true);
+    check(std::abs(s.rate() - 16e6 / 3) < 0.01 && s.converts(), "exact: 5.3333 MS/s from", rate);
+  }
+  s.configure(16e6 / 3, 16e6 / 3, 1, true);
+  check(!s.converts(), "exact: already there, left alone", s.rate());
+  s.configure(3.95e6, 3.2e6, 1, true);
+  check(!s.converts() && s.rate() == 3.95e6, "exact: never down", s.rate());
+  s.configure(1234567, 16e6 / 3, 1, true);
+  check(s.converts() && s.rate() <= 16e6 / 3 && s.rate() > 0.9 * 16e6 / 3, "exact: no such ratio, near it", s.rate());
   std::puts(bad ? "FAIL" : "all pass");
   return bad != 0;
 }

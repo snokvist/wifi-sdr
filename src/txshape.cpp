@@ -29,11 +29,20 @@ void TxShaper::put(float i, float q, std::vector<int16_t> &out) {
   out.push_back(to_s16(q));
 }
 
-void TxShaper::configure(double rate, double top, double level) {
+void TxShaper::configure(double rate, double top, double level, bool exact) {
   _level = static_cast<float>(level);
   // The simplest up / down that ends within 7 % below top, or the nearest there is
   _up = _down = 1;
-  for (size_t down = 1; top > 0 && down <= 20 && rate * static_cast<double>(_up) / static_cast<double>(_down) < 0.93 * top; down++) {
+  bool met = false;
+  for (size_t down = 1; exact && top > 0 && !met && down <= 200; down++) {
+    const double up = std::round(top * static_cast<double>(down) / rate);
+    if (up >= static_cast<double>(down) && up <= 200 && std::abs(rate * up / static_cast<double>(down) - top) < 1e-7 * top) {
+      _up = static_cast<size_t>(up);
+      _down = down;
+      met = true;
+    }
+  }
+  for (size_t down = 1; !met && top > 0 && down <= 20 && rate * static_cast<double>(_up) / static_cast<double>(_down) < 0.93 * top; down++) {
     const auto up = static_cast<size_t>(top * static_cast<double>(down) / rate);
     if (up * _down > _up * down) {
       _up = up;

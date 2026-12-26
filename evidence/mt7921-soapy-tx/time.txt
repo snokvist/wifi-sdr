@@ -1,0 +1,7 @@
+# tools/soapy_time.py, 2026-12-26: what lies between the end of a read and the stamp of the next one; receive only
+RTL8812BU, 2 channels  2.5 MS/s  median 0.26 us  largest 23.3 us  retune 74.4 ms
+RTL8812BU, 2 channels 10   MS/s  median 0.23 us  largest 21.9 us  retune 74.5 ms
+RTL8812BU, 2 channels 40   MS/s  median 0.00 us  largest 22.6 us  retune 72.1 ms
+MT7922, 2 channels    40   MS/s  median 0.11 us  largest  7.3 us  retune 43.8 ms
+MT7922, 1 channel     80   MS/s  median 0.12 us  largest  4.2 us  retune 43.3 ms
+MT7921 (Celeron J4125), 1 channel 40 MS/s  median 0.06 us  largest 8.1 us  retune 50.2 ms

@@ -1,0 +1,16 @@
+# MT7921, Celeron J4125 (4 cores), a SoapySDR client that reads CF32 (cpu.py), 4 s each, 2026-12-26. Receive only
+40 MS/s, channels 0,1: 40.01 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 66+4, 46+48 ; whole machine 231 % of 400
+20 MS/s, channels 0,1: 20.01 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 76+23, 34+4 ; whole machine 214 % of 400
+10 MS/s, channels 0,1: 10.00 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 69+27, 17+2 ; whole machine 192 % of 400
+5 MS/s, channels 0,1: 5.00 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 61+35, 9+1 ; whole machine 178 % of 400
+2.5 MS/s, channels 0,1: 2.50 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 60+38, 6+1 ; whole machine 169 % of 400
+40 MS/s, channels 0: 40.01 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 49+4, 47+48 ; whole machine 213 % of 400
+20 MS/s, channels 0: 20.01 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 43+17, 24+4 ; whole machine 122 % of 400
+10 MS/s, channels 1: 10.00 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 40+18, 12+1 ; whole machine 109 % of 400
+2.5 MS/s, channels 0: 2.50 MS/s came, 0 overflows; threads (own code + kernel, % of a core): 32+18, 3+0 ; whole machine 85 % of 400
+
+# tools/soapy_time.py there: 20 MS/s on two channels, 2.5 on channel 1
+7106 reads, 0 without a stamp, 0 overflows; between stamps: median 0.24 us off, largest 3.6 us
+jumps: [(1.513, '48.8 ms')] retuned at 1.464 s; backwards: 0
+886 reads, 0 without a stamp, 0 overflows; between stamps: median 0.26 us off, largest 2.8 us
+jumps: [(1.499, '47.9 ms')] retuned at 1.452 s; backwards: 0
