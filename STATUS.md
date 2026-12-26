@@ -7,7 +7,7 @@ What happened when: [LOG.md](LOG.md). The first two days' phase-by-phase record 
 - **Receive:** RTL8812BU, RTL8812CU, RTL8812EU over USB; MediaTek MT7922 and MT7921 over PCIe through the separate
   mt-wifi-sdr kernel module. All of them through `wsdr::Receiver` and the SoapySDR module. The 8812BU also in a browser (`web/`),
   and as an rtl_tcp server (`wsdr_tcp`, USB 2 rates).
-- **Transmit:** any I/Q on the MT7922, and on the MT7921 at 5745 MHz (`Receiver::tx_start`, the Soapy module's TX channel); not while receiving. The 8812BU sends analog FM video as
+- **Transmit:** any I/Q on the MT7922, and on the MT7921 at 5745 and 5180 to 5240 MHz (`Receiver::tx_start`, the Soapy module's TX channel); not while receiving. The 8812BU sends analog FM video as
   a test source (`wsdr_vtx`). The Realtek chips have no path for arbitrary I/Q (`notes/tx-feasibility.md`).
 - **devourer** (chip bring-up) is the pinned submodule, at upstream's master of 2026-12-26 (14b1642).
 

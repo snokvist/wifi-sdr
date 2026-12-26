@@ -14,7 +14,7 @@ from SoapySDR import SOAPY_SDR_CF32, SOAPY_SDR_CS16, SOAPY_SDR_TX, SOAPY_SDR_UND
 ap = argparse.ArgumentParser()
 ap.add_argument("file")
 ap.add_argument("rate", type=float)
-ap.add_argument("--mhz", type=float, default=5805)  # or 2422, 2437, 2452, 5745, 5765, 5785, 5825
+ap.add_argument("--mhz", type=float, default=5805)  # or 2422, 2437, 2452, 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5825
 ap.add_argument("--gain", type=float, default=0)  # 0: the lowest power; to -30: smaller samples; to 9.5: more power
 ap.add_argument("--as-is", action="store_true")
 ap.add_argument("--cf32", action="store_true")

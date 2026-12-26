@@ -31,7 +31,7 @@
 //   MT7922       40 MS/s (the default) and, made from it on the host, 20, 10, 5, 2.5 MS/s on both channels (one alone: half the load), or
 //                80 MS/s on one (a stream of both reads zeros on channel 1 there), 2390-2500,
 //                5150-6440 MHz (the MT7921 to 5945); gain element "RF", 0..41.3 dB (mt_chip.h)
-//                transmits, if its module allows it (Receiver::tx_start): one TX channel at 2422, 2437, 2452, 5745, 5765, 5785, 5805
+//                transmits, if its module allows it (Receiver::tx_start): one TX channel at 2422, 2437, 2452, 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805
 //                (the default) or 5825 MHz, 50 kS/s to 5.85 MS/s (7.53 with the module's sdr_tx_fast, which also makes every rate cleaner); gain element "TX", -30 to 9.5 dB:
 //                0 (the default) is the lowest power, below it the samples are made smaller. Measured with full samples up to 6 dB, above with 1/4 of full scale. The transmitter goes on with the first writeStream after activateStream, and stays on,
 //                with silence whenever nothing is written, until deactivateStream, which sends what is left first
@@ -52,7 +52,7 @@
 //                setDCOffset is the correction against the carrier in the band set at that moment; the module keeps it until sdr-down, for later programs
 //                too, and getDCOffset knows only what this program set. 0 leaves what mt-wifi-sdr's tools/tx_null.py has set, unless this program has set
 //                another value before.
-//   MT7921       as the MT7922, without 6 GHz; gain 0..47.8 dB. Transmits at 5745 MHz (module with SDR_TX_MT7921=1), 50 kS/s to 3.95 MS/s, or
+//   MT7921       as the MT7922, without 6 GHz; gain 0..47.8 dB. Transmits at 5745 (the default), 5180, 5200, 5220 or 5240 MHz (module with SDR_TX_MT7921=1), 50 kS/s to 3.95 MS/s, or
 //                5.85 with sdr_tx_fast; gain "TX" up to what SDR_TX_MT7921_POWER allows. Clean where a sample lasts a multiple of 8
 //                processor cycles (measured: 16/3, 8/3 and 4/3 MS/s): tx_convert=1 brings most rates up to exactly 16/3 with sdr_tx_fast, else 3.2 (8 dB noisier than 8/3). Its leftover carrier is strong: put the offset between two crystals
 //                into setFrequency (+-100 kHz, both cards), not into the samples
@@ -619,8 +619,8 @@ public:
           _tx_hz = std::round(frequency);
           return;
         }
-      throw std::runtime_error(_caps.pid == kPidMt7921 ? "wsdr: transmits at 5745 MHz only, +-100 kHz"
-                                                       : "wsdr: transmits at 2422, 2437, 2452, 5745, 5765, 5785, 5805 or 5825 MHz only, +-100 kHz");
+      throw std::runtime_error(_caps.pid == kPidMt7921 ? "wsdr: transmits at 5180, 5200, 5220, 5240 or 5745 MHz only, +-100 kHz"
+                                                       : "wsdr: transmits at 2422, 2437, 2452, 5180, 5200, 5220, 5240, 5745, 5765, 5785, 5805 or 5825 MHz only, +-100 kHz");
     }
     update([&](RxSettings &s) { s.freq = frequency; });
   }
