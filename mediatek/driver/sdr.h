@@ -17,6 +17,8 @@ extern bool mt7921_sdr;
 #define SDR_EVT_EXT_EID		0xf5
 #define SDR_EVT_HDR		44
 #define SDR_EVT_GAPS		8	/* program's overrun count so far */
+#define SDR_EVT_GAIN_AT		16	/* first unit after the last live gain change: seq * 2048 + place in the payload */
+#define SDR_EVT_GAIN		20	/* its word, 0: none in this stream (sdr_rf_gain_live()) */
 #define SDR_EVT_SEQ		36
 #define SDR_EVT_NONCE		40
 #define SDR_EVT_PAYLOAD		SZ_8K
@@ -31,6 +33,9 @@ struct mt7921_sdr_rx {
 	u32 *ring_brk;		/* per payload in the ring: breaks so far (MT7921_SDR_BREAKS) */
 	u32 breaks, ring_seq, ring_gaps;	/* last payload stored: its count, its seq + 1, its device gaps */
 	u32 read_brk;		/* ring_brk of what read() returned last */
+	u64 stored;		/* bytes put into the ring since the stream's start */
+	u64 gain_until;		/* `stored` at the first sample with the gain of gain_word */
+	u32 gain_word;
 	wait_queue_head_t ring_wq;
 };
 

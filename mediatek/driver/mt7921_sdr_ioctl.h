@@ -35,8 +35,16 @@ struct mt7921_sdr_gain {
 #define MT7921_SDR_START	_IOW('S', 1, struct mt7921_sdr_start)
 #define MT7921_SDR_STOP		_IO('S', 2)
 #define MT7921_SDR_INFO		_IOR('S', 3, struct mt7921_sdr_info)
-/* Stops and restarts a running stream around the change (a few ms gap). */
+/* From one manual gain to another a running stream goes on: no sample is missing, GAIN_AT tells which ones to leave out. Otherwise (to or
+ * from the AGC, or if the card doesn't answer in 50 ms) a running stream is stopped and started again (a few ms gap). */
 #define MT7921_SDR_GAIN		_IOW('S', 4, struct mt7921_sdr_gain)
+/* The last GAIN, in bytes read() has returned since the stream began: the old gain up to `from`, the new one from `until` on, either
+ * or neither between them. Both 0: that GAIN began the stream anew, or none came since START. After an overrun of the card (dev_gaps) or a
+ * full ring (drops) `until` may be too late, by at most 512 KiB, never too early. */
+struct mt7921_sdr_gain_at {
+	__u64 from, until;
+};
+#define MT7921_SDR_GAIN_AT	_IOR('S', 14, struct mt7921_sdr_gain_at)
 /* Centre frequency in Hz, 2390..2500, 5150..5945 (MT7922: ..6440) MHz; retunes a running stream without
  * stopping it, except across bands, where it stops and restarts it (a PHY write). */
 #define MT7921_SDR_TUNE		_IOW('S', 5, __u64)

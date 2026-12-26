@@ -320,3 +320,12 @@
 ## 2026-12-26: Transmit channels 5180, 5200, 5220, 5240 MHz
 
 - Added to the driver's list. On air with the owner's OK between 14:22 and 14:26, on channels shared with a Wi-Fi network: one tone of 1.8 s a channel and card at the lowest power, each ended by itself, a timer as a second stop. FINDINGS "5180 to 5240 MHz".
+
+## 2026-12-26: Another gain without stopping the stream
+
+- From one manual gain to another the driver no longer stops the stream: the A-die clamps through the bridge, as for a retune, then a word in the WFDMA dummy register that the program looks at between two packets. The program makes the PHY
+  writes of `sdr_gain_force()`, digital gain inverted first, and tells in the packet header at which sample they were done. `MT7921_SDR_GAIN_AT` gives the limits in bytes of the stream. To and from the AGC, and if the card doesn't answer
+  within 50 ms, as before: stop and start.
+- `tools/fw_emu.py` now runs STREAM too: 60 gains at 40 MS/s and with both chains, a slow PHY bus, words that are none, a pause that makes a gap. DPLAY stays at its place in a 64-byte line, its code is the same but for addresses.
+- `tools/gain_live.py`: the test for the card, receive only. The idea of changing gain inside the loop: BRNSystems/laptop-mt7927-sdr reports it for the MT7927 (F100); no code from there.
+- On an MT7922, receive only: about 480 changes, no sample lost, no fall-back (`evidence/2026-12-26-gain-live/`). The library uses it (`BankMeta::gain_db` -1 for the banks a change falls into, the same gen goes on). Not tried on an MT7921, nor at 160 and 320 MS/s.

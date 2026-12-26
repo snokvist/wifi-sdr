@@ -1039,6 +1039,9 @@ static int sdr_stream_start(struct mt7921_sdr *s, u32 rate, u64 hz)
 	r->ring_seq = ~0;		/* the next payload starts a new piece */
 	smp_store_release(&r->ring_tail, smp_load_acquire(&r->ring_head));	/* drop what is unread; only NAPI moves the head */
 	r->ring_drops = 0;
+	r->stored = 0;
+	r->gain_word = 0;
+	s->gain_at = (struct mt7921_sdr_gain_at){};
 	mt76_wr(dev, SDR_STOPREG, 0);
 	mt76_wr(dev, mb + SDR_MB_LIMIT, 0);	/* until STOP */
 	/* Poll guard: past it the program can't prove ICAP didn't lap the DMA; ~half a ring (us at
@@ -1225,7 +1228,7 @@ static long sdr_fioctl(struct file *f, unsigned int cmd, unsigned long arg)
 			ret = sdr_stream_start(s, s->rate, s->hz);
 		break;
 	case MT7921_SDR_GAIN:
-		/* PHY words need MCU ops, and the MCU is busy streaming: stop around them */
+		/* PHY words need MCU ops, and the MCU is busy streaming: stop around them, but for one manual gain after another */
 		if (copy_from_user(&g, uarg, sizeof(g))) {
 			ret = -EFAULT;
 			break;
@@ -1235,8 +1238,13 @@ static long sdr_fioctl(struct file *f, unsigned int cmd, unsigned long arg)
 			break;
 		}
 		was = s->streaming;
-		if (was)
-			ret = sdr_stream_stop(s);
+		if (was && g.manual && s->gain_forced) {
+			ret = sdr_rf_gain_live(s, &g);
+			if (!ret)
+				break;
+			dev_warn(s->dev->mt76.dev, "sdr: no gain change in the running stream (%ld), starting it anew\n", ret);
+		}
+		ret = was ? sdr_stream_stop(s) : 0;
 		if (!ret)
 			ret = sdr_rf_gain(s, &g);
 		if (was && !ret)
@@ -1298,6 +1306,10 @@ static long sdr_fioctl(struct file *f, unsigned int cmd, unsigned long arg)
 			ret = -EINVAL;
 		else
 			WRITE_ONCE(s->tx_ahead, ahead);
+		break;
+	case MT7921_SDR_GAIN_AT:
+		if (copy_to_user(uarg, &s->gain_at, sizeof(s->gain_at)))
+			ret = -EFAULT;
 		break;
 	case MT7921_SDR_BREAKS:
 		ret = put_user(r->read_brk, (u32 __user *)uarg);

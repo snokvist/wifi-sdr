@@ -113,7 +113,7 @@ def main():
         ok &= good
         print(f'retune 2412 -> 2437 -> 2462 -> 2450 while streaming: {st}  {"ok" if good else "FAIL"}')
 
-        # Manual gain (stops and restarts the stream around it), then back to AGC.
+        # Manual gain (the first stops and restarts the stream, the second doesn't), then back to AGC.
         floors = []
         for g in ((1, 4, 9, 24), (1, 4, 9, 12), (0, 0, 0, 0)):
             fcntl.ioctl(fd, GAIN, struct.pack('<IIIi', *g))

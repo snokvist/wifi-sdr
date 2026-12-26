@@ -78,6 +78,7 @@ def main():
         f'#define SDR_BOOT_MAGIC\t\t{int(equ["BOOT_MAGIC"], 16):#010x}\n'
         f'#define SDR_RESPONSE_XOR\t{int(equ["RESPONSE_XOR"], 16):#010x}\n'
         f'#define SDR_STOPREG\t\t{int(equ["STOPREG"], 16):#010x}\n'
+        f'#define SDR_GAINMAGIC\t\t{int(equ["GAINMAGIC"], 16):#04x}\n'
         f'#define SDR_STOPMAGIC\t\t{int(equ["STOPMAGIC"], 16):#010x}\n\n'
         f'/* Mailbox byte offsets */\n{mb}\n\n'
         f'{images}#endif\n')

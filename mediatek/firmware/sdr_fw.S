@@ -42,6 +42,9 @@
 .equ DMA_TX0, 0x54000300      /* +0 base, +4 count, +8 CPU index, +12 DMA index */
 .equ STOPREG, 0x54000120      /* MT_WFDMA_DUMMY_CR: host-writable, readable under the grant */
 .equ STOPMAGIC, 0x53544f50    /* 'STOP' */
+.equ GAINMAGIC, 0x47          /* STREAM: a word there with this in [31:24] sets a gain between two packets: [23:20] any other value than in the
+                               * word before, [13:8] digital, [7:4] LPF, [2:0] LNA (sdr_rf_gain_live()) */
+.equ CSD0, 0x83000000         /* chain 0's gain registers: +0xc4, +0x108, +0x150, +0xd0 (sdr_rf.c); chain 1's at +0x10000 */
 .equ DRING, 0x02042000        /* TX0 descriptors, data RAM (SYSRAM is gone under the grant) */
 .equ DHDR, 0x02042100         /* one 64-byte event header per descriptor */
 .equ SVARS, 0x02043000        /* stream variables, see below */
@@ -92,7 +95,8 @@
 
 /* SVARS: +0 produced units, +4 last CR9, +8 consumed units, +12 last poll time, +16 max poll
  * gap us, +20 max backlog, +24 gaps, +28 limit, +32 guard us, +36 nonce, +40 end state,
- * +44 epoch seq, +48 start time, +52 release poll start, +56 grant held, +60 saved seq, +64 hooks */
+ * +44 epoch seq, +48 start time, +52 release poll start, +56 grant held, +60 saved seq, +64 hooks,
+ * +68 last gain word, +72 the first unit (seq * 2048 + place in the packet) after its writes */
 
     .section .text.entry,"ax"
     .global _start
@@ -328,7 +332,7 @@ op_store:
 
     /* Command 2: one grant for the whole stream. ICAP runs circularly; one 8 KiB descriptor at a
      * time DMAs straight from the ring to the host as an 0xed/0xf5 event (header +8 gaps,
-     * +12 epoch, +36 seq, +40 nonce). Ends on 'STOP' in STOPREG or at the packet limit. */
+     * +12 epoch, +16 and +20 as SVARS +72 and +68, +36 seq, +40 nonce). Ends on 'STOP' in STOPREG or at the packet limit. */
 stream:
     load32 $r8, SVARS
     load32 $r6, DMA_TX0
@@ -348,6 +352,8 @@ stream:
     swi $r0, [$r8 + 24]
     swi $r0, [$r8 + 40]
     swi $r0, [$r8 + 56]
+    swi $r0, [$r8 + 68]
+    swi $r0, [$r8 + 72]
     movi $r4, 0
     movi $r5, 0
     movi $r0, 0xfd
@@ -477,6 +483,12 @@ stream_packet:
     swi $r0, [$r8 + 40]
     j stream_drain
 48:
+    srli $r1, $r0, 24
+    addi $r1, $r1, -GAINMAGIC
+    bnez $r1, stream_limit
+    lwi $r1, [$r8 + 68]
+    bne $r0, $r1, stream_gain
+stream_limit:
     lwi $r0, [$r8 + 28]
     beqz $r0, 49f
     bne $r4, $r0, 49f
@@ -502,6 +514,10 @@ stream_packet:
     swi $r4, [$r1 + 36]
     lwi $r0, [$r8 + 24]
     swi $r0, [$r1 + 8]
+    lwi $r0, [$r8 + 72]
+    swi $r0, [$r1 + 16]
+    lwi $r0, [$r8 + 68]
+    swi $r0, [$r1 + 20]
     lwi $r0, [$r8 + 44]
     swi $r0, [$r1 + 12]
     sub $r0, $r4, $r0
@@ -523,6 +539,61 @@ stream_packet:
     swi $r5, [$r6 + 8]
     addi $r4, $r4, 1
     j stream_packet
+    /* The gain word in r0, as sdr_gain_force() does it: both chains with the digital gain inverted, then both with the wanted one. About 32
+     * accesses, all between two polls of CR9. Leaves r4, r5 alone. r7: the word of this pass, r1: the chain's registers. */
+    .macro csd_field off, mask
+    lwi $r0, [$r1 + \off]
+    load32 $r3, \mask
+    bitc $r0, $r0, $r3
+    or $r0, $r0, $r2
+    swi $r0, [$r1 + \off]
+    .endm
+stream_gain:
+    swi $r0, [$r8 + 68]
+    xori $r7, $r0, 0x3f00
+57:
+    load32 $r1, CSD0
+58:
+    andi $r2, $r7, 0x3f00
+    slli $r2, $r2, 16
+    csd_field 0x108, 0x3f000000
+    andi $r2, $r7, 7
+    slli $r2, $r2, 20
+    sethi $r0, 0x80000        /* 0x80000000 */
+    or $r2, $r2, $r0
+    csd_field 0x150, 0x8070f000
+    movi $r2, 0
+    csd_field 0xd0, 0x0f000000
+    andi $r0, $r7, 0xf7
+    slli $r2, $r0, 8
+    slli $r0, $r0, 16
+    or $r2, $r2, $r0
+    ori $r2, $r2, 3
+    csd_field 0xc4, 0x00f7f703
+    sethi $r0, 0x10
+    add $r1, $r1, $r0
+    load32 $r0, (CSD0 + 0x20000)
+    bne $r1, $r0, 58b
+    lwi $r0, [$r8 + 68]
+    beq $r7, $r0, 59f
+    addi $r7, $r0, 0
+    j 57b
+59:
+    load32 $r1, (CSD0 + 0x10000)
+    lwi $r0, [$r1 + 0xc4]     /* back only when the writes have arrived */
+    dsb
+    load32 $r1, ICAP_CR9
+    lwi $r0, [$r1]
+    lwi $r1, [$r8 + 4]
+    sub $r0, $r0, $r1
+    zeh33 $r0, $r0
+    lwi $r1, [$r8 + 0]
+    add $r0, $r0, $r1
+    lwi $r1, [$r8 + 44]
+    slli $r1, $r1, 11
+    add $r0, $r0, $r1
+    swi $r0, [$r8 + 72]
+    j stream_limit
 stream_gap:
     /* Overrun or a too-long poll gap: drain, count it, restart the epoch at ring offset 0. */
     load32 $r2, 100000000
@@ -616,6 +687,8 @@ stream_publish:
      * r5 deadline, r6 left when the block began (after its work: when the next one begins), r7 worst lateness (negative),
      * r10 period, r15 samples 16+ cycles late, fp mailbox, in dp_run its store, lp sum of the words played (+76, the host checks it). */
     .equ DP_HEAD, 23
+    .p2align 6, 0             /* always at the same place in a 64-byte line, where its timing was measured */
+    .skip 4
 dplay:
     movi $r0, 0xf8
     swi $r0, [$fp + MB_PHASE]

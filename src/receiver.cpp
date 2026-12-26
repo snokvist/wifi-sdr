@@ -385,6 +385,7 @@ void Receiver::set(const RxSettings &s) {
     }
     _set = n;
     _live_igi = igi_for(n.gain_db, _caps.cu);
+    _live_gain_db = n.gain_db;
     if (same_hw)
       return; // nothing for the chip to do: keep streaming
     _last_change = clk::now();

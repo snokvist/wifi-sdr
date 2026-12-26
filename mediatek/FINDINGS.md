@@ -943,3 +943,13 @@ at 320 MHz, and a dry stream of 7.5 MS/s for 15 s. 10 MS/s stays out of reach.**
   - **Shorter messages don't work out:** the card takes about 1.25 M messages a second, however they are queued (one doorbell for up to 32 tried). 4 words run dry at 5 MS/s after 0.1 to 1.5 s, 2 words at once, and at 320 MHz 4 words disturb only 10-20 % less. 8 stays.
   - A signal that repeats within the ring (`PLYL`) needs no messages, so it should have none of this (not tried on air).
 - **`0x81026008`**, called the bus DVFS dividers in n0p/mt7921-re, holds three dividers, all at 160 MHz in both modes. Each lowered to 80 MHz changed neither the bus nor the processor nor any timing here (`levels.txt`, `meter.txt`).
+
+## Another gain in a running stream, 2026-12-26 (`evidence/2026-12-26-gain-live/`)
+
+- **The program may write PHY registers while ICAP holds the grant and the stream runs** (16 read-modify-writes between two packets; longest time between two polls 10 us, the guard is 750 at 40 MS/s). About 480 changes on an MT7922, none lost a sample.
+  The MT7921 has the same code, tried in the emulator only.
+- **A GAIN takes 0.25 ms.** For about 0.2 ms of samples it isn't known which gain they have: chain 1 follows the A-die clamp, which the host writes first. The new gain has settled 2 to 4 us after the program's writes. Levels: on a quiet channel within 0.7 dB of those after new starts on
+  one chain, 1.2 with both, digital steps from 27 to -5 dB too; in another run chain 1's levels after new starts differed by up to 7 dB among themselves, so it says little there. Whether the digital gain can be missed this way in the sessions that have that fault ("One chain 10 or 16 dB too high") isn't known: the two writes of it are now a few us apart, not ms.
+- **Not explained:** 50 to 200 us after a change short disturbances are more frequent (both chains, chain 1: 43 against about 24 %; chain 0: 7 against 3). `gain_live.py --nothing` is the comparison: the same loop without a change.
+- **Not tried:** the way back when the card doesn't answer, one chain at the library's slower rates, 160 and 320 MS/s.
+- **Receiving costs about 78 % of a core at 320 MB/s in the driver**, more of it for register accesses at every packet's interrupt than for copying. Buffers that hold a whole packet would save about a tenth of a core at most; fewer interrupts would save more, for some latency.
