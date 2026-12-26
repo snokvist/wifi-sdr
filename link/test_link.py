@@ -56,6 +56,7 @@ def refused(*a):
     except SystemExit: return True
     finally: sys.stderr = sys.__stderr__
 A, B = (wblink.options([x, '--cable', 'x']) for x in 'ab'); ok('options: nothing on the air unasked for, two channels, limits', refused('a') and refused('a', '--on-air', '--cable', 'x') and refused('a', '--on-air', '--card') and refused('a', '--cable', 'x', '--lo', '30') and refused('a', '--cable', 'x', '--tx-mhz', '5745') and refused('a', '--cable', 'x', '--seconds', '9999') and not A.on_air and (A.tx_mhz, A.rx_mhz) == (B.rx_mhz, B.tx_mhz))
+ok('each end its own modulation, unless told', (A.mode, B.mode) == ('qam34', 'qam12') and wblink.options(['b', '--cable', 'x', '--mode', 'qam34']).mode == 'qam34' and all(m in F.MODES for F in formats.FORMATS.values() for m in F.DEFAULT.values()))
 # both ends against each other, each hearing the other's drift: reports, tuning, the sturdiest mode for them
 class Spy(formats.Wifi5):
     def modulate(s, d, n, m, khz=0.): s.seen.append((d[1] & 127, m, khz)); return b''

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The signal formats of the link: how bytes become I/Q and come back. A format is a class with
 
-    NAME, MODES (the sturdiest first; reports go in it), MAX (bytes a packet)
+    NAME, MODES (the sturdiest first; reports go in it), MAX (bytes a packet), DEFAULT (what each end's data goes in unless told otherwise)
     Format(rate, exact)                   rate: samples/s the sender's card can take at most, or with EXACT the only one it is clean at; .rate is what it gets
     .modulate(data, number, mode, khz)    -> int16 I, Q as bytes at .rate, turned by khz, with the pause that belongs after a packet
     .seconds(n, mode)                     time on the air of a packet of n bytes, its pause included
@@ -34,7 +34,7 @@ def taps(r):
 
 class Wifi5:
     """802.11a frames at 5 MS/s (5 MHz wide), which an RTL8812BU decodes itself in its 5 MHz mode"""
-    NAME = 'wifi5'; MODES = ('qpsk12', 'qpsk34', 'qam12', 'qam34'); MAX = 2368; FS = 5e6; SA = '57427505d600'; ND = (48, 72, 96, 144); PRE, POST = 50, 450          # SA: the sender in wifi_tx.c; pauses in samples
+    NAME = 'wifi5'; MODES = ('qpsk12', 'qpsk34', 'qam12', 'qam34'); DEFAULT = dict(a='qam34', b='qam12'); MAX = 2368; FS = 5e6; SA = '57427505d600'; ND = (48, 72, 96, 144); PRE, POST = 50, 450          # SA: the sender in wifi_tx.c; pauses in samples. DEFAULT: b is the MT7921, whose qam34 lost 1.03 % where qam12 lost 0.15 % (evidence/2026-12-26-modulation)
 
     def __init__(s, rate, exact=False):
         so = os.environ.get('WIFI_TX_SO', HERE + '/wifi_tx.so'); src = HERE + '/wifi_tx.c'

@@ -1,0 +1,25 @@
+# Two modulations by turns, 2026-12-26, one run of 150 s on the air with the owner's OK, close range. End b (MT7921, 5745 MHz, strength 80) sent every packet with an even number in 16-QAM 3/4 and every other one in 16-QAM 1/2 (wblink_mix.py);
+# end a (MT7922, 5825 MHz, lowest strength; its RTL8812BU hears b) noted each packet; a missing number tells the modulation of the lost packet (mixeval.py). 10 rounds of 10 s with 4 Mbit/s of UDP: by turns both ways at once ("both") and only from b to a ("oneway").
+# About 7 % of the numbers are the link's own reports, in QPSK 1/2; a lost one of these counts with the modulation of its number.
+
+37113 packets noted, 36924 right
+16-QAM 3/4: 184 of 17855 lost = 1.031 %; rates the chip reported {9: 17671}
+16-QAM 1/2: 26 of 17871 lost = 0.145 %; rates the chip reported {8: 17845}
+between: 3/4 1 of 190 lost = 0.526 %, 1/2 0 of 188 = 0.000 %
+both: 3/4 93 of 8836 lost = 1.053 %, 1/2 11 of 8834 = 0.125 %
+oneway: 3/4 90 of 8829 lost = 1.019 %, 1/2 15 of 8849 = 0.170 %
+several lost in a row (how many: how often): {2: 1}
+by level of the packet after it: level, 3/4 lost %, 1/2 lost %
+  35:   0.61   0.00   (163, 161 packets)
+  36:   1.02   0.13   (781, 798 packets)
+  37:   1.20   0.25   (830, 789 packets)
+  38:   0.98   0.13   (9522, 9659 packets)
+  39:   1.03   0.14   (5815, 5726 packets)
+  40:   1.66   0.28   (725, 716 packets)
+each 10 s, lost 3/4 and 1/2: [(25, 1), (9, 2), (18, 2), (16, 1), (18, 2), (10, 3), (11, 2), (12, 3), (18, 3), (12, 1), (8, 3), (10, 0), (17, 3)]
+
+a to b, always 16-QAM 3/4, 5 rounds: 0 of 17855 lost. b to a, each round's loss, %: 0.87, 0.67, 0.53, 0.59, 0.42, 0.7, 0.59, 0.36, 0.53, 0.62
+{"end": "the time is over", "seconds": 150.1, "out": 20458, "out bytes": 25505736, "in": 36924, "lost": 210, "in bytes": 50695353, "tuned": 7, "dropped": 0, "damaged": 189, "lo_ppm": -3.01, "streams": [{"samples": 930891, "end": 1, "gaps": 302, "late": 0, "ring_low": 16900}, {"samples": 40504358, "end": 1, "gaps": 3670, "late": 0, "ring_low": 13571}, {"samples": 20393041, "end": 1, "gaps": 2079, "late": 0, "ring_low": 13304}, {"samples": 56985124, "end": 1, "gaps": 5325, "late": 0, "ring_low": 13514}, {"samples": 7964604, "end": 1, "gaps": 1313, "late": 0, "ring_low": 15649}]}
+{"end": "the time is over", "seconds": 150.1, "in": 20427, "out": 37160, "lost": 0, "in bytes": 25503828, "out bytes": 50995233, "tuned": 4, "dropped": 0, "damaged": 0, "lo_ppm": 6.49, "streams": [{"samples": 18157, "end": 1, "gaps": 11, "late": 0, "ring_low": 16384}, {"samples": 21844903, "end": 1, "gaps": 2250, "late": 0, "ring_low": 16384}, {"samples": 28437757, "end": 1, "gaps": 2898, "late": 0, "ring_low": 16384}, {"samples": 74154303, "end": 1, "gaps": 7585, "late": 0, "ring_low": 16384}, {"samples": 225027756, "end": 1, "gaps": 23514, "late": 0, "ring_low": 16384}]}
+
+What it shows: 16-QAM 1/2 lost a seventh of what 16-QAM 3/4 lost, at the same time under the same conditions. a's own sending makes no difference to what it hears. The losses are single packets, spread over the whole run. So 16-QAM 1/2 is now the default at end b (5.25 instead of 7.5 Mbit/s at most).
