@@ -571,10 +571,9 @@ void Receiver::mt_worker() {
             const double late = (dec.delay() + static_cast<double>(have - use) + static_cast<double>(words - i) * 2 / kL) / card_fs;
             for (size_t k = std::min(start, out); k < out; k++) {
               const int16_t *f = &y[kL * k];
-              const auto iq = [](int16_t v) { return static_cast<uint64_t>(static_cast<uint32_t>(std::min((v + 2) >> 2, 2047)) & 0xfffu); };
-              uint64_t v = iq(f[0]) | iq(f[1]) << 12;
+              uint64_t v = to_iq12(f[0]) | to_iq12(f[1]) << 12;
               if constexpr (kL == 4)
-                v |= iq(f[2]) << 24 | iq(f[3]) << 36;
+                v |= to_iq12(f[2]) << 24 | to_iq12(f[3]) << 36;
               bank[fill++] = v;
               if (fill == kBank)
                 full(static_cast<double>(out - 1 - k) / fs + late);

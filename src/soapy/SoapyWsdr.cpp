@@ -17,7 +17,7 @@
 // What the client sees:
 //   frequency    a double, so 5 GHz needs no tricks; snapped to the 5 MHz synthesizer grid
 //                (2.4 GHz ch1..14, 5 GHz ch16..233), the residual (<= 2.5 MHz) shifted digitally
-//   sample rate  native LA rates, no resampling: 2.5 / 5 MS/s on USB 2; on USB 3 also 10 / 20 / 40 MS/s.
+//   sample rate  Realtek: native LA rates, no resampling: 2.5 / 5 MS/s on USB 2; on USB 3 also 10 / 20 / 40 MS/s.
 //                At 40 MS/s the radio runs at 40 MHz channel width with the vendor 40 MHz RX DFIR, so
 //                the whole +-20 MHz is real (bandwidth 40 MHz; setBandwidth <= 25 MHz forces the 20 MHz
 //                path). Below 40 MS/s the band is the BW20 DFIR (bandwidth min(rate, 18.4 MHz);
@@ -28,7 +28,8 @@
 //                8812BU below 20 MS/s tunes a 10 / 5 MHz channel (RxSettings::narrow): bandwidth
 //                min(rate, 8.8 / 4.8 MHz), the flat part of those filters (notes/usb2-bandwidth-ideas.md)
 //   8812CU       USB 2 only here: 2.5 / 5 MS/s, 20 MHz path.
-//   MT7922       40 MS/s on both channels or 80 MS/s on one (a stream of both reads zeros on channel 1 there), 2390-2500,
+//   MT7922       40 MS/s (the default) and, made from it on the host, 20, 10, 5, 2.5 MS/s on both channels (one alone: half the load), or
+//                80 MS/s on one (a stream of both reads zeros on channel 1 there), 2390-2500,
 //                5150-6440 MHz (the MT7921 to 5945); gain element "RF", 0..41.3 dB (mt_chip.h)
 //                transmits, if its module allows it (Receiver::tx_start): one TX channel at 2422, 2437, 2452, 5745, 5765, 5785, 5805
 //                (the default) or 5825 MHz, 50 kS/s to 5.85 MS/s (7.53 with the module's sdr_tx_fast, which also makes every rate cleaner); gain element "TX", -30 to 9.5 dB:
@@ -248,7 +249,7 @@ SoapySDR::KwargsList find_wsdr(const SoapySDR::Kwargs &args);
 class SoapyWsdr : public SoapySDR::Device {
 public:
   explicit SoapyWsdr(const SoapySDR::Kwargs &args) : _rx(std::make_shared<Logger>()) {
-    RxSettings initial; // (2.5 MS/s)
+    RxSettings initial; // (2.5 MS/s; the MediaTek cards 40)
     if (args.count("freq"))
       initial.freq = std::stod(args.at("freq"));
     uint16_t pid = kPid8812bu;
@@ -259,6 +260,8 @@ public:
       if (!found.empty())
         pid = static_cast<uint16_t>(std::stoul(found.front().at("pid"), nullptr, 0));
     }
+    if (mt_pid(pid))
+      initial.rate_sel = 1; // 40 MS/s: every frequency is within reach of the 5 MHz raster, and it needs no work here
     int bus = -1;
     if (args.count("bus")) { // pick one of several identical adapters (as find_wsdr lists them)
       const std::string &b = args.at("bus");

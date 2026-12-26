@@ -12,6 +12,10 @@
 #include <emmintrin.h>
 #endif
 namespace wsdr {
+// A 14-bit value as a bank's 12-bit field; a filter's overshoot stays at full scale
+inline uint64_t to_iq12(int16_t v) { return static_cast<uint64_t>(static_cast<uint32_t>(std::clamp((v + 2) >> 2, -2048, 2047)) & 0xfffu); }
+
+// Input of 14 bits, sign extended (what the cards give): more would overflow the sum of two samples
 template <int L> class Halver {
  public:
   // pairs: of taps either side of the centre, an even number; beta: Kaiser

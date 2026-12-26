@@ -42,7 +42,7 @@ namespace wsdr {
 
 struct RxSettings {
   double freq = 5180e6; // requested centre
-  int rate_sel = 5;     // fs = 80 MHz >> rate_sel: 5 = 2.5, 4 = 5, 3 = 10, 2 = 20, 1 = 40 MS/s; 0 = 80 MS/s
+  int rate_sel = 5;     // (at 2.5 MS/s a frequency more than 1.25 MHz from the 5 MHz raster is out of reach) fs = 80 MHz >> rate_sel: 5 = 2.5, 4 = 5, 3 = 10, 2 = 20, 1 = 40 MS/s; 0 = 80 MS/s
                         // (8812BU, gapped only: 80 MHz width + vendor BW80 RX DFIR, ~77 MHz at -6 dB);
                         // -1 = 160 MS/s (MT7922, gapped only)
   bool wide = true;     // at 40 MS/s: 40 MHz channel width (8812BU: + vendor BW40 RX DFIR; 8822C: devourer's

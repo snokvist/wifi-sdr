@@ -45,8 +45,8 @@ int main() {
       flat = std::max(flat, std::abs(level(u / q, h)));
     for (double f = 0.6 / q; f < 0.5; f += 0.0037)
       stop = std::max({stop, level(f, h), level(-f, h)});
-    check(flat < 0.01, "flat to 0.40 of the new rate, dB", q, flat);
-    check(stop < -65, "from 0.60 of the new rate on, dB", q, stop);
+    check(flat < 0.0035, "flat to 0.40 of the new rate, dB", q, flat);
+    check(stop < -70, "from 0.60 of the new rate on, dB", q, stop);
 
     // The same whatever the pieces
     std::mt19937 r(1);
@@ -72,6 +72,13 @@ int main() {
     for (const int16_t v : s)
       most = std::max(most, std::abs(static_cast<int>(v)));
     check(most > 8000 && most < 12000, "full scale square: the highest value", q, most);
+    int wrong = 0, cut = 0;
+    for (const int16_t v : s) {
+      const int f = (static_cast<int>(to_iq12(v)) ^ 0x800) - 0x800; // as a reader of the bank takes it
+      wrong += std::abs(f * 4 - std::clamp(static_cast<int>(v), -8192, 8188)) > 2;
+      cut += v < -8194;
+    }
+    check(!wrong && cut > 0, "... in 12 bits: overshoot stays at full scale, wrong", q, wrong);
 
     // delay(): the phase of a slow tone at the last frame out, and the chains stay apart
     const double f = 0.05 / q;
