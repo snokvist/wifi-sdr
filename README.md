@@ -379,7 +379,8 @@ on USB 3 (`wsdr_usbmode --to 3`).
 
 ## License
 
-The code in `src/` and `tools/` is GPL-2.0-only ([LICENSE](LICENSE)), matching devourer, which it links;
+The code in `src/` and `tools/` is GPL-2.0-only ([LICENSE](LICENSE)), matching devourer, which it links, but for
+`src/mt7921_sdr_ioctl.h` (BSD-3-Clause-Clear, as the header it includes);
 `mediatek/` has its own licences: the kernel driver is BSD-3-Clause-Clear, the rest there MIT ([mediatek/LICENSE](mediatek/LICENSE)); it comes from
 [unstablerobotgf/mt7922-sdr](https://github.com/unstablerobotgf/mt7922-sdr). No vendor firmware there either ([mediatek/FIRMWARE-POLICY.md](mediatek/FIRMWARE-POLICY.md)). Vendor firmware and
 driver files are extracted locally into `vendor/` by `tools/extract_vendor_fw.sh` and are never

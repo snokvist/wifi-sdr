@@ -55,7 +55,7 @@ flowchart LR
     subgraph host["Linux host"]
         rx["mt7921-common<br/>sdr_rx.c"] --> ring["64 MiB ring"]
         ring --> dev["/dev/mt7921_sdr<br/>sdr_stream.c"]
-        dev --> soapy["wifi-sdr<br/>SoapySDR module"]
+        dev --> soapy["../src/soapy<br/>SoapySDR module"]
         soapy --> app["SDR++, GNU Radio, ..."]
         ctl["mt7921e<br/>sdr_mcu.c, sdr_rf.c"]
     end
@@ -72,14 +72,15 @@ everything the host cannot reach: the PHY registers at `0x83xxxxxx`, the ICAP gr
 
 Requirements: kernel headers and the `drivers/net/wireless/mediatek/mt76` source for the
 running kernel; an NDS32 binutils build (`nds32le-elf-as`, `-ld`, `-objcopy`); Python 3. For the
-check script: numpy.
+check script: numpy. From the root of waybeam-sdr:
 
 ```sh
+cd mediatek
 tools/build.sh /path/to/linux/drivers/net/wireless/mediatek/mt76
 sudo tools/sdr-up.sh               # WiFi and Bluetooth go away, /dev/mt7921_sdr appears
 tools/sdr_check.py                 # rates, retune, gain, 802.11b beacon detection
 
-# SoapySDR: build wifi-sdr with -DWSDR_SOAPY=ON (its README); device driver=wsdr,pid=0x0616 (MT7922) or pid=0x7961 (MT7921)
+# SoapySDR: build waybeam-sdr, the folder above, with -DWSDR_SOAPY=ON (its README); device driver=wsdr,pid=0x0616 (MT7922) or pid=0x7961 (MT7921)
 
 sudo tools/sdr-down.sh             # registers restored, WiFi and Bluetooth back
 ```

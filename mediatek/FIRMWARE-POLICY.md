@@ -3,7 +3,7 @@
 
 # Firmware handling & reverse-engineering policy
 
-This repository does **not** contain, and will not accept, vendor firmware or anything
+This folder (`mediatek/`) does **not** contain, and will not accept, vendor firmware or anything
 derived from it:
 
 - No vendor firmware images — encrypted or decrypted, original or modified.
