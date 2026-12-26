@@ -1,4 +1,5 @@
 #!/bin/bash
+# waybeam-sdr evidence/shaped-tx: a record of the run. It needs files that aren't here (the band check, the other end's login, a txdemo build).
 # shaperun.sh OUT native|shaped RECORDS: the Radxa's 8812BU sends the records (10 ms apart, lowest power index) and stops at the end of the file; this PC's 8812BU records. TRANSMITS; owner's OK 2026-12-26 for one run of each. Ends by itself: end of file, 25 s limit on the sender, 9 s of recording more.
 set -u; O=$1; K=$2; REC=$3; M=~/.cache/mt-tx; C=~/dev/wifi-sdr/tools/coord.sh; S=$M/radxa; RR=USER@OTHER_END; RXT=~/dev/wifi-sdr/build/wsdr_rxtest
 [ -e $O ] && exit 1; [ $K = native ] && { F=5740; R=2; CH=5745; E="DEVOURER_CHANNEL=149 DEVOURER_NB_BW=5 DEVOURER_TX_RATE=12M"; } || { F=5755; R=1; CH=5755; E="DEVOURER_CHANNEL=149 DEVOURER_HOP_BW=40 DEVOURER_HOP_OFFSET=1 DEVOURER_TX_RATE=MCS7/40/SGI DEVOURER_TX_STDIN_MAX=20000"; }

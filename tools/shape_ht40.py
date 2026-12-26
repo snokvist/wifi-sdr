@@ -5,13 +5,14 @@
 Usage: tools/shape_ht40.py SIGNAL.cf32 RATE OUT.rec [--offset -11.5] [--width 4.8] [--seed 71]     needs numpy and scipy; sends nothing
        tools/shape_ht40.py --self-test
 
-SIGNAL: complex float32 at RATE samples/s, centred on 0 Hz, up to about 3.4 ms, --width MHz wide. It comes out --offset MHz beside the centre
+SIGNAL: complex float32 at RATE samples/s, centred on 0 Hz, up to about 3.4 ms (calculated; 0.44 ms were tried on air), --width MHz wide. It comes out --offset MHz beside the centre
 of a 40 MHz packet (HT, MCS7: 64-QAM 5/6, convolutional code, short guard interval), from 3.6 us after the packet's data begin.
 Several OUT.rec one after the other make a series of packets. To send them, with devourer's txdemo (this TRANSMITS, 40 MHz wide):
   DEVOURER_PID=0xb812 DEVOURER_CHANNEL=149 DEVOURER_HOP_BW=40 DEVOURER_HOP_OFFSET=1 DEVOURER_TX_RATE=MCS7/40/SGI DEVOURER_TX_PWR=0 \\
   DEVOURER_TX_GAP_US=10000 DEVOURER_TX_STDIN=1 DEVOURER_TX_STDIN_MAX=65000 timeout 25 txdemo < OUT.rec          (centre 5755 MHz)
 
 Between 7.8 and 16.6 MHz from the centre, on either side, no pilot tone and no gap disturbs the signal: up to 8 MHz fit there, best around 12.
+Silence inside the signal: the band stays only about 11 dB below the signal there, and the figure printed is for the whole length.
 
 What to expect (evidence/shaped-tx/): a 4.1 MHz wide OFDM signal arrives with an SNR of 9.5 dB, which is the method's own limit: enough for QPSK 1/2. About
 7 % of the packet's power is in it, the rest beside it. A signal that is Wi-Fi at 5 or 10 MHz needs none of this: DEVOURER_NB_BW=5 sends it as it is.
@@ -97,7 +98,10 @@ class Shaper:
     def __init__(self, offset=-11.5, width=4.8, seed=71, beside=11, level=0.5, ridge=0.02):
         """beside: carriers used beyond the band on each side; level: the signal's power, 1 = all the carriers in the band could give on average"""
         self.offset, self.seed, self.level = offset, seed, level
-        self.used = [c for c in CARRIERS if abs(c - offset / 0.3125) <= width / 0.625 + beside]
+        # Not carrier -58: one of its bits and one of -51's hang on the same data bit alone, so the two can't be chosen freely
+        self.used = [c for c in CARRIERS if c != -58 and abs(c - offset / 0.3125) <= width / 0.625 + beside]
+        if not self.used:
+            raise ValueError("no carriers there")
         rows = np.concatenate([np.arange(6) + 6 * int(np.flatnonzero(CARRIERS == c)[0]) for c in self.used])
         self._equations(rows)
         t, c = np.arange(-GUARD, FFT), np.array(self.used)
@@ -153,7 +157,7 @@ class Shaper:
         """signal: 40 MS/s, centred on 0 Hz -> the packet's payload, without the header and the checksum"""
         rng = rng or np.random.default_rng()
         count = -(-len(signal) // SYM)
-        if (count + 2) * DATA // 8 > 65535:
+        if (count + 2) * DATA // 8 > 65000:  # what the usage line lets txdemo take
             raise ValueError("signal too long for one packet")
         y = np.zeros(count * SYM, complex)
         y[:len(signal)] = signal
@@ -195,14 +199,14 @@ def self_test():
     assert "".join(map(str, scrambler(127, 16))) == "0000111011110010"  # IEEE 802.11, 17.3.5.5
     assert abs(np.mean(abs(modulate(np.random.default_rng(1).integers(0, 2, DATA * 40).astype(np.uint8))) ** 2) - 1) < 0.05
     ok = True
-    for offset, least in ((-11.5, 10), (12.0, 10), (6.0, 3)):  # (a pilot lies in the last one)
+    for offset, width, least in ((-11.5, 4.2, 10), (12.0, 4.2, 10), (6.0, 4.2, 3), (-12.2, 7.4, 8), (12.2, 7.4, 8), (-13.0, 4.2, 10)):  # (a pilot lies in the third)
         rng = np.random.default_rng(2)
-        signal = noise(12000, 4.2, rng)
-        payload = Shaper(offset).payload(signal, rng)
+        signal = noise(12000, width, rng)
+        payload = Shaper(offset, width + 0.6).payload(signal, rng)
         other = bytes(range(HEADER))  # the header must not matter
-        good, bad = snr(packet_wave(payload, 71, other), signal, offset, 4.2), snr(packet_wave(payload, 72), signal, offset, 4.2)
+        good, bad = snr(packet_wave(payload, 71, other), signal, offset, width), snr(packet_wave(payload, 72), signal, offset, width)
         ok &= good > least and bad < 0
-        print(f"{offset:+.1f} MHz: {len(payload)} bytes, {good:.1f} dB; with another scrambler start {bad:.1f} dB")
+        print(f"{offset:+.1f} MHz, {width} MHz wide: {len(payload)} bytes, {good:.1f} dB; with another scrambler start {bad:.1f} dB")
     print("ok" if ok else "FAILED")
     return not ok
 
@@ -218,17 +222,27 @@ def main():
     ap.add_argument("--width", type=float, default=4.8, help="MHz; a little more than the signal has")
     ap.add_argument("--seed", type=int, default=71, help="the chip's scrambler start value")
     a = ap.parse_args()
-    if a.rate != round(a.rate):
-        ap.error("RATE: whole samples/s")
+    if not 0 < a.rate <= 200e6 or a.rate % 1000:
+        ap.error("RATE: up to 200e6 samples/s, in whole thousands")
+    if not 1 <= a.seed <= 127:
+        ap.error("--seed: 1 to 127")
+    if not 0 < a.width <= 20 or abs(a.offset) + a.width / 2 > 18.1:
+        ap.error("the signal has to lie within 18.1 MHz of the packet's centre")
     if any(abs(c * 0.3125 - a.offset) < a.width / 2 for c in (*PILOTS, 0)):
         print("a pilot tone or the centre lies in the signal: it will be worse. Best: --offset -12 or 12", file=sys.stderr)
     x = np.fromfile(a.signal, np.complex64).astype(complex)
+    if not len(x) or not np.isfinite(x).all() or not x.any():
+        ap.error("SIGNAL: empty, all zero, or not only numbers")
     d = np.gcd(40_000_000, int(a.rate))
     x = resample_poly(x, 40_000_000 // d, int(a.rate) // d, window=("kaiser", 8.0))
-    payload = Shaper(a.offset, a.width, a.seed).payload(x)
+    try:
+        payload = Shaper(a.offset, a.width, a.seed).payload(x)
+    except ValueError as e:
+        ap.error(str(e))
+    quality = snr(packet_wave(payload, a.seed), x, a.offset, a.width)
     with open(a.out, "wb") as f:
         f.write(struct.pack("<I", len(payload)) + payload)
-    print(f"{len(payload)} bytes; in the band the packet follows the signal with {snr(packet_wave(payload, a.seed), x, a.offset, a.width):.1f} dB (calculated)")
+    print(f"{len(payload)} bytes; in the band the packet follows the signal with {quality:.1f} dB (calculated)")
 
 
 if __name__ == "__main__":

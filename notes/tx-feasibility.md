@@ -3,7 +3,7 @@
 _2026-10-25. Investigation complete; no TX implementation is merged._
 
 > **Addition, 2026-12-26:** still no I/Q path, but the payload of a Wi-Fi packet can be chosen so that part of its waveform follows a given signal. An RTL8812BU sent
-> a 4 MHz wide QPSK signal that way: 200 of 200 packets right, SNR 9.5 dB (`tools/shape_ht40.py`, `evidence/shaped-tx/`). Only for a few ms at a time, with the rest of the
+> a 4 MHz wide QPSK signal that way: 200 of 200 packets right, SNR 9.5 dB (`tools/shape_ht40.py`, `evidence/shaped-tx/`). Only for up to about 3.4 ms at a time (calculated; tried: 0.44 ms), with the rest of the
 > 40 MHz packet beside it. Signals that are 802.11 at 5 or 10 MHz go out directly in devourer's narrowband mode (30 dB). Not tried on the 8822C.
 
 ## Question
