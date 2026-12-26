@@ -41,8 +41,10 @@ bool mt7921_sdr_rx(struct sk_buff *skb)
 	r->dev_gaps = max(r->dev_gaps, gaps);
 
 	word = get_unaligned_le32(skb->data + SDR_EVT_GAIN);
-	if (word != r->gain_word) {	/* never behind this payload's start: the program changes a gain before it sends what it has */
-		r->gain_until = r->stored + 4ull * (get_unaligned_le32(skb->data + SDR_EVT_GAIN_AT) - seq * (SDR_EVT_PAYLOAD / 4));
+	if (word != r->gain_word) {	/* behind this payload's start only if packets are missing before it */
+		s32 ahead = get_unaligned_le32(skb->data + SDR_EVT_GAIN_AT) - seq * (SDR_EVT_PAYLOAD / 4);
+
+		r->gain_until = r->stored + 4ull * max(ahead, 0);
 		smp_store_release(&r->gain_word, word);
 	}
 

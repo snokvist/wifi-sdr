@@ -11,7 +11,8 @@ import numpy as np
 
 START, STOP, INFO, GAIN, CHAIN, GAIN_AT = 0x40085301, 0x5302, 0x80385303, 0x40105304, 0x40045306, 0x8010530e
 DEV = '/dev/mt7921_sdr'
-STEPS = [(4, 8), (4, 4), (3, 8), (3, 4), (4, 0), (2, 8)]      # LNA, LPF: where the noise is well above the last bit
+# LNA, LPF, digital: 3 dB or more apart on one chain (both chains are taken before the digital gain, so two are equal there)
+STEPS = [(4, 8, 0), (3, 8, 16), (4, 3, 16), (4, 8, -5), (2, 8, 27), (3, 2, 8)]
 
 
 def power(raw, chains):
@@ -35,32 +36,32 @@ def middle(p, rate):
 
 def evaluate(raw, changes, refs, chains, rate, lost):
     """changes: (gain step, from, until, seconds the call took). Returns whether all is well; prints what was found"""
-    p = power(raw, chains); word = 4 * chains; ok = True; worst = 0; near = []; before = []; last = [None] * chains
+    p = power(raw, chains); word = 4 * chains; ok = True; worst = 0; off = 0; near = []; before = []; last = [None] * chains
     ends = [c[1] for c in changes[1:]] + [len(raw)]
     if not changes or any(not c[2] for c in changes):
         print('  FAIL: a change was not made in the running stream'); return False
     for (g, a, b, _), end, prev in zip(changes, ends, [0] + [c[2] for c in changes]):
         if not prev <= a <= b <= end: print(f'  FAIL: limits out of order: {prev} {a} {b} {end}'); return False
         for c in range(chains):
-            x = p[c][-(-b // word):end // word]; l = level(x); worst = max(worst, abs(l - refs[g][c]), key=abs)
+            x = p[c][-(-b // word):end // word]; l = level(x); worst = max(worst, abs(l - refs[g][c]))
             n = 20 * rate; r = middle(x, rate) if len(x) >= 4 * n else None
-            if r: near.append(x[:n].reshape(20, -1).mean(1) / r)
+            if r: near.append(x[:n].reshape(20, -1).mean(1) / r); off += abs(10 * np.log10(x[:5 * rate].mean() / r)) > 1.5
             y = p[c][max(prev // word, a // word - 5 * rate):a // word]
-            if len(y) == 5 * rate and last[c]: before.append(y.mean() / last[c])
+            if len(y) == 5 * rate and last[c]: before.append(y.mean() / last[c]); off += abs(10 * np.log10(before[-1])) > 1.5
             last[c] = r
     after = 10 * np.log10(np.median(near, 0)) if near else np.zeros(20); bef = 10 * np.log10(np.median(before)) if before else 0
     gap = [(c[2] - c[1]) / word / rate for c in changes]; took = [c[3] * 1e3 for c in changes]
     print(f'  {len(changes)} changes, a call takes {np.median(took):.2f} ms (at most {max(took):.2f}); old or new gain, not known which: {np.median(gap):.0f} us (at most {max(gap):.0f})')
     print(f'  level against the same gain after a new start: at most {worst:.1f} dB apart; 5 us before the change {bef:+.1f} dB, each us after it (median): ' + ' '.join(f'{v:+.1f}' for v in after))
-    print(f'  lost: {lost}')
-    for bad, why in ((worst > 1.5, 'level'), (abs(bef) > 1, 'the old gain ends too early'), (np.abs(after).max() > 1, 'not settled at `until`'), (any(lost.values()), 'samples lost')):
+    print(f'  5 us before or after a change off by more than 1.5 dB: {off} (a packet in the air can do that); lost: {lost}')
+    for bad, why in ((worst > 1.2, 'level'), (off > max(1, len(changes) // 20), 'limits wrong now and then'), (abs(bef) > 1, 'the old gain ends too early'), (np.abs(after).max() > 1, 'not settled at `until`'), (any(lost.values()), 'samples lost')):
         if bad: ok = False; print(f'  FAIL: {why}')
     return ok
 
 
 def run(fd, mhz, rate, chain, n):
     chains = 2 if chain == 2 else 1; rng = np.random.default_rng(1)
-    gain = lambda manual, s=(0, 0): fcntl.ioctl(fd, GAIN, struct.pack('<IIIi', manual, *s, 0))
+    gain = lambda manual, s=(0, 0, 0): fcntl.ioctl(fd, GAIN, struct.pack('<IIIi', manual, *s))
     where = lambda: struct.unpack('<QQ', fcntl.ioctl(fd, GAIN_AT, bytes(16)))
     info = lambda: dict(zip(('drops', 'seq_gaps', 'dev_gaps', 'bad_len'), struct.unpack('<QQQ7I4x', fcntl.ioctl(fd, INFO, bytes(56)))[2:6]))
     fcntl.ioctl(fd, CHAIN, struct.pack('<I', chain))
@@ -74,7 +75,7 @@ def run(fd, mhz, rate, chain, n):
     refs = []
     for s in STEPS:                                     # by way of the AGC and with the stream stopped, so as it was before
         gain(0); gain(1, s); fcntl.ioctl(fd, START, struct.pack('<II', rate, mhz)); take(0.05); refs.append([level(x) for x in power(take(0.1), chains)]); stop()
-    print('  levels after a new start:', ' '.join(f'{s[0]}/{s[1]}: ' + ','.join(f'{x:.1f}' for x in r) for s, r in zip(STEPS, refs)))
+    print('  levels after a new start:', ' '.join(f'{s[0]}/{s[1]}/{s[2]}: ' + ','.join(f'{x:.1f}' for x in r) for s, r in zip(STEPS, refs)))
     fcntl.ioctl(fd, START, struct.pack('<II', rate, mhz)); now = len(STEPS) - 1; data = []; done = False
     def reader():
         while not done: data.append(os.read(fd, 1 << 20))
@@ -88,13 +89,15 @@ def run(fd, mhz, rate, chain, n):
 
 def self_test():
     rng = np.random.default_rng(3); rate = 40; res = []
-    for name, chains, late, wrong, want in (('good', 1, 0, 0, True), ('two chains', 2, 0, 0, True), ('settles 5 us late', 1, 5, 0, False), ('one level 3 dB off', 1, 0, 3, False)):
+    for name, chains, late, wrong, want in (('good', 1, 0, 0, True), ('two chains', 2, 0, 0, True), ('settles 5 us late', 1, 5, 0, False), ('one level 3 dB off', 1, 0, 3, False),
+                                            ('two of 12 changes settle 5 us late', 1, -5, 0, False), ('chain 1 at one level 3 dB off', 2, 0, -3, False)):
         amp = [400 / 1.5 ** k for k in range(len(STEPS))]; n = 12; piece = 10000; x = []; changes = []; g = len(STEPS) - 1; at = 0
         noise = lambda k, a: np.round(rng.normal(size=(k * chains, 2)) * a).astype(int)
         x.append(noise(piece, amp[g])); at += piece
         for k in range(n):
-            g = (g + 1 + k % 3) % len(STEPS); a = amp[g] * 10 ** (wrong * (k == 5) / 20)
-            x += [noise(300, amp[(g + 2) % 6]), noise(late * rate, amp[(g + 2) % 6]), noise(piece, a)]; changes.append((g, at * 4 * chains, (at + 300) * 4 * chains, 1e-3)); at += 300 + late * rate + piece
+            g = (g + 1 + k % 3) % len(STEPS); a = amp[g] * 10 ** (abs(wrong) * (k == 5) / 20); lag = late if late >= 0 else -late * (k in (3, 8))
+            x += [noise(300, amp[(g + 2) % 6]), noise(lag * rate, amp[(g + 2) % 6]), noise(piece, a)]; changes.append((g, at * 4 * chains, (at + 300) * 4 * chains, 1e-3)); at += 300 + lag * rate + piece
+            if wrong < 0: x[-1][::2] = noise(piece, amp[g])[::2]          # chain 0 right
         w = np.concatenate(x); raw = ((w[:, 0].astype(np.uint32) & 0x3fff) << 16 | w[:, 1].astype(np.uint32) & 0x3fff).astype('<u4').tobytes()
         refs = [[level(power(((v := noise(piece, a))[:, 0].astype(np.uint32) & 0x3fff).astype('<u4') << 16 | v[:, 1].astype(np.uint32) & 0x3fff, chains)[c]) for c in range(chains)] for a in amp]
         print(name); res.append(evaluate(raw, changes, refs, chains, rate, {}) == want)

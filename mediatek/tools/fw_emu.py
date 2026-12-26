@@ -172,7 +172,7 @@ def stream(mwords, words, limit=0, guard=750, cost=60, dma_us=22, pause=None):
     def store(ad, v):
         nonlocal cyc, busy, t0, cpu, finish
         if ad & 3: raise Bad(f'store to {ad:08x} at {pc:x}')
-        if ad in regs: cyc = max(cyc, busy); busy = cyc + 22; regs[ad] = v; writes.append((ad, v, unit())); return
+        if ad in regs: cyc = max(cyc, busy); busy = cyc + 22; regs[ad] = v; writes.append((ad, v, mem[SV + 44] * 2048 + unit())); return      # (SVARS +44: the epoch's first packet)
         if ad == CR0 and v == 0x24f3: t0 = cyc
         if ad == TX0 + 8 and t0 is not None:
             d = equ['DRING'] + 16 * cpu; h = mem[d]; cpu = v; finish = cyc + dma_us * 128
@@ -232,14 +232,14 @@ def scheck(i):
             last = w[16 * k + 15][2] if len(w) >= 16 * k + 16 else 0; first = next((x for x in p[at:] if x[4] == g), None)      # (a word can come again, but not at once)
             if not first: err.append('no packet tells the change'); continue
             longest = max(longest, first[6] - us); at = first[0]
-            if not gaps and not (last <= first[3] <= last + 2 * mwords and first[3] >= first[0] * 2048): err.append(f'the change ends at unit {last}, told is {first[3]}, in packet {first[0]}')
+            if not (last <= first[3] <= last + 2 * mwords and first[3] >= first[0] * 2048): err.append(f'the change ends at unit {last}, told is {first[3]}, in packet {first[0]}')
             nx = blocks[k + 1][1] if k + 1 < len(blocks) else None
             if any(x[4] != g or x[3] != first[3] for x in p[first[0]:next((y[0] for y in p[at:] if y[4] == nx), len(p))]): err.append('told differently later')
-        if any(x[4] or x[3] for x in p[:next((x[0] for x in p if x[4]), len(p))]): err.append('a change is told before the first one')
+        if any(x[4] or x[3] for x in p[:next((x[0] for x in p if blocks and x[4] == blocks[0][1]), len(p))]): err.append('a change is told before the first one')
         took = max((w[16 * k + 15][2] - w[16 * k][2] for k in range(len(w) // 16)), default=0) / mwords
         return not err, f'{"FAIL" if err else "ok  "} stream, {name}: {len(p)} packets, {len(blocks)} gains, {took:.0f} us of writes, told after at most {longest:.0f} us, longest between polls {res[3]} us' + ''.join('; ' + e for e in err)
     except Bad as e: return False, f'FAIL stream, {name}: {e}'
-G = lambda n, us: (us, gain_word(n, *random.choice([(a, b, c) for a in range(6) for b in range(10) for c in (-32, -1, 0, 7, 31)])))
+random.seed(4); G = lambda n, us: (us, gain_word(n, *random.choice([(a, b, c) for a in range(6) for b in range(10) for c in (-32, -1, 0, 7, 31)])))
 scase('40 MS/s, no gain word', 40, [], 5000)
 scase('40 MS/s, 60 gains', 40, [G(n, 300 + 250 * n) for n in range(60)], 16000)
 scase('two chains at 40 MS/s, 60 gains', 80, [G(n, 300 + 250 * n) for n in range(60)], 16000, guard=375, dma_us=22)

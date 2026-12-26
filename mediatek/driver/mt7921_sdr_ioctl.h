@@ -40,7 +40,7 @@ struct mt7921_sdr_gain {
 #define MT7921_SDR_GAIN		_IOW('S', 4, struct mt7921_sdr_gain)
 /* The last GAIN, in bytes read() has returned since the stream began: the old gain up to `from`, the new one from `until` on, either
  * or neither between them. Both 0: that GAIN began the stream anew, or none came since START. After an overrun of the card (dev_gaps) or a
- * full ring (drops) `until` may be too late, by at most 256 KiB, never too early. */
+ * full ring (drops) `until` may be too late, by at most 512 KiB, never too early. */
 struct mt7921_sdr_gain_at {
 	__u64 from, until;
 };
