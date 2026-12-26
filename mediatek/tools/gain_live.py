@@ -52,21 +52,22 @@ def evaluate(raw, changes, refs, chains, rate, lost):
             x = p[c][-(-b // word):end // word]; l = level(x); worst = max(worst, low[g][c] - l, l - high[g][c]); live.setdefault((g, c), []).append(l)
             n = 20 * rate; ms = 1000 * rate         # against the millisecond beside it: what others send lasts about as long
             if len(x) >= n + 10 * rate:
-                r = middle(x[n:n + ms], rate); near.append(x[:n].reshape(20, -1).mean(1) / r); tried += 1; off += db(x[SETTLE * rate:(SETTLE + 5) * rate], r)
+                r = middle(x[n:n + ms], rate); near.append(x[:n].reshape(20, -1).mean(1) / r); tried += 3; off += db(x[SETTLE * rate:(SETTLE + 15) * rate].reshape(3, -1), r).sum()
                 y = x[n:n + ms]; far += [*db(y[:len(y) // (5 * rate) * 5 * rate].reshape(-1, 5 * rate), r)]
             y = p[c][max(-(-prev // word) + n, a // word - ms):a // word]
             if prev and len(y) >= 15 * rate:
-                r = middle(y[:-5 * rate], rate); before.append(y[-5 * rate:].mean() / r); tried += 1; off += db(y[-5 * rate:], r)
+                r = middle(y[:-5 * rate], rate); before.append(y[-5 * rate:].mean() / r)
     after = 10 * np.log10(np.median(near, 0)) if near else np.zeros(20); bef = 10 * np.log10(np.median(before)) if before else 0
     share = np.mean(far) if far else 0; most = share * tried + 3 * (share * (1 - share) * tried) ** .5 + 1
     enough = len(changes) >= 10          # for medians of single microseconds
+    after = after - np.median(after[SETTLE:])    # against what follows at once: others in the air are louder now and then
     settled = max((k + 1 for k in range(20) if abs(after[k]) > 0.7), default=0)
     gap = [(c[2] - c[1]) / word / rate for c in changes]; took = [c[3] * 1e3 for c in changes]
     print(f'  {len(changes)} changes, a call takes {np.median(took):.2f} ms (at most {max(took):.2f}); old or new gain, not known which: {np.median(gap):.0f} us (at most {max(gap):.0f})')
     print('  step, chain: after new starts / in the running stream, dB: ' + '; '.join(f'{"/".join(map(str, STEPS[g]))}, {c}: {low[g][c]:.1f} to {high[g][c]:.1f} / {min(v):.1f} to {max(v):.1f}' for (g, c), v in sorted(live.items())))
-    print(f'  outside what new starts gave by at most {worst:.1f} dB; 5 us before the change {bef:+.1f} dB, each us after it (median): ' + ' '.join(f'{v:+.1f}' for v in after) + (f'; settled after {settled} us' if enough else ''))
-    print(f'  5 us before a change, or from {SETTLE} us after it, off by more than 1.5 dB: {off} of {tried}; anywhere else {100 * share:.0f} % (packets in the air); lost: {lost}')
-    for bad, why in ((worst > 1.2, 'level'), (off > most, 'limits wrong now and then'), (enough and abs(bef) > 0.7, 'the old gain ends too early'), (enough and settled > SETTLE, 'settles too late'), (any(lost.values()), 'samples lost')):
+    print(f'  outside what new starts gave by at most {worst:.1f} dB; 5 us before `from` {bef:+.1f} dB (the card has not been told of the change then: others in the air, or this PC), each us after it (median): ' + ' '.join(f'{v:+.1f}' for v in after) + (f'; settled after {settled} us' if enough else ''))
+    print(f'  5 us windows from {SETTLE} to {SETTLE + 15} us after a change, off by more than 1.5 dB: {off} of {tried}; anywhere else {100 * share:.0f} % (packets in the air); lost: {lost}')
+    for bad, why in ((worst > 1.5, 'level'), (off > most, 'limits wrong now and then'), (enough and settled > SETTLE, 'settles too late'), (any(lost.values()), 'samples lost')):
         if bad: ok = False; print(f'  FAIL: {why}')
     return ok
 

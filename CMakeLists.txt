@@ -103,6 +103,8 @@ add_executable(txshape_test src/txshape_test.cpp) # offline: the transmitter's r
 target_link_libraries(txshape_test iqdsp)
 add_executable(halve_test src/halve_test.cpp) # offline: the MediaTek cards' slower receive rates
 target_include_directories(halve_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_executable(gain_track_test src/gain_track_test.cpp) # offline: which gain a bank had, on the MediaTek cards
+target_include_directories(gain_track_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_executable(iqdsp_test src/iqdsp_test.cpp)
 target_link_libraries(iqdsp_test iqdsp)
 

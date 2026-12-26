@@ -138,7 +138,7 @@ struct BankMeta {
                          // a glitch. A run's first two banks are not checked (the ring has no previous contents
                          // the stream knows), so they come with false.
   double gain_db = -1;   // fixed gain this bank was captured at, as the chip has it (gain_step steps); < 0:
-                         // chip AGC, or a gain change was under way (the 8812BU and 8812CU apply a gain change while
+                         // chip AGC, or a gain change was under way (the 8812BU, 8812CU, MT7922 and MT7921 apply a gain change while
                          // it streams: see Receiver::set)
   // When the bank's first sample was captured (system clock, s since the Unix epoch: comparable between
   // hosts as far as their clocks are synchronised, e.g. chrony): CaptureClock's stamp plus utc_ahead(), so it
@@ -289,7 +289,8 @@ public:
   // inside the same 5 MHz synthesizer step) is recorded without restarting the stream. So is a change
   // of gain_db alone on an 8812BU or 8812CU that streams continuously at fixed gain, not sweeping: the
   // stream applies it while it runs, about 6 banks later (1.2 ms at 40 MS/s; 8812CU: 3 banks), and gen / cfg stay as they are
-  // (BankMeta::igi tells which banks have it).
+  // (BankMeta::igi tells which banks have it). An MT7922 or MT7921 with a module that can does it too, about a millisecond later (not at
+  // 160 MS/s): BankMeta::gain_db is -1 for the banks it falls into.
   void set(const RxSettings &s);
   RxSettings settings() const;
   // The fixed gain (dB) the hardware takes for these settings, as BankMeta::gain_db will say (-1: agc)
@@ -388,6 +389,8 @@ private:
   // The stream run for these settings follows _live_igi (StreamCfg::live_igi).
   // Not in a sweep: a step's banks keep one gain, as a set() restarts the step. Not on the 8812EU: not tried.
   bool live_gain(const RxSettings &x, bool sweeping) const {
+    if (_mt_fd >= 0)
+      return _mt_live && !x.agc && !sweeping && x.rate_sel >= _caps.min_rate_sel;
     return _mt_fd < 0 && _caps.pid != kPid8812eu && !x.agc && x.rate_sel >= _caps.min_rate_sel && !sweeping;
   }
   // MT7922, MT7921 (receiver_mt7922.cpp): open() and the worker for /dev/mt7921_sdr
@@ -416,6 +419,8 @@ private:
   BankSink _sink;
   std::atomic<bool> _active{false}, _restart{false}, _open{false};
   std::atomic<int> _live_igi{0}; // IGI of _set.gain_db, for the running stream
+  std::atomic<double> _live_gain_db{0}; // _set.gain_db, for the running stream of an MT7922 / MT7921
+  bool _mt_live = false; // its module changes a fixed gain without stopping the stream (MT7921_SDR_GAIN_AT)
   std::atomic<unsigned> _gain_retries{0}; // StreamCfg::gain_retries (RxStatus::gain_retries)
   std::thread _worker;
 };

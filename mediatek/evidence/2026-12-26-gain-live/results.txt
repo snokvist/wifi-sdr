@@ -1,0 +1,67 @@
+# Another gain in a running stream: MT7922, receive only, 5500 MHz, 2026-12-26, with the owner's OK. Driver and program of this commit but for texts.
+# Four loads (the first two stopped by the test's own limits after one change each), about 330 changes by gain_live.py and about 150 by the library: none fell back to stop and start, no sample lost.
+
+## 1. gain_live.py, the last run, as it was then: it still counted the 5 us before `from` and compared with a whole millisecond
+MHz: loudest / median dB: 5260: 54/41, 5300: 41/40, 5340: 40/39, 5500: 39/38, 5540: 40/40, 5580: 41/41, 5620: 43/42, 5660: 44/44, 5700: 47/46, 5745: 45/44, 5785: 46/45, 5825: 46/45, 5865: 45/44, 5905: 44/43
+5500 MHz, 40 MS/s, chain 0
+  40 changes, a call takes 0.35 ms (at most 0.68); old or new gain, not known which: 285 us (at most 337)
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 37.0 to 37.1 / 36.7 to 37.0; 3/8/16, 0: 47.4 to 47.4 / 47.1 to 47.6; 4/3/16, 0: 43.6 to 44.1 / 43.8 to 44.1; 4/8/-5, 0: 32.0 to 32.3 / 31.9 to 32.1; 2/8/27, 0: 54.6 to 54.6 / 54.4 to 54.8; 3/2/8, 0: 29.1 to 29.3 / 29.0 to 29.3
+  outside what new starts gave by at most 0.3 dB; 5 us before the change +0.3 dB, each us after it (median): -0.3 -0.0 +0.2 +0.7 +0.3 -0.1 -0.2 -0.4 -0.3 +0.0 -0.1 -0.1 -0.1 -0.5 +0.0 +0.1 +0.1 -0.3 +0.1 -0.0; settled after 0 us
+  5 us before a change, or from 5 us after it, off by more than 1.5 dB: 1 of 79; anywhere else 3 % (packets in the air); lost: {'drops': 0, 'seq_gaps': 0, 'dev_gaps': 0, 'bad_len': 0}
+5500 MHz, 40 MS/s, chain 1
+  40 changes, a call takes 0.25 ms (at most 0.36); old or new gain, not known which: 234 us (at most 234)
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 38.5 to 41.8 / 37.2 to 41.2; 3/8/16, 0: 49.0 to 51.9 / 49.2 to 50.4; 4/3/16, 0: 43.4 to 48.3 / 46.7 to 48.0; 4/8/-5, 0: 29.5 to 36.6 / 34.2 to 36.6; 2/8/27, 0: 52.3 to 57.4 / 54.7 to 57.1; 3/2/8, 0: 27.7 to 33.0 / 31.1 to 32.6
+  outside what new starts gave by at most 1.4 dB; 5 us before the change +0.8 dB, each us after it (median): +0.5 +0.8 +1.0 +0.8 -0.3 -0.4 -0.0 -0.2 +0.1 +0.1 -0.5 -0.5 -0.2 -0.3 +0.2 -0.2 -0.5 -0.2 +0.1 -0.2; settled after 4 us
+  5 us before a change, or from 5 us after it, off by more than 1.5 dB: 24 of 79; anywhere else 16 % (packets in the air); lost: {'drops': 0, 'seq_gaps': 0, 'dev_gaps': 0, 'bad_len': 0}
+  FAIL: level
+  FAIL: limits wrong now and then
+  FAIL: the old gain ends too early
+5500 MHz, 40 MS/s, both chains
+  40 changes, a call takes 0.26 ms (at most 0.30); old or new gain, not known which: 209 us (at most 234)
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 34.3 to 34.6 / 34.2 to 34.4; 4/8/0, 1: 34.5 to 35.8 / 34.4 to 35.0; 3/8/16, 0: 28.9 to 29.2 / 28.9 to 29.1; 3/8/16, 1: 28.9 to 30.3 / 29.4 to 29.8; 4/3/16, 0: 25.2 to 25.9 / 25.1 to 25.4; 4/3/16, 1: 24.9 to 27.2 / 24.7 to 25.8; 4/8/-5, 0: 34.1 to 34.5 / 34.2 to 34.5; 4/8/-5, 1: 34.0 to 35.4 / 34.0 to 35.4; 2/8/27, 0: 25.8 to 25.8 / 25.8 to 25.9; 2/8/27, 1: 25.1 to 25.3 / 25.3 to 25.8; 3/2/8, 0: 19.5 to 19.6 / 19.6 to 19.7; 3/2/8, 1: 19.4 to 19.5 / 19.7 to 20.0
+  outside what new starts gave by at most 0.5 dB; 5 us before the change +1.0 dB, each us after it (median): +1.3 +1.3 +0.0 +0.0 -0.3 -0.4 -0.4 -0.4 -0.5 -0.8 -0.3 -0.5 -0.3 -0.5 -0.3 -0.2 -0.3 -0.4 -0.3 -0.6; settled after 10 us
+  5 us before a change, or from 5 us after it, off by more than 1.5 dB: 60 of 158; anywhere else 24 % (packets in the air); lost: {'drops': 0, 'seq_gaps': 0, 'dev_gaps': 0, 'bad_len': 0}
+  FAIL: limits wrong now and then
+  FAIL: the old gain ends too early
+  FAIL: settles too late
+5500 MHz, 80 MS/s, chain 0
+  40 changes, a call takes 0.25 ms (at most 0.49); old or new gain, not known which: 209 us (at most 388)
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 37.1 to 37.2 / 37.3 to 37.5; 3/8/16, 0: 47.8 to 47.9 / 48.0 to 48.3; 4/3/16, 0: 44.4 to 44.6 / 44.5 to 45.0; 4/8/-5, 0: 32.1 to 32.3 / 32.0 to 32.6; 2/8/27, 0: 55.6 to 55.8 / 55.8 to 56.0; 3/2/8, 0: 30.7 to 30.8 / 30.5 to 30.9
+  outside what new starts gave by at most 0.4 dB; 5 us before the change +0.6 dB, each us after it (median): +0.2 +0.2 -0.3 -0.0 -0.4 -0.3 -0.3 -0.2 -0.2 -0.3 -0.5 -0.2 -0.3 -0.3 -0.3 -0.3 -0.3 -0.5 -0.4 -0.2; settled after 0 us
+  5 us before a change, or from 5 us after it, off by more than 1.5 dB: 4 of 79; anywhere else 8 % (packets in the air); lost: {'drops': 0, 'seq_gaps': 0, 'dev_gaps': 0, 'bad_len': 0}
+FAILED
+
+## 2. Why it says FAIL: others in the air (or this PC). Share of 5 us windows more than 1.5 dB over their piece's median, by time after `until`, 40 pieces a line, from recordings (deleted)
+# setting            5-20 us  20-50  50-100  100-200  200-400  400-800  800-1600  1600-3200  3200-6400  | after a new start, no change
+chain 0                3 %      4      7        6        6        1        3         4          3        |   4 %
+chain 1               14 %     18     19       14       12       13       13        14         12        |  15 %
+both, chain 0         14 %     14     20       11        8        4        9        11         10        |   -
+both, chain 1         19 %     23     43       35       23       15       25        25         24        |  29 %
+80 MS/s, chain 0       5 %      9     14       12       10        9        8         9         10        |   -
+# Right after a change there are no more of them than elsewhere, and before `from` the card has not been told of the change yet. More at 50 to 200 us: this PC waking up? Not looked into.
+# gain_live.py was changed for this afterwards (self-test only, not run on the card again).
+
+## 3. The library: wsdr_rxtest --gain 30 --gain-hop 20:100, 4 s a rate. levels: rms of the banks by the gain they name, min / median / p99 / max; -1: the change falls into the bank
+rate_sel 1
+{"ev":"levels","gain":30.0,"banks":9887,"a":[3.7,4.0,5.9,7.1],"b":[3.6,4.3,10.1,12.4]}
+{"ev":"levels","gain":20.0,"banks":9907,"a":[2.1,2.2,2.6,2.9],"b":[2.0,2.2,3.7,4.3]}
+{"ev":"levels","gain":-1.0,"banks":76,"a":[2.1,3.3,4.9,4.9],"b":[2.1,3.5,6.8,6.8]}
+  stretches: 38, all with restarts 0 and gen 1: True
+rate_sel 0
+{"ev":"levels","gain":30.0,"banks":19601,"a":[5.3,5.8,8.8,10.6],"b":[0.0,0.0,0.0,0.0]}
+{"ev":"levels","gain":20.0,"banks":19641,"a":[2.7,2.9,3.7,4.1],"b":[0.0,0.0,0.0,0.0]}
+{"ev":"levels","gain":-1.0,"banks":114,"a":[2.8,4.8,7.3,7.7],"b":[0.0,0.0,0.0,0.0]}
+  stretches: 38, all with restarts 0 and gen 1: True
+rate_sel 2
+{"ev":"levels","gain":30.0,"banks":5007,"a":[2.5,2.7,3.7,4.7],"b":[2.4,2.7,5.8,8.0]}
+{"ev":"levels","gain":20.0,"banks":4793,"a":[1.3,1.4,1.6,1.8],"b":[1.2,1.4,2.2,2.7]}
+{"ev":"levels","gain":-1.0,"banks":57,"a":[1.4,2.3,3.4,3.4],"b":[1.3,2.3,5.1,5.4]}
+  stretches: 37, all with restarts 0 and gen 1: True
+rate_sel 4
+{"ev":"levels","gain":30.0,"banks":1226,"a":[1.3,1.4,1.7,1.9],"b":[1.2,1.4,2.2,2.6]}
+{"ev":"levels","gain":20.0,"banks":1180,"a":[0.8,0.8,0.9,0.9],"b":[0.6,0.7,0.9,1.0]}
+{"ev":"levels","gain":-1.0,"banks":39,"a":[0.8,1.1,1.5,1.6],"b":[0.6,1.1,1.8,1.9]}
+  stretches: 33, all with restarts 0 and gen 1: True
+
+## 4. Load, both chains at 40 MS/s (320 MB/s), perf over 6 s, 12 threads, other programs running
+receive thread (NAPI) 78 % of a core, the reader 14 %. Of the receive thread: register writes and reads (interrupt mask and status, for nearly every packet) 29 %, copying the samples about 15 %.

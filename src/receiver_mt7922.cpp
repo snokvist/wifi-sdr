@@ -20,11 +20,12 @@
 // Gain: fixed (manual) LNA + LPF 0..8 from gain_db (mt_gain, mt_chip.h); agc hands gain to the card's AGC.
 // A new centre within one band goes to the running stream (TUNE, ~12 ms, no stop) and what the card sent until
 // the reader has caught up, at least 2 ms, is thrown away; any other change (gain, rate, band) stops and starts
-// it (~40 ms of samples; GAIN on a running stream would restart the capture inside the module anyway, chain
-// order unknown after). With a kernel module before d41ecd3, whose mailbox waits slept 10 ms a command,
+// it (~40 ms of samples). From one fixed gain to another, not in a sweep and not gapped, a module with MT7921_SDR_GAIN_AT changes the running
+// stream: no sample is missing, the same gen goes on, and the banks the change falls into have gain_db -1. With a kernel module before d41ecd3, whose mailbox waits slept 10 ms a command,
 // that was ~320 ms. Either way a new gen. A grid sweep's step is tuned as soon as the one before has ended, and what the
 // card sends until its slot starts is thrown away. A sweep step outside the bands is an Error for its time, then the next.
 #include "receiver.h"
+#include "gain_track.h"
 #include "rest.h"
 
 #include <algorithm>
@@ -62,6 +63,7 @@ constexpr double kMtGappedBps = 371e6; // what arrives at 160 MS/s, bytes/s (a p
 // Transmit gain over the lowest power: 80 even steps, measured (mediatek/evidence/2026-12-18-tx/results.txt 116, 117)
 constexpr double kTxGainMax = 9.5;
 constexpr int kTxGainSteps = 80;
+constexpr double kMtGainSettle = 5e-6; // s after a gain change; measured 2 to 3 us (mediatek/tools/gain_live.py)
 
 // The card's permanent MAC, as mediatek/tools/sdr-up.sh gave it to the module (no Wi-Fi interface exists in SDR mode); or "".
 std::string mt_mac() {
@@ -114,6 +116,8 @@ void Receiver::mt_open(uint16_t pid) {
   _caps.mac = mt_mac();
   _caps.gain_step = chip.lpf_step;
   _caps.gain_max = chip.gain_max();
+  mt7921_sdr_gain_at none;
+  _mt_live = ::ioctl(fd, MT7921_SDR_GAIN_AT, &none) == 0;
   std::ifstream tx("/sys/module/mt7921e/parameters/sdr_tx");
   std::ifstream dry("/sys/kernel/debug/mt7921_sdr/tx_dry"); // (for root) tests with the transmitter off
   const bool mt21 = pid == kPidMt7921;
@@ -140,6 +144,7 @@ void Receiver::mt_open(uint16_t pid) {
   _sweep_step = 0;
   _sweep_pass = 0;
   _set = normalized(_set);
+  _live_gain_db = _set.gain_db;
   _st.state = RxState::Closed;
 }
 
@@ -277,6 +282,7 @@ void Receiver::mt_worker() {
   int run_band = -1;
   uint32_t run_chain = 0;
   double run_centre = 0;
+  GainTrack gains; // of the running stream, against got
   uint64_t seq = 0;
   const auto next_step = [&](uint32_t id) { // of a dwell sweep; id: the sweep the finished step belongs to
     std::lock_guard<std::mutex> l(_m);
@@ -384,6 +390,7 @@ void Receiver::mt_worker() {
            ::ioctl(_mt_fd, MT7921_SDR_START, &st) == 0;
       info0 = {};
       got = 0;
+      gains.start(cur.agc ? -1 : g.db);
     }
     if (!ok) {
       const int e = errno;
@@ -448,11 +455,32 @@ void Receiver::mt_worker() {
     bool lost = false;
     const auto t_start = clk::now();
     auto t_data = t_start;
+    const bool live = live_gain(cur, step >= 0);
+    const double word_rate = card_fs * (both ? 2 : 1); // of the card, ring words/s
     bool step_done = false, behind = false; // (behind: the last read left samples waiting)
     while (_active && !_restart && !step_done) {
       if (step >= 0 && !grid && clk::now() - t_start >= std::chrono::duration<double>(dwell_s)) {
         step_done = true;
         break;
+      }
+      if (live) { // another fixed gain: the card changes it while it runs, and tells where in the stream
+        const MtGain w = mt_gain(chip, _live_gain_db);
+        if (static_cast<uint32_t>(w.lna) != run_gain.lna || static_cast<uint32_t>(w.lpf) != run_gain.lpf) {
+          const mt7921_sdr_gain to{1, static_cast<uint32_t>(w.lna), static_cast<uint32_t>(w.lpf), 0};
+          mt7921_sdr_gain_at where{};
+          if (::ioctl(_mt_fd, MT7921_SDR_GAIN, &to) != 0 || ::ioctl(_mt_fd, MT7921_SDR_GAIN_AT, &where) != 0) {
+            why = std::string("gain: ") + std::strerror(errno);
+            lost = errno == ENODEV;
+            break;
+          }
+          run_gain = to;
+          if (!where.until) { // the card had not answered, and the module began the stream anew: so does this run
+            stop_drain();
+            running = false;
+            break;
+          }
+          gains.change(static_cast<double>(where.from), static_cast<double>(where.until) + 4 * std::ceil(kMtGainSettle * word_rate), w.db);
+        }
       }
       if (!gapped && step < 0 && !behind)
         rx_rest();
@@ -526,6 +554,10 @@ void Receiver::mt_worker() {
         }
         if (step_done) // (the rest of this read is only counted, so the chains stay in step)
           return;
+        if (live) { // where in the stream the bank lies; at the slower rates the filters look that far to either side
+          const double end = static_cast<double>(got) - 4 * word_rate * after_s, around = halvings ? 4 * word_rate * slower.delay() / card_fs : 0;
+          meta.gain_db = gains.of(end - 4 * word_rate * bank_s - around - 8, end + around + 8); // (8: rounding)
+        }
         meta.seq = seq++;
         run_banks++;
         {
