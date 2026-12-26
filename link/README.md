@@ -18,9 +18,13 @@ One end is a computer with two adapters: an MT7922 or MT7921 (driver in `mediate
     sudo python3 -I link/wblink.py a --cable OTHER_HOST --card --seconds 60           # the other one: b --cable THIS_HOST
     ping 10.77.0.2
 
-On the air: `SDR_TX=1` as well (the MT7921: also `SDR_TX_MT7921=1 SDR_TX_MT7921_POWER=80`), and `--on-air --usb BUS-PORT --rxdemo PATH` in place of `--cable`. Only where and when you may transmit.
+`--drift 40` lets the other end seem 40 kHz off, so the frequency is followed and the card tuned as on the air; `--hear` runs the receiver as well (needs `--usb` and `--rxdemo`).
 
-**When it stops sending.** After `--seconds` (60), when the other end has been silent for `--silence` s (5), at Ctrl-C. Killed hard: the card stopped 0.01 s later (measured). Its sending stuck for a second: the kernel ends it. Frozen as a whole (SIGSTOP): the driver ends the stream after 10 s; until then a weak carrier without packets remains.
+On the air: `SDR_TX=1` as well (the MT7921: also `SDR_TX_MT7921=1 SDR_TX_MT7921_POWER=80`; it has to be end b, which sends at 5745 MHz), and `--on-air --usb BUS-PORT --rxdemo PATH` in place of `--cable`. Only where and when you may transmit.
+
+**When it stops sending.** After `--seconds` (60), when the other end has been silent for `--silence` s (5; at the start 15 more), when the receiver ends, at Ctrl-C. The sending thread itself looks at these before every packet. An outage in one direction ends both ends; for the frequency search of `follow.py` to help, `--silence` has to be above 20. Killed hard: the card stopped 0.01 s later (measured). Its sending stuck for a second: the kernel ends it. Frozen as a whole (SIGSTOP): the driver ends the stream after 10 s; until then a weak carrier without packets remains.
+
+**What a format of your own can't do yet.** Send without a pause: `modulate()` is asked packet by packet, and between packets the driver sends silence; a continuous signal needs a call to fill the gaps and a state that goes on. Report another quality than an error vector in dB. A software receiver has to be a process of its own (as `rxdemo` is), or it takes the time the sending needs.
 
 **Nothing is encrypted.** Anybody near can read it, and packets of others with the right first bytes would be taken. Use ssh, or WireGuard on top.
 

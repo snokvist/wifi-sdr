@@ -25,7 +25,7 @@ class Follower:
     def packet(s, now): s.sent = now; s.heard = now if s.heard is None else s.heard          # (the clock starts with the first packet)
     def report(s, data, now):
         try: r = json.loads(data); seq, khz, n = int(r['seq']), float(r['khz']), int(r['n']); evm = float(r.get('evm', POOR))
-        except (ValueError, KeyError, TypeError): return
+        except (ValueError, KeyError, TypeError, OverflowError): return
         if not (abs(khz) <= 79 and n > 0) or 0 <= s.seq - seq < 1000 and now - (s.heard or 0) < 3: return          # nonsense, or an old one that comes late; after 3 s without any the other end has started again
         s.seq = seq; s.heard = now
         if n >= 3 and 'evm' in r: s.poor = s.poor + 1 if evm > POOR else 0; s.wait = s.wait if s.poor else WAIT

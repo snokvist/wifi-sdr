@@ -8,7 +8,8 @@
     .receiver(options)                    -> an object with start(on_packet), stop(), dead() (why it can't go on, or None)
 
 on_packet(data, khz, quality): exactly the bytes given to modulate(), only if they are right; the sender's frequency error as heard and the quality (error vector, dB, lower is
-better), or None where the receiver can't tell. It may come from another thread. Register a class in FORMATS and give its name with --format."""
+better; the link starts the transmitter anew while it stays above follow.POOR, so give None if yours means something else), or None where the receiver can't tell. It may come from
+another thread. Register a class in FORMATS and give its name with --format."""
 import ctypes as C, json, os, shutil, signal, subprocess, sys, threading
 from fractions import Fraction
 import numpy as np
@@ -60,9 +61,9 @@ class Rtl8812:
 
     def start(s, on_packet):
         bus, port = s.o.usb.split('-', 1)
-        env = dict(os.environ, DEVOURER_PID='0xb812', DEVOURER_USB_BUS=bus, DEVOURER_USB_PORT=port, DEVOURER_CHANNEL=str((s.o.rx_mhz - 5000) // 5), DEVOURER_NB_BW='5', DEVOURER_STREAM_OUT='1', DEVOURER_RX_KEEP_CORRUPTED='1')
-        s.p = subprocess.Popen(['setpriv', '--pdeathsig', 'TERM', s.o.rxdemo], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)          # (it ends with us, whatever ends us)
-        s.th = threading.Thread(target=s._read, args=(on_packet,), daemon=True); s.th.start()
+        env = dict({k: v for k, v in os.environ.items() if not k.startswith('DEVOURER_')}, DEVOURER_PID='0xb812', DEVOURER_USB_BUS=bus, DEVOURER_USB_PORT=port, DEVOURER_CHANNEL=str((s.o.rx_mhz - 5000) // 5), DEVOURER_NB_BW='5', DEVOURER_STREAM_OUT='1', DEVOURER_RX_KEEP_CORRUPTED='1')
+        s.p = subprocess.Popen(['setpriv', '--pdeathsig', 'TERM', s.o.rxdemo], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)          # (it ends with us, whatever ends us)
+        s.th = threading.Thread(target=s._read, args=(on_packet,), daemon=True); s.th.start(); threading.Thread(target=s._messages, daemon=True).start()
         if not s.up.wait(20): s.stop(); raise RuntimeError('the RTL8812BU does not start (another program on it?)')
 
     def _read(s, on_packet):
@@ -72,7 +73,11 @@ class Rtl8812:
                 else: s.bad += 1
             elif b'entering RX loop' in l: s.up.set()
 
-    def dead(s): return None if s.p.poll() is None else f'the receiver ended with {s.p.returncode}'
+    def _messages(s):
+        for l in s.p.stderr:
+            if b'entering RX loop' in l: s.up.set()
+
+    def dead(s): return f'the receiver ended with {s.p.returncode}' if s.p.poll() is not None else None if s.th.is_alive() else 'the receiver is not read any more'
 
     def stop(s):
         if s.p and s.p.poll() is None:
@@ -83,10 +88,11 @@ class Rtl8812:
 
 def parse_frame(line, sa):
     """a line of rxdemo -> (data, kHz, quality dB); () if it is ours but damaged, None if it is somebody else's"""
-    try: e = json.loads(line); body = bytes.fromhex(e['body'])
-    except (ValueError, KeyError): return ()
-    if e['crc'] or len(body) != e['len'] - 24: return ()          # (its address may be damaged too, so this counts others' as well)
-    return (body[:-4], e['cfo'] * Rtl8812.UNIT, e['evm'][0]) if e['sa'] == sa else None
+    try:
+        e = json.loads(line); body = bytes.fromhex(e['body'])
+        if e['crc'] or len(body) != e['len'] - 24: return ()          # (its address may be damaged too, so this counts others' as well)
+        return (body[:-4], e['cfo'] * Rtl8812.UNIT, e['evm'][0]) if e['sa'] == sa else None
+    except (ValueError, KeyError, TypeError, IndexError): return ()
 
 
 FORMATS = {f.NAME: f for f in (Wifi5,)}

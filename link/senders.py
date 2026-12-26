@@ -14,6 +14,8 @@ class Card:
         if (par('sdr_tx') == 'Y') != on_air: raise RuntimeError('the driver ' + ('may not transmit: SDR_TX=1' if on_air else 'may transmit: load it without SDR_TX for a dry run'))
         with open(DRY, 'w') as f: f.write('N' if on_air else 'Y')
         import glob; s.slow = any(open(d).read().strip() == '0x7961' for d in glob.glob('/sys/bus/pci/drivers/mt7921e/*/device'))
+        
+        if s.slow and on_air and mhz not in (5180, 5200, 5220, 5240, 5745): raise RuntimeError('an MT7921 has been clean at 5180 to 5240 and 5745 MHz only: it is end b')
         s.mhz, s.gain, s.ahead = mhz, gain, ahead; s.rate, s.exact = (16e6 / 3, True) if s.slow else (7.53e6, False)          # (the MT7921 is clean where a sample lasts 24 cycles)
 
     def stream(s, packets, khz):
