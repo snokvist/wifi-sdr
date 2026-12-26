@@ -271,7 +271,7 @@ public:
   // leftover carrier stays at the signal's centre); an older module takes fewer of them (kTxHz always) and none beside, and throws there.
   void tx_start(double rate, double gain_db = 0, uint32_t ahead = 262144, double freq = kTxHz);
   // Against the carrier in the band of freq (2.4 or 5 GHz): added to all that is sent there from the next tx_start on, silence included; full scale is
-  // 1, at most kTxNullMax each. It replaces what mt-wifi-sdr's tools/tx_null.py measured and set, and the module keeps it until sdr-down, for
+  // 1, at most kTxNullMax each. It replaces what mediatek/tools/tx_null.py measured and set, and the module keeps it until sdr-down, for
   // other programs too.
   void tx_null(double i, double q, double freq = kTxHz);
   static constexpr double kTxNullMax = 0.125;

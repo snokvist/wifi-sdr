@@ -8,7 +8,7 @@
 //   SoapySDRUtil --find=driver=wsdr
 //   gqrx: device string  soapy=0,driver=wsdr      SDR++: SoapySDR source, device "wsdr"
 //   adapter: pid=0xb812 (8812BU, the default when several are plugged in), pid=0xc812 (8812CU), pid=0xa81a (8812EU)
-//            or pid=0x0616 (MT7922), pid=0x7961 (MT7921): listed while mt-wifi-sdr's module has it in SDR mode
+//            or pid=0x0616 (MT7922), pid=0x7961 (MT7921): listed while the kernel module in mediatek/ has it in SDR mode
 //            (/dev/mt7921_sdr);
 //            bus=N [port=P] picks one of several (as SoapySDRUtil --find lists them)
 // The client opens the adapter itself, so it needs USB access: install tools/70-wsdr.rules (udev) or
@@ -50,7 +50,7 @@
 //                16 before 10 s of nothing are lost without END_BURST. tx_ahead counts samples
 //                after it: 8192 is a good start at 7.5 MS/s.
 //                setDCOffset is the correction against the carrier in the band set at that moment; the module keeps it until sdr-down, for later programs
-//                too, and getDCOffset knows only what this program set. 0 leaves what mt-wifi-sdr's tools/tx_null.py has set, unless this program has set
+//                too, and getDCOffset knows only what this program set. 0 leaves what mediatek/tools/tx_null.py has set, unless this program has set
 //                another value before.
 //   MT7921       as the MT7922, without 6 GHz; gain 0..47.8 dB. Transmits at 5745 (the default), 5180, 5200, 5220 or 5240 MHz (module with SDR_TX_MT7921=1), 50 kS/s to 3.95 MS/s, or
 //                5.85 with sdr_tx_fast; gain "TX" up to what SDR_TX_MT7921_POWER allows. Clean where a sample lasts a multiple of 8
@@ -564,7 +564,7 @@ public:
   void setDCOffsetMode(const int, const size_t, const bool automatic) override { _dc_remove = automatic; }
   bool getDCOffsetMode(const int, const size_t) const override { return _dc_remove; }
   // TX: against the carrier (Receiver::tx_null) in the band that is set now, from the next start of the transmitter on. GNU Radio's custom sink always sets
-  // 0: that leaves the module's value as it is, for mt-wifi-sdr's tools/tx_null.py may have measured and set it; after another value 0 is 0.
+  // 0: that leaves the module's value as it is, for mediatek/tools/tx_null.py may have measured and set it; after another value 0 is 0.
   bool hasDCOffset(const int dir, const size_t) const override { return dir == SOAPY_SDR_TX && _caps.tx; }
   void setDCOffset(const int dir, const size_t, const std::complex<double> &offset) override {
     std::lock_guard<std::mutex> l(_txm);

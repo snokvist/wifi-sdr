@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // What goes to the transmitter: the level below its lowest power, and any rate brought near the highest one. The card holds each
 // sample until the next, so copies of the signal lie at multiples of the sample rate: the higher that is, the further away and
-// the weaker they are. The same method as mt-wifi-sdr's tools/sdr_tx.py (Shaper), measured on air there.
+// the weaker they are. The same method as mediatek/tools/sdr_tx.py (Shaper), measured on air there.
 #pragma once
 #include <cstddef>
 #include <cstdint>
