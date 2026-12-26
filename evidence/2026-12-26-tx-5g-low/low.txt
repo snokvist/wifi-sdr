@@ -1,5 +1,5 @@
 # One tone (30 % of full scale, 1 MHz beside the channel's centre, 1.8 s, 5.333 MS/s, the lowest power, SDR_TX_FAST=1) a channel, in nine settings of null and I/Q correction 0.2 s each; 2026-12-26.
-# Driver with its 5805 MHz correction. Recorded by an RTL8812BU: beside the MT7922 (gain 0), at the other end of the link for the MT7921 (gain 24). lowsend.py, loweval.py.
+# Driver with its 5805 MHz correction. Recorded by an RTL8812BU: beside the MT7922 (gain 0), at the other end of the link for the MT7921 (gain 24). The MT7921 was tuned 50 kHz above the channel (lowsend.py's KHZ), the MT7922 to the channel itself. lowsend.py, loweval.py.
 # 'would fit': what would have to be added to the driver's null and correction. 5180 to 5240 MHz were shared with a Wi-Fi network (2 to 18 % of the time before each tone); the samples with its bursts are left out.
 
 ## MT7922

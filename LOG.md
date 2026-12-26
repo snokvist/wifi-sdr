@@ -319,4 +319,4 @@
 
 ## 2026-12-26: Transmit channels 5180, 5200, 5220, 5240 MHz
 
-- Added to the driver's list. On air with the owner's OK between 14:22 and 14:26, on channels shared with the owner's Wi-Fi: one tone of 1.8 s a channel and card at the lowest power, each ended by itself, a timer as a second stop. FINDINGS "5180 to 5240 MHz".
+- Added to the driver's list. On air with the owner's OK between 14:22 and 14:26, on channels shared with a Wi-Fi network: one tone of 1.8 s a channel and card at the lowest power, each ended by itself, a timer as a second stop. FINDINGS "5180 to 5240 MHz".

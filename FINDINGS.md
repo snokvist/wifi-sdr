@@ -540,8 +540,9 @@ family (mt7921-re; MtkWifiRev's nullcon 2026 talk lists "TX of raw I/Q" as futur
 
 - **5180, 5200, 5220 and 5240 MHz** may transmit too, on both cards. No other change: the A-die state of these channels was in the tables already.
 - **MT7922, one tone of 1.8 s a channel at the lowest power:** the 5805 MHz correction fits: carrier -38 to -41 dB, image -53 to -55 dB to a tone at 30 % of full scale; a new one would differ by at most 2 DAC steps and 0.002.
-- **MT7921, the same:** carrier -7 to -20 dB, image -33 dB. At 5745 MHz the same tone gave +2 and -35 dB and came in 8 to 14 dB weaker, so the new channels are no worse. The correction is the MT7922's; a Q gain about 3 to 6 % higher would suit
+- **MT7921, the same, tuned 50 kHz above the channel:** carrier -7 to -20 dB, image -33 dB. At 5745 MHz the same tone gave +2 and -35 dB and came in 8 to 14 dB weaker: on the new channels the carrier is better, the image 2 dB worse. The correction is the MT7922's; a Q gain about 4 to 5 % higher would suit
   this MT7921 better. Its carrier moves by several dB within a second, so a null measured once doesn't hold (`tx_null.py`).
+- Weaker copies of the signal lie at multiples of the sample rate as on every channel: from 5240 MHz the second one can fall above 5250 MHz. Not measured there.
 - Not tried there: more power, a modulated signal, single bursts. 5250 to 5725 MHz (radar) stays refused.
 
 ### 2.4 GHz (`evidence/2026-12-20-tx-2g/`)
