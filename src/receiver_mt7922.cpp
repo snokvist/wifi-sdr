@@ -63,7 +63,7 @@ constexpr double kMtGappedBps = 371e6; // what arrives at 160 MS/s, bytes/s (a p
 // Transmit gain over the lowest power: 80 even steps, measured (mediatek/evidence/2026-12-18-tx/results.txt 116, 117)
 constexpr double kTxGainMax = 9.5;
 constexpr int kTxGainSteps = 80;
-constexpr double kMtGainSettle = 5e-6; // s after a gain change; measured 2 to 3 us (mediatek/tools/gain_live.py)
+constexpr double kMtGainSettle = 5e-6; // s after a gain change; measured 2 to 4 us (mediatek/tools/gain_live.py)
 
 // The card's permanent MAC, as mediatek/tools/sdr-up.sh gave it to the module (no Wi-Fi interface exists in SDR mode); or "".
 std::string mt_mac() {
@@ -554,8 +554,9 @@ void Receiver::mt_worker() {
         }
         if (step_done) // (the rest of this read is only counted, so the chains stay in step)
           return;
-        if (live) { // where in the stream the bank lies; at the slower rates the filters look that far to either side
-          const double end = static_cast<double>(got) - 4 * word_rate * after_s, around = halvings ? 4 * word_rate * slower.delay() / card_fs : 0;
+        if (!cur.agc && !gapped) { // (not only if live: a sweep's first step may go on in a stream whose gain has just changed)
+          // where in the stream the bank lies; at the slower rates the filters look that far to either side
+          const double end = static_cast<double>(got) - 4 * word_rate * after_s, around = halvings ? 4 * word_rate * (both ? slower.delay() : slower1.delay()) / card_fs : 0;
           meta.gain_db = gains.of(end - 4 * word_rate * bank_s - around - 8, end + around + 8); // (8: rounding)
         }
         meta.seq = seq++;

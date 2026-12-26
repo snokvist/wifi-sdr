@@ -289,7 +289,7 @@ public:
   // inside the same 5 MHz synthesizer step) is recorded without restarting the stream. So is a change
   // of gain_db alone on an 8812BU or 8812CU that streams continuously at fixed gain, not sweeping: the
   // stream applies it while it runs, about 6 banks later (1.2 ms at 40 MS/s; 8812CU: 3 banks), and gen / cfg stay as they are
-  // (BankMeta::igi tells which banks have it). An MT7922 or MT7921 with a module that can does it too, about a millisecond later (not at
+  // (BankMeta::igi tells which banks have it). An MT7922 or MT7921 with a module that can does it too, at its next read (not at
   // 160 MS/s): BankMeta::gain_db is -1 for the banks it falls into.
   void set(const RxSettings &s);
   RxSettings settings() const;

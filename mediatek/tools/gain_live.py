@@ -3,8 +3,9 @@
 """Gain changes in a running stream (MT7921_SDR_GAIN, GAIN_AT): is every sample there, does each piece have the level its gain gives after a
 new start, and are the limits GAIN_AT tells right? Receives only, about 5 s a setting.
 
-usage: gain_live.py [MHZ] [--changes 40] [--quick] [--save DIR]    (needs numpy; SDR mode up, nothing else holding the device; without MHZ:
+usage: gain_live.py [MHZ] [--changes 40] [--quick] [--nothing] [--save DIR]    (needs numpy; SDR mode up, nothing else holding the device; without MHZ:
                                                                     the quietest of a few channels)
+       --nothing: for comparison the same loop, but it only asks the driver for its counters and leaves the gain alone
        gain_live.py --self-test                           (no card)
 """
 import argparse, fcntl, os, struct, sys, threading, time
@@ -38,10 +39,13 @@ def middle(p, rate):
     return np.median(p[:len(p) // rate * rate].reshape(-1, rate).mean(1)) + 1e-9
 
 
+LAGS = [1, 4, 10, 20, 40, 80, 160, 320, 640, 1280]        # in 5 us, after `until`
+
+
 def evaluate(raw, changes, refs, chains, rate, lost):
     """changes: (gain step, from, until, seconds the call took). refs: rounds x steps x chains, dB. Returns whether all is well; prints what was found"""
     refs = np.array(refs); low, high = refs.min(0), refs.max(0); live = {}
-    p = power(raw, chains); word = 4 * chains; ok = True; worst = 0; off = tried = 0; near = []; before = []; far = []
+    p = power(raw, chains); word = 4 * chains; ok = True; worst = 0; off = tried = 0; lags = [[[0, 0] for _ in LAGS[1:]] for _ in range(chains)]; near = []; before = []; far = []
     db = lambda x, r: abs(10 * np.log10(x.mean(-1) / r)) > 1.5
     ends = [c[1] for c in changes[1:]] + [len(raw)]
     if not changes or any(not c[2] for c in changes):
@@ -54,6 +58,8 @@ def evaluate(raw, changes, refs, chains, rate, lost):
             if len(x) >= n + 10 * rate:
                 r = middle(x[n:n + ms], rate); near.append(x[:n].reshape(20, -1).mean(1) / r); tried += 3; off += db(x[SETTLE * rate:(SETTLE + 15) * rate].reshape(3, -1), r).sum()
                 y = x[n:n + ms]; far += [*db(y[:len(y) // (5 * rate) * 5 * rate].reshape(-1, 5 * rate), r)]
+            q = x[:len(x) // (5 * rate) * 5 * rate].reshape(-1, 5 * rate).mean(1); q = np.abs(10 * np.log10((q + 1e-9) / (np.median(q) + 1e-9))) > 1.5
+            for k, (lo, hi) in enumerate(zip(LAGS, LAGS[1:])): lags[c][k][0] += q[lo:hi].sum(); lags[c][k][1] += len(q[lo:hi])
             y = p[c][max(-(-prev // word) + n, a // word - ms):a // word]
             if prev and len(y) >= 15 * rate:
                 r = middle(y[:-5 * rate], rate); before.append(y[-5 * rate:].mean() / r)
@@ -67,12 +73,13 @@ def evaluate(raw, changes, refs, chains, rate, lost):
     print('  step, chain: after new starts / in the running stream, dB: ' + '; '.join(f'{"/".join(map(str, STEPS[g]))}, {c}: {low[g][c]:.1f} to {high[g][c]:.1f} / {min(v):.1f} to {max(v):.1f}' for (g, c), v in sorted(live.items())))
     print(f'  outside what new starts gave by at most {worst:.1f} dB; 5 us before `from` {bef:+.1f} dB (the card has not been told of the change then: others in the air, or this PC), each us after it (median): ' + ' '.join(f'{v:+.1f}' for v in after) + (f'; settled after {settled} us' if enough else ''))
     print(f'  5 us windows from {SETTLE} to {SETTLE + 15} us after a change, off by more than 1.5 dB: {off} of {tried}; anywhere else {100 * share:.0f} % (packets in the air); lost: {lost}')
+    for c in range(chains): print(f'  5 us windows more than 1.5 dB off their piece, column {c}, by time after a change: ' + ', '.join(f'{5 * lo} to {5 * hi} us {100 * a / max(1, b):.0f} %' for (a, b), lo, hi in zip(lags[c], LAGS, LAGS[1:])))
     for bad, why in ((worst > 1.5, 'level'), (off > most, 'limits wrong now and then'), (enough and settled > SETTLE, 'settles too late'), (any(lost.values()), 'samples lost')):
         if bad: ok = False; print(f'  FAIL: {why}')
     return ok
 
 
-def run(fd, mhz, rate, chain, n, save):
+def run(fd, mhz, rate, chain, n, save, nothing):
     chains = 2 if chain == 2 else 1; rng = np.random.default_rng(1)
     gain = lambda manual, s=(0, 0, 0): fcntl.ioctl(fd, GAIN, struct.pack('<IIIi', manual, *s))
     where = lambda: struct.unpack('<QQ', fcntl.ioctl(fd, GAIN_AT, bytes(16)))
@@ -96,7 +103,9 @@ def run(fd, mhz, rate, chain, n, save):
     def reader():
         while not done: data.append(os.read(fd, 1 << 20))
     th = threading.Thread(target=reader, daemon=True); th.start(); time.sleep(0.05); changes = []; t0 = time.monotonic()
+    if nothing: gain(1, STEPS[0]); now = 0; time.sleep(0.05)
     for _ in range(n):
+        if nothing: t = time.monotonic(); at = struct.unpack('<Q', fcntl.ioctl(fd, INFO, bytes(56))[8:16])[0]; changes.append((now, at, at, time.monotonic() - t)); time.sleep(0.02); continue
         now = (now + int(rng.integers(1, len(STEPS)))) % len(STEPS); t = time.monotonic(); gain(1, STEPS[now]); t = time.monotonic() - t
         changes.append((now, *where(), t)); time.sleep(0.02)
     done = True; th.join(2); lost = info(); stop(); gain(1, STEPS[-1]); new_starts(); raw = b''.join(data)
@@ -124,7 +133,7 @@ def self_test():
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('mhz', nargs='?', type=int); ap.add_argument('--changes', type=int, default=40); ap.add_argument('--quick', action='store_true'); ap.add_argument('--save'); ap.add_argument('--self-test', action='store_true')
+    ap.add_argument('mhz', nargs='?', type=int); ap.add_argument('--changes', type=int, default=40); ap.add_argument('--quick', action='store_true'); ap.add_argument('--save'); ap.add_argument('--nothing', action='store_true'); ap.add_argument('--self-test', action='store_true')
     a = ap.parse_args()
     if a.self_test: sys.exit(not self_test())
     fd = os.open(DEV, os.O_RDONLY); good = True
@@ -138,5 +147,5 @@ if __name__ == '__main__':
             p = power(raw[1 << 20:], 1)[0]; m = 10 * np.log10(p[:len(p) // 10000 * 10000].reshape(-1, 10000).mean(1) + 1e-9); loud[f] = m.max(), np.median(m)
         a.mhz = min(loud, key=loud.get); print('MHz: loudest / median dB: ' + ', '.join(f'{f}: {x:.0f}/{y:.0f}' for f, (x, y) in loud.items()))
     for rate, chain in ((40, 0),) if a.quick else ((40, 0), (40, 1), (40, 2), (80, 0)):
-        print(f'{a.mhz} MHz, {rate} MS/s, ' + ('both chains' if chain == 2 else f'chain {chain}'), flush=True); good &= run(fd, a.mhz, rate, chain, a.changes, a.save)
+        print(f'{a.mhz} MHz, {rate} MS/s, ' + ('both chains' if chain == 2 else f'chain {chain}'), flush=True); good &= run(fd, a.mhz, rate, chain, a.changes, a.save, a.nothing)
     os.close(fd); print('all well' if good else 'FAILED'); sys.exit(not good)

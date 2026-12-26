@@ -1,7 +1,10 @@
 # Another gain in a running stream: MT7922, receive only, 5500 MHz, 2026-12-26, with the owner's OK. Driver and program of this commit but for texts.
 # Four loads (the first two stopped by the test's own limits after one change each), about 330 changes by gain_live.py and about 150 by the library: none fell back to stop and start, no sample lost.
 
-## 1. gain_live.py, the last run, as it was then: it still counted the 5 us before `from` and compared with a whole millisecond
+# The kernel log of all four loads: 265 streams, each 0 device gaps, 0 packets missing, 0 bytes dropped, no DMA error, no line of the fall-back; the longest time between two polls of the program 10 us
+# (16 of the streams 9 or 10 us, those with gain changes; the others at most 4), the largest backlog 4128 of 65536 words.
+
+## 1. gain_live.py, the last run, as it was then (a version that isn't in the repository): it still counted the 5 us before `from` and compared with a whole millisecond
 MHz: loudest / median dB: 5260: 54/41, 5300: 41/40, 5340: 40/39, 5500: 39/38, 5540: 40/40, 5580: 41/41, 5620: 43/42, 5660: 44/44, 5700: 47/46, 5745: 45/44, 5785: 46/45, 5825: 46/45, 5865: 45/44, 5905: 44/43
 5500 MHz, 40 MS/s, chain 0
   40 changes, a call takes 0.35 ms (at most 0.68); old or new gain, not known which: 285 us (at most 337)
@@ -38,7 +41,7 @@ chain 1               14 %     18     19       14       12       13       13    
 both, chain 0         14 %     14     20       11        8        4        9        11         10        |   -
 both, chain 1         19 %     23     43       35       23       15       25        25         24        |  29 %
 80 MS/s, chain 0       5 %      9     14       12       10        9        8         9         10        |   -
-# Right after a change there are no more of them than elsewhere, and before `from` the card has not been told of the change yet. More at 50 to 200 us: this PC waking up? Not looked into.
+# Right after a change there are no more of them than elsewhere (both chains, chain 0: 14 against about 9 %, too few windows to tell), and before `from` the card has not been told of the change yet. More at 50 to 200 us in every row: this PC waking up, or the receiver itself? Not known.
 # gain_live.py was changed for this afterwards (self-test only, not run on the card again).
 
 ## 3. The library: wsdr_rxtest --gain 30 --gain-hop 20:100, 4 s a rate. levels: rms of the banks by the gain they name, min / median / p99 / max; -1: the change falls into the bank
@@ -65,3 +68,13 @@ rate_sel 4
 
 ## 4. Load, both chains at 40 MS/s (320 MB/s), perf over 6 s, 12 threads, other programs running
 receive thread (NAPI) 78 % of a core, the reader 14 %. Of the receive thread: register writes and reads (interrupt mask and status, for nearly every packet) 29 %, copying the samples about 15 %.
+
+## 5. The levels of the run before (15:24, same channel), after three rounds of new starts / in the running stream, dB. In the run above the new starts themselves differ by up to 7 dB on chain 1, in this one by up to 0.4:
+5500 MHz, 40 MS/s, chain 0
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 33.9 to 34.0 / 33.9 to 34.2; 3/8/16, 0: 44.7 to 44.7 / 44.8 to 45.1; 4/3/16, 0: 41.1 to 41.2 / 41.0 to 41.3; 4/8/-5, 0: 28.9 to 29.0 / 28.9 to 29.6; 2/8/27, 0: 52.6 to 52.7 / 52.6 to 52.7; 3/2/8, 0: 27.3 to 27.4 / 27.3 to 27.4
+5500 MHz, 40 MS/s, chain 1
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 33.0 to 33.2 / 33.0 to 33.4; 3/8/16, 0: 44.2 to 44.5 / 44.4 to 45.1; 4/3/16, 0: 40.1 to 40.2 / 40.2 to 40.9; 4/8/-5, 0: 28.0 to 28.4 / 28.1 to 28.5; 2/8/27, 0: 51.6 to 51.7 / 51.7 to 52.0; 3/2/8, 0: 26.9 to 27.0 / 26.9 to 27.2
+5500 MHz, 40 MS/s, both chains
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 34.0 to 34.1 / 34.2 to 34.3; 4/8/0, 1: 33.4 to 33.8 / 34.3 to 34.7; 3/8/16, 0: 28.7 to 28.8 / 28.9 to 29.1; 3/8/16, 1: 28.5 to 28.6 / 29.1 to 29.8; 4/3/16, 0: 25.1 to 25.2 / 25.1 to 25.5; 4/3/16, 1: 24.5 to 24.7 / 24.7 to 25.8; 4/8/-5, 0: 34.1 to 34.2 / 34.0 to 34.4; 4/8/-5, 1: 33.6 to 34.1 / 33.6 to 35.0; 2/8/27, 0: 25.7 to 25.7 / 25.7 to 25.9; 2/8/27, 1: 24.9 to 24.9 / 24.9 to 25.7; 3/2/8, 0: 19.4 to 19.6 / 19.6 to 19.7; 3/2/8, 1: 19.2 to 19.4 / 19.5 to 20.1
+5500 MHz, 80 MS/s, chain 0
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 37.1 to 37.1 / 37.2 to 37.7; 3/8/16, 0: 47.8 to 47.9 / 47.9 to 48.0; 4/3/16, 0: 44.5 to 44.5 / 44.5 to 45.0; 4/8/-5, 0: 32.1 to 32.1 / 32.1 to 32.3; 2/8/27, 0: 55.6 to 55.8 / 55.6 to 56.1; 3/2/8, 0: 30.6 to 30.6 / 30.6 to 31.1
