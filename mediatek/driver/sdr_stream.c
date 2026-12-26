@@ -1429,10 +1429,11 @@ module_param(sdr_mac, charp, 0444);
 MODULE_PARM_DESC(sdr_mac, "SDR mode: the card's MAC address, set by tools/sdr-up.sh");
 
 /* A packet comes every 26 to 51 us while a stream runs, and an interrupt for each costs more than its samples do: the mask written off twice, the
- * status read and written back, the mask on again, two softirqs. So then the ring is looked at by the clock instead, with its interrupt left off. */
+ * status read and written back, the mask on again, two softirqs. So then the ring is looked at by the clock instead, with its interrupt left off.
+ * Not where the kernel's timers only go by its tick (1 to 10 ms): the ring holds 2.6 ms at 320 MB/s. */
 static unsigned int sdr_poll_us = 100;
 module_param(sdr_poll_us, uint, 0644);
-MODULE_PARM_DESC(sdr_poll_us, "while receiving, look for samples every so many us (at most 500) instead of at interrupts; 0: interrupts (default 100)");
+MODULE_PARM_DESC(sdr_poll_us, "while receiving, look for samples every so many us (20 to 500) instead of at interrupts; 0: interrupts (default 100)");
 
 static struct hrtimer sdr_poll_timer;
 static struct mt76_driver_ops sdr_drv;			/* the driver's, but for rx_poll_complete */
@@ -1453,8 +1454,8 @@ static void sdr_poll_complete(struct mt76_dev *mdev, enum mt76_rxq_id q)
 	struct mt7921_sdr *s = sdr_svc;
 	unsigned int us = READ_ONCE(sdr_poll_us);
 
-	if (q == MT_RXQ_MCU && us && s && smp_load_acquire(&s->streaming))
-		hrtimer_start(&sdr_poll_timer, us_to_ktime(min(us, 500u)), HRTIMER_MODE_REL);
+	if (q == MT_RXQ_MCU && us && hrtimer_resolution <= 20 * NSEC_PER_USEC && s && smp_load_acquire(&s->streaming))
+		hrtimer_start(&sdr_poll_timer, us_to_ktime(clamp(us, 20u, 500u)), HRTIMER_MODE_REL);
 	else
 		sdr_rx_complete(mdev, q);
 }

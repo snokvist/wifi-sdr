@@ -951,7 +951,7 @@ at 320 MHz, and a dry stream of 7.5 MS/s for 15 s. 10 MS/s stays out of reach.**
 - **A GAIN takes 0.25 ms.** For about 0.2 ms of samples it isn't known which gain they have: chain 1 follows the A-die clamp, which the host writes first. The new gain has settled 2 to 4 us after the program's writes. Levels: on a quiet channel within 0.7 dB of those after new starts on
   one chain, 1.2 with both, digital steps from 27 to -5 dB too; in another run chain 1's levels after new starts differed by up to 7 dB among themselves, so it says little there. Whether the digital gain can be missed this way in the sessions that have that fault ("One chain 10 or 16 dB too high") isn't known: the two writes of it are now a few us apart, not ms.
 - **Not explained:** 50 to 200 us after a change short disturbances are more frequent (both chains, chain 1: 43 against about 24 %; chain 0: 7 against 3). That was an MT7922 on a busy channel. On an MT7921 on a
-  quiet one there were none after a change, but a few without one (`gain_live.py --nothing`: 80 MS/s, 8 % at 5 to 20 us, 3 % up to 100 us), so the computer that wakes up is the likely reason, not the gain.
+  quiet one there were none after a change, but a few without one (`gain_live.py --nothing`: 80 MS/s, 8 % at 5 to 20 us, 3 % up to 100 us), so the computer that wakes up is a possible reason. Not shown: another card and another computer; the loop without a change hasn't been run on the first one.
 - **Not tried:** the way back when the card doesn't answer, one chain at the library's slower rates, 160 and 320 MS/s.
 - **Receiving costs about 78 % of a core at 320 MB/s in the driver**, more of it for register accesses at every packet's interrupt than for copying. Buffers that hold a whole packet would save about a tenth of a core at most; fewer interrupts would save more, for some latency.
 
@@ -960,3 +960,7 @@ at 320 MHz, and a dry stream of 7.5 MS/s for 15 s. 10 MS/s stays out of reach.**
 - **While a stream runs the driver looks at the ring every 100 us by the clock, its interrupt left off** (`sdr_poll_us`, can be changed while it runs; 0: an interrupt for every packet, as before). At 320 MB/s on a J4125 the whole load, a plain reader included, falls from
   about 113 % of a core to 47 %. Samples come 28 us later (median; 99 %: 83 us). Every 50 us: 55 %, 10 us later. Every 200 us: 66 %, 72 us later (why more than at 100 isn't known; one turn of 3 s each).
 - The card's event ring holds 2.6 ms at that rate, so a look every 100 us leaves room.
+- Beginning, ending, beginning anew, retuning, a gain change and `sdr_poll_us` changed on the way, 40 and 80 MS/s on one chain and 40 on both: 46 streams, all went on at the full rate, nothing lost; unloading and loading again too. A second
+  load measurement gave 44 % against 109 to 115. A GAIN by the clock takes 0.32 to 0.40 ms, and for about 0.3 ms of samples the gain isn't known (with interrupts 0.31 to 0.40 and 0.24 to 0.29 on the same card).
+- The load is the kernel's count at its tick, which leaves out time in interrupt handlers here: if anything the saving is larger.
+- **Not tried by the clock:** an MT7922, 160 and 320 MS/s, the library, a transmit stream after a receive stream. The runs were minutes long, not hours.

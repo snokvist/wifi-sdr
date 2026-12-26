@@ -75,3 +75,48 @@ all well
   FAIL: limits wrong now and then
   FAIL: settles too late
 FAILED
+
+## 3. The build as merged (looks at the ring every 100 us unless told otherwise, 20 us at least, interrupts where the kernel's timers are coarse), same card and computer, 2026-12-26, receive only. Two loads for the
+# sections 3a and 3b, two more for 3c; 118 and 184 streams, no sample lost, no fall-back (kernel log), longest time between two polls of the program 15 us.
+# 3a. rx_load.py again
+nothing received: 0 % of a core
+interrupts : load  115 % (receive thread  64, reader  50);  39009 reads/s; late   17 us, 99 %    27, at most    391; lost (0, 0, 0)
+every 100 us: load   44 % (receive thread  26, reader  21);  30341 reads/s; late   43 us, 99 %   110, at most    137; lost (0, 0, 0)
+interrupts : load  112 % (receive thread  63, reader  41);  39040 reads/s; late   16 us, 99 %    24, at most     52; lost (0, 0, 0)
+every 200 us: load   65 % (receive thread  36, reader  25);  33094 reads/s; late   87 us, 99 %   212, at most    238; lost (0, 0, 0)
+interrupts : load  112 % (receive thread  63, reader  46);  39027 reads/s; late   16 us, 99 %    26, at most     90; lost (0, 0, 0)
+every  50 us: load   53 % (receive thread  30, reader  24);  30034 reads/s; late   26 us, 99 %    61, at most     85; lost (0, 0, 0)
+interrupts : load  109 % (receive thread  63, reader  41);  39038 reads/s; late   17 us, 99 %    24, at most     69; lost (0, 0, 0)
+# 3b. gain_live.py by the clock (sdr_poll_us 100)
+5700 MHz, 40 MS/s, chain 0
+  20 changes, a call takes 0.40 ms (at most 0.41); old or new gain, not known which: 287 us (at most 339)
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 30.5 to 30.6 / 30.9 to 30.9; 4/3/16, 0: 47.3 to 47.3 / 47.0 to 47.4; 4/8/-5, 0: 25.6 to 25.7 / 25.7 to 26.1; 2/8/27, 0: 54.3 to 54.7 / 54.2 to 54.5; 3/2/8, 0: 38.2 to 38.3 / 38.1 to 38.3
+  outside what new starts gave by at most 0.4 dB; 5 us before `from` +0.1 dB (the card has not been told of the change then: others in the air, or this PC), each us after it (median): -0.2 -0.1 -0.1 -0.1 -0.3 +0.0 +0.1 +0.2 -0.2 -0.0 -0.1 +0.2 +0.0 +0.2 -0.2 -0.2 -0.0 +0.0 +0.1 -0.1; settled after 0 us
+  5 us windows from 5 to 20 us after a change, off by more than 1.5 dB: 0 of 60; anywhere else 0 % (packets in the air); lost: {'drops': 0, 'seq_gaps': 0, 'dev_gaps': 0, 'bad_len': 0}
+  5 us windows more than 1.5 dB off their piece, column 0, by time after a change: 5 to 20 us 0 %, 20 to 50 us 0 %, 50 to 100 us 0 %, 100 to 200 us 0 %, 200 to 400 us 0 %, 400 to 800 us 0 %, 800 to 1600 us 0 %, 1600 to 3200 us 0 %, 3200 to 6400 us 0 %
+5700 MHz, 40 MS/s, chain 1
+  20 changes, a call takes 0.40 ms (at most 0.49); old or new gain, not known which: 287 us (at most 339)
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 33.0 to 33.3 / 32.7 to 33.0; 4/3/16, 0: 52.8 to 53.2 / 52.8 to 53.0; 4/8/-5, 0: 27.8 to 28.2 / 27.7 to 28.0; 2/8/27, 0: 58.5 to 59.6 / 58.9 to 59.4; 3/2/8, 0: 45.1 to 45.3 / 45.1 to 45.2
+  outside what new starts gave by at most 0.3 dB; 5 us before `from` -0.0 dB (the card has not been told of the change then: others in the air, or this PC), each us after it (median): +0.1 +0.2 +0.2 +0.2 +0.1 -0.0 +0.1 +0.2 -0.1 -0.0 +0.1 +0.0 -0.1 -0.1 -0.1 +0.0 +0.0 +0.0 -0.1 +0.1; settled after 0 us
+  5 us windows from 5 to 20 us after a change, off by more than 1.5 dB: 0 of 60; anywhere else 0 % (packets in the air); lost: {'drops': 0, 'seq_gaps': 0, 'dev_gaps': 0, 'bad_len': 0}
+  5 us windows more than 1.5 dB off their piece, column 0, by time after a change: 5 to 20 us 0 %, 20 to 50 us 0 %, 50 to 100 us 0 %, 100 to 200 us 0 %, 200 to 400 us 0 %, 400 to 800 us 0 %, 800 to 1600 us 0 %, 1600 to 3200 us 0 %, 3200 to 6400 us 0 %
+5700 MHz, 40 MS/s, both chains
+  20 changes, a call takes 0.35 ms (at most 0.43); old or new gain, not known which: 288 us (at most 339)
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 30.7 to 30.8 / 30.7 to 30.8; 4/8/0, 1: 32.4 to 32.6 / 32.9 to 33.1; 4/3/16, 0: 31.0 to 31.3 / 31.0 to 31.2; 4/3/16, 1: 36.6 to 36.7 / 36.7 to 36.9; 4/8/-5, 0: 30.6 to 30.9 / 30.5 to 30.9; 4/8/-5, 1: 32.4 to 32.7 / 32.7 to 33.1; 2/8/27, 0: 27.2 to 27.4 / 27.3 to 27.6; 2/8/27, 1: 31.3 to 31.7 / 31.2 to 31.8; 3/2/8, 0: 30.2 to 30.3 / 30.0 to 30.2; 3/2/8, 1: 37.0 to 37.2 / 37.2 to 37.3
+  outside what new starts gave by at most 0.5 dB; 5 us before `from` +0.1 dB (the card has not been told of the change then: others in the air, or this PC), each us after it (median): -0.1 -0.1 +0.1 +0.1 +0.0 -0.0 -0.0 -0.1 -0.1 -0.0 +0.1 +0.0 +0.1 -0.0 +0.1 -0.1 +0.0 +0.0 +0.1 +0.0; settled after 0 us
+  5 us windows from 5 to 20 us after a change, off by more than 1.5 dB: 0 of 120; anywhere else 0 % (packets in the air); lost: {'drops': 0, 'seq_gaps': 0, 'dev_gaps': 0, 'bad_len': 0}
+  5 us windows more than 1.5 dB off their piece, column 0, by time after a change: 5 to 20 us 0 %, 20 to 50 us 0 %, 50 to 100 us 0 %, 100 to 200 us 0 %, 200 to 400 us 0 %, 400 to 800 us 0 %, 800 to 1600 us 0 %, 1600 to 3200 us 0 %, 3200 to 6400 us 0 %
+  5 us windows more than 1.5 dB off their piece, column 1, by time after a change: 5 to 20 us 0 %, 20 to 50 us 0 %, 50 to 100 us 0 %, 100 to 200 us 0 %, 200 to 400 us 0 %, 400 to 800 us 0 %, 800 to 1600 us 0 %, 1600 to 3200 us 0 %, 3200 to 6400 us 0 %
+5700 MHz, 80 MS/s, chain 0
+  20 changes, a call takes 0.32 ms (at most 0.44); old or new gain, not known which: 313 us (at most 339)
+  step, chain: after new starts / in the running stream, dB: 4/8/0, 0: 38.4 to 38.6 / 38.4 to 38.5; 4/3/16, 0: 52.7 to 52.8 / 52.6 to 52.8; 4/8/-5, 0: 33.3 to 33.7 / 33.3 to 33.5; 2/8/27, 0: 65.5 to 65.7 / 65.4 to 65.6; 3/2/8, 0: 44.7 to 45.0 / 44.8 to 45.0
+  outside what new starts gave by at most 0.2 dB; 5 us before `from` +0.0 dB (the card has not been told of the change then: others in the air, or this PC), each us after it (median): +0.0 +0.0 -0.0 -0.1 -0.1 -0.0 +0.0 -0.1 -0.0 +0.0 +0.0 +0.0 -0.1 -0.0 +0.0 -0.0 +0.0 -0.0 +0.0 +0.0; settled after 0 us
+  5 us windows from 5 to 20 us after a change, off by more than 1.5 dB: 0 of 60; anywhere else 0 % (packets in the air); lost: {'drops': 0, 'seq_gaps': 0, 'dev_gaps': 0, 'bad_len': 0}
+  5 us windows more than 1.5 dB off their piece, column 0, by time after a change: 5 to 20 us 0 %, 20 to 50 us 0 %, 50 to 100 us 0 %, 100 to 200 us 0 %, 200 to 400 us 0 %, 400 to 800 us 0 %, 800 to 1600 us 0 %, 1600 to 3200 us 0 %, 3200 to 6400 us 0 %
+all well
+# 3c. rx_load.py --around 60, then the driver unloaded and loaded again, and --around 4. (Its first try, in the loads of 3a and 3b, stopped at the first retune with "1.06 of the rate": the test had left out only the first MiB of what
+# piled up during the retune. It leaves out all of it now.)
+43 streams; START 43, STOP 43, gain, begins anew 43, gain, goes on 43, retune 43, same chain, begins anew 43, to 100 us 43, to 50 us 43, to 500 us 43, to interrupts 43; longest wait for samples 0.6 ms
+all went on
+3 streams; START 3, STOP 3, gain, begins anew 3, gain, goes on 3, retune 3, same chain, begins anew 3, to 100 us 3, to 50 us 3, to 500 us 3, to interrupts 3; longest wait for samples 0.9 ms
+all went on
