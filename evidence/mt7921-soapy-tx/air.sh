@@ -5,8 +5,6 @@ python3 -c "
 import mix7,numpy as np
 o=[]
 for s in range(3):
-    b=np.zeros(4100000//10*10//10*1,np.complex64)[:410000]
-    for k in range(80): x=mix7.make(0,k,0.); b[k*50000//10*1:][:len(x)] if 0 else None
     t=np.zeros(5000000,np.complex64)
     for k in range(80): x=mix7.make(0,k,0.); t[k*50000:k*50000+len(x)]=x
     o.append(t)

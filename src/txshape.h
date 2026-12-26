@@ -12,7 +12,7 @@ namespace wsdr {
 class TxShaper {
  public:
   // rate: of the samples given. top: the highest one the card may get; 0: keep RATE. level: at most 1
-  // exact: TOP itself if any ratio of numbers up to 200 leads there; else as without
+  // exact: up to TOP itself if a ratio of numbers up to 200 leads there; else as without. Never down: the filter is one for going up
   void configure(double rate, double top, double level, bool exact = false);
   double rate() const { return _rate; } // of the samples that come out
   bool converts() const { return _up != _down; }

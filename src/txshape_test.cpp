@@ -97,6 +97,8 @@ int main(int argc, char **argv) {
   }
   s.configure(16e6 / 3, 16e6 / 3, 1, true);
   check(!s.converts(), "exact: already there, left alone", s.rate());
+  s.configure(3.95e6, 3.2e6, 1, true);
+  check(!s.converts() && s.rate() == 3.95e6, "exact: never down", s.rate());
   s.configure(1234567, 16e6 / 3, 1, true);
   check(s.converts() && s.rate() <= 16e6 / 3 && s.rate() > 0.9 * 16e6 / 3, "exact: no such ratio, near it", s.rate());
   std::puts(bad ? "FAIL" : "all pass");

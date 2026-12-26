@@ -52,8 +52,8 @@
 //                too, and getDCOffset knows only what this program set. 0 leaves what mt-wifi-sdr's tools/tx_null.py has set, unless this program has set
 //                another value before.
 //   MT7921       as the MT7922, without 6 GHz; gain 0..47.8 dB. Transmits at 5745 MHz (module with SDR_TX_MT7921=1), 50 kS/s to 3.95 MS/s, or
-//                5.85 with sdr_tx_fast; gain "TX" up to what SDR_TX_MT7921_POWER allows. It's clean at exactly 3.2 or 5.333 MS/s only (16 / 3 MS/s
-//                with sdr_tx_fast): tx_convert=1 brings any common rate there. Its leftover carrier is strong: put the offset between two crystals
+//                5.85 with sdr_tx_fast; gain "TX" up to what SDR_TX_MT7921_POWER allows. Clean where a sample lasts a multiple of 8
+//                processor cycles (measured: 16/3, 8/3 and 4/3 MS/s): tx_convert=1 brings most rates up to exactly 16/3 with sdr_tx_fast, else 3.2 (not measured). Its leftover carrier is strong: put the offset between two crystals
 //                into setFrequency (+-100 kHz, both cards), not into the samples
 //   time         readStream gives the capture time of its first sample (SOAPY_SDR_HAS_TIME): the system clock, ns since the Unix epoch, as
 //                getHardwareTime. Estimated from the arrival of the banks (receiver.h, CaptureClock): late by the fastest delivery, steady
@@ -111,8 +111,8 @@ constexpr double kAnalogBw = 18.4e6; // measured -3 dB width of the LA tap (+-9.
 
 // The Receiver's banks, raw, from its stream thread to readStream: the sink only copies (receiver.h).
 // Single producer / single consumer over fixed 64 KiB slots; a slot is filled or read outside the lock.
-// A full ring drops the incoming bank and reports an overflow once to the reader. (A bank after banks the
-// stream dropped, BankMeta::gap, or after a fault is reported by readStream when the reader reaches it.)
+// A full ring drops the incoming bank; the next one that fits counts it in its BankMeta::gap. Banks missing before a bank (dropped here
+// or by the stream), or a fault, are reported by readStream as an overflow when the reader reaches them.
 class BankRing {
 public:
   static constexpr size_t kBytes = Stream8822b::kBankBytes;
@@ -123,14 +123,15 @@ public:
       _meta.assign(slots, {});
     }
     _head = _tail = _count = 0;
-    _ovf = _stop = false;
+    _lost = 0;
+    _stop = false;
   }
   void push(const uint8_t *bank, size_t bytes, const BankMeta &m) {
     size_t i;
     {
       std::lock_guard<std::mutex> l(_m);
       if (_count == _meta.size()) {
-        _ovf = true;
+        _lost++;
         return;
       }
       i = _head;
@@ -139,19 +140,16 @@ public:
     _meta[i] = m;
     {
       std::lock_guard<std::mutex> l(_m);
+      _meta[i].gap += std::exchange(_lost, 0);
       _head = (_head + 1) % _meta.size();
       _count++;
     }
     _cv.notify_one();
   }
-  // The oldest bank, valid until release(): 1, or 0 timeout, -1 overflow pending (cleared), -2 stopped.
+  // The oldest bank, valid until release(): 1, or 0 timeout, -2 stopped.
   int front(const uint8_t *&bank, const BankMeta *&m, long timeout_us) {
     std::unique_lock<std::mutex> l(_m);
-    _cv.wait_for(l, std::chrono::microseconds(std::max(0L, timeout_us)), [&] { return _count || _ovf || _stop; });
-    if (_ovf) {
-      _ovf = false;
-      return -1;
-    }
+    _cv.wait_for(l, std::chrono::microseconds(std::max(0L, timeout_us)), [&] { return _count || _stop; });
     if (!_count)
       return _stop ? -2 : 0;
     bank = &_buf[_tail * kBytes];
@@ -177,7 +175,8 @@ private:
   std::unique_ptr<uint8_t[]> _buf;
   std::vector<BankMeta> _meta;
   size_t _head = 0, _tail = 0, _count = 0;
-  bool _ovf = false, _stop = false;
+  uint32_t _lost = 0; // banks dropped since the last one that fitted
+  bool _stop = false;
 };
 
 struct WsdrStream {
@@ -274,7 +273,7 @@ public:
     if (const auto f = _rx.tx_frequencies(); !f.empty() && std::find(f.begin(), f.end(), Receiver::kTxHz) == f.end())
       _tx_hz = f.front();
     if (_caps.tx)
-      _tx_rate = std::min(5e6, _caps.tx_rate_max);
+      _tx_rate = std::min(5e6, _caps.tx_rate_exact ? _caps.tx_rate_best : _caps.tx_rate_max);
     SoapySDR::logf(SOAPY_SDR_INFO, "wsdr: %s on %s, sample rates up to %.1f MS/s", _caps.chip.c_str(), link(),
                    Receiver::rate_of(_caps.min_rate_sel) / 1e6);
   }
@@ -488,10 +487,6 @@ public:
         const uint8_t *bank;
         const BankMeta *m;
         const int r = _ring.front(bank, m, out ? 0 : timeoutUs);
-        if (r == -1) {
-          _ovf_next = true; // (reported now if nothing was read yet, else on the next call)
-          break;
-        }
         if (r == -2)
           return out ? static_cast<int>(out) : SOAPY_SDR_STREAM_ERROR;
         if (r == 0)
@@ -655,6 +650,8 @@ public:
   // ---- sample rate / bandwidth ----
   void setSampleRate(const int dir, const size_t, const double rate) override {
     if (dir != SOAPY_SDR_RX) {
+      if (!_caps.tx)
+        throw std::runtime_error("wsdr: RX only");
       if (!(rate >= Receiver::kTxMinRate && rate <= _caps.tx_rate_max))
         throw std::runtime_error("wsdr: transmits at 50 kS/s to " + std::to_string(_caps.tx_rate_max / 1e6).substr(0, 4) + " MS/s (more with the module's sdr_tx_fast)");
       _tx_rate = rate;
@@ -738,6 +735,8 @@ private:
     const double rate = _tx_rate, gain = _tx_gain;
     if (shaped) {
       _tx_shape.configure(rate, _tx_convert ? _caps.tx_rate_best : 0, std::pow(10, std::min(gain, 0.0) / 20), _caps.tx_rate_exact);
+      if (_tx_convert && _caps.tx_rate_exact && std::abs(_tx_shape.rate() - _caps.tx_rate_best) > 1)
+        SoapySDR::logf(SOAPY_SDR_WARNING, "wsdr: %.0f S/s can't be brought to exactly %.0f, where this card is clean: sent at %.0f", rate, _caps.tx_rate_best, _tx_shape.rate());
     }
     try {
       _rx.tx_start(shaped ? _tx_shape.rate() : rate, std::max(gain, 0.0), _tx_ahead, _tx_hz);

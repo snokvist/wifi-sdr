@@ -36,7 +36,7 @@ void TxShaper::configure(double rate, double top, double level, bool exact) {
   bool met = false;
   for (size_t down = 1; exact && top > 0 && !met && down <= 200; down++) {
     const double up = std::round(top * static_cast<double>(down) / rate);
-    if (up >= 1 && up <= 200 && std::abs(rate * up / static_cast<double>(down) - top) < 1e-7 * top) {
+    if (up >= static_cast<double>(down) && up <= 200 && std::abs(rate * up / static_cast<double>(down) - top) < 1e-7 * top) {
       _up = static_cast<size_t>(up);
       _down = down;
       met = true;

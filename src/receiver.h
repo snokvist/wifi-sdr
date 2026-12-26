@@ -88,7 +88,7 @@ struct RxCaps {
   double tx_gain_max = 0;   // its gain_db goes from 0 to this
   double tx_rate_max = 0;   // MT7922: 5.85 MS/s, or 7.53 with the module's sdr_tx_fast (SDR_TX_FAST=1 tools/sdr-up.sh): cleaner as well; MT7921: 3.95 or 5.85
   double tx_rate_best = 0;  // where the signal is cleanest, for a client that can convert: MT7922 the highest (5.5 or 7.53); MT7921 a period of a
-                            // multiple of 8 of its processor's cycles, exactly 3.2 or 5.333 MS/s (mt-wifi-sdr FINDINGS "The MT7921 transmits")
+                            // multiple of 8 of its processor's cycles: 16/3 MS/s (measured), or 3.2 (not measured) without sdr_tx_fast
   bool tx_rate_exact = false; // tx_rate_best counts only when met exactly
 };
 

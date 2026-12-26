@@ -111,7 +111,7 @@ mt-wifi-sdr's `tools/tx_null.py` has set, unless the program has set another val
 It needs an mt-wifi-sdr with `MT7921_SDR_TX_START`, whose kernel module allows only 2422, 2437, 2452, 5745, 5765, 5785, 5805 (the default) and 5825 MHz (older ones fewer), from the lowest power (the default) to 9.5 dB above it (measured at 5805 MHz, with full samples only to 6), and only when loaded with `SDR_TX=1 tools/sdr-up.sh`. For approved tests.
 
 The MT7921 transmits in the same way (`pid=0x7961`; mt-wifi-sdr 0244d67 or later, loaded with `SDR_TX=1 SDR_TX_MT7921=1`, for more than the lowest power `SDR_TX_MT7921_POWER=80`), here at 5745 MHz only, where it was tried: 50 kS/s to 3.95 MS/s, or 5.85 with
-`SDR_TX_FAST=1`. It is clean only at exactly 3.2 or 5.333 MS/s: use `tx_convert=1`, which brings any common rate there. Measured at the other end of a link: 20 dB SNR, as with mt-wifi-sdr's own tools (`evidence/mt7921-soapy-tx/`).
+`SDR_TX_FAST=1`. It is clean where a sample lasts a multiple of 8 of its processor's cycles (measured at 5.333, 2.667 and 1.333 MS/s): use `tx_convert=1`, which brings most rates up to exactly 5.333 MS/s, or to 3.2 without `SDR_TX_FAST=1` (that one isn't measured). Measured at the other end of a link: 20 dB SNR, as with mt-wifi-sdr's own tools (`evidence/mt7921-soapy-tx/`).
 Both cards take a frequency up to 100 kHz beside a channel: put the difference between two crystals there, not into the samples, or the leftover carrier lands on the signal.
 
 ## Front ends
@@ -119,7 +119,7 @@ Both cards take a frequency up to 100 kHz beside a channel: put the difference b
 - **SoapySDR module `wsdr`**: works with gqrx, SDR++ and GNU Radio, for every receiver above. It uses true
   5 GHz frequencies and outputs CS16 or CF32 at native LA rates with no resampling. It exposes two
   channels (paths A and B). Every read carries the capture time of its first sample (`SOAPY_SDR_HAS_TIME`; the system clock, ns since the Unix epoch), estimated from the
-  arrival of the samples: steady to about 20 us within a run (`tools/soapy_time.py`), late by the fastest delivery. No timed commands.
+  arrival of the samples: steady to about 20 us (`tools/soapy_time.py`) once a run has settled, which takes up to about 60 banks of 8192 samples if its first ones came late; late by the fastest delivery. No timed commands.
 - **`wsdr_tcp`**: an rtl_tcp server for the 8812BU on USB 2. It resamples to any client rate.
 - **In a browser** ([web/](web/README.md)): the Receiver as WebAssembly over WebUSB, with a test page that
   streams and shows a spectrum, in Chrome or Edge with nothing installed. 40 MS/s on USB 3 drops about 0.04 % of the
