@@ -1,0 +1,405 @@
+MT7922 TX, 2026-12-18. Owner OK: radiated, 5805 MHz only, chain 0, tone power field 0, bursts 4 s (script cap 8 s),
+every register read first and written back. Receivers: two RTL8812BUs at 5800 MHz, 20 MS/s, receive only
+(bus 1 port 1 gapped, bus 8 port 1). Card ~cm from both. Times from tone-on.
+
+1. First burst, DC 64,64, 8812BU gain 30 (tx1.json): a carrier at 5805 MHz, +57..+66 dB over the background on
+   both receivers, -7.8 / -6.5 dBFS (near full scale). All 17 registers read back restored.
+2. The line seen after the burst: the MT7922's own receive LO. With no tone writes (--dry-run) a line near 5805
+   stays before/during/after (-26 / -39 dBFS); line5805.py: synth parked unchanged -36.4 dBFS, parked at
+   2437 MHz -67.4 (gone, floor -68), parked at 5805 -41.7. Not a stuck transmitter.
+3. DC ladder 0/32/64/128 at gain 10 (tx-dc*.json): still clipping (-3 dBFS), and the fixed +-10 kHz trace
+   window lost the carrier after 0.25-1 s; the "lines only during the burst" spread 5803.96-5805.05 MHz.
+   These traces are superseded by 4.
+4. Gain 0, strongest-line tracker (tx-g0-*.json), DC 0,0 (bus 1 / bus 8, kHz from 5805 and dBFS per 0.25 s):
+     -0.25  -5/-47 (RX LO)     +59/-63
+     +0.00  -5/-5.5            +59/-8.4
+     +0.25  -427/-15.2         -288/-15.6
+     +1.00  -940/-13.6         -869/-16.4
+     +2.00  -1230/-13.5        -1152/-16.5
+     +3.75  -1450/-13.6        -1379/-17.1
+     +4.25  -654/-58 (RX LO)   -667/-71     after tone-off: the RX LO comes back low and recovers
+     +4.75  -291/-55           -242/-69
+   DC 64,64: the same level (-13.x / -16.x) and the same drift, to -1750 kHz at 3.75 s.
+   => no collapse: the level holds; the synthesizer drifts down 0.3-0.7 MHz in 0.25 s, 1.4-1.75 MHz by 4 s,
+      slowing like a heating curve, and the RX LO after the burst is displaced the same way.
+   => the DC word at 64 (and 0) makes no visible difference: the carrier is mostly the TX LO leak (no TX LO
+      calibration has run in SDR mode).
+5. Synthesizer during the tone (tx-synthpoll*.json; mt_tone.py --poll 0.25 [--reload]): port 1 0xdac, 0xd7c and
+   0xc68 never change (0741999a, 50200000, 0741999a; 0xdac mirrors the word, not a measurement). Re-loading
+   the 5805 word (0xc68 LOAD) every 0.25 s: the same drift (-1606 / -1538 kHz at 4 s).
+6. A-die in SDR mode at 5805 (adie-sdr-5805.txt) against the stock RX capture
+   (evidence/2026-12-17-5ghz/adie-scan.tar.xz, 5805.a/.b): the capture's port numbers are swapped against
+   our bridge's (capture port 0 = our port 1). 117 stable registers differ: gain/AGC 0x250-0x268, filter width
+   0x160, and blocks that look like calibration results (0x56c-0x62c, 0xbb0-0xbf8, 0xd60-0xddc, 0xfcc-0xfd4).
+   The synthesizer block (port 1 0xc00-0xcb8) matches except the word's last bit (rounding).
+
+Session 2 (same day):
+7. Vendor single tone, stock mode (readback build + driver/mt76-test-ctrl.patch, sdr=0, monitor at 5805 HT20;
+   vendor_tone.py, TEST_CTRL action 1 func 1 value 15, power 0, antenna 0): bursts of 1, 2, 1 s with both 8812BUs
+   at gain 0: no new line within +-10 MHz (5805 bin -97 / -90 dBFS on/off alike). PHY during the tone (0.2 s in):
+   fc00 c0830000, fc08 0c000c00, fc0c 00000120, c000 00274027, c508 80008000, d008 1dd0, 83080004/08 00ffffff,
+   d4d0 131f1f01, d4d8 101f1f00; before it (test mode): c000 802741a0, d008 1d00, 83080004/08 3800. Queries in
+   test mode: chnl_freq 0, power 0, antenna 0, temp 0x003a0048 then 0x00380047. fw_debug 1: no log lines.
+   mcu_rr reads take ~5.6 ms per register (784 in 4.4 s).
+8. vco_step.py (fresh SDR bring-up, tuned to 5805, receive only): no line at 5805 at all; the strongest within
+   +-5 MHz is the 8812BU's own DC (-4.95 MHz, -53 dBFS) at every band-code step. The test needs a line to watch,
+   so it is inconclusive; what it shows is that a fresh SDR mode doesn't radiate at 5805. (The 30 s u64
+   recording filled /tmp; record under the home disk.)
+9. Persistence (tx-persist.json): a 1 s mt_tone.py burst at DC 64, registers restored, then 15 s watched: a
+   steady carrier at 5805 (-47 dBFS bus 1, -62.5 bus 8, gain 0; nothing before the burst). sdr-down ended it
+   (line5805.py after: -67.1 dBFS = floor at gain 30).
+10. State after tone vs clean (state-*.txt, both at 5805 in SDR mode, A-die both ports + PHY ranges): 111 differ;
+   see FINDINGS "Correction".
+
+Session 3 (same day, owner: "continue with 1-2 autonomously"):
+11. leak_bisect.py (A-die groups, leak-bisect-adie.json; then 20 whole PHY pages + A-die, leak-bisect-pages.json):
+    after a 1 s tone 53 / 74 registers differ; writing every one back leaves the carrier at -60 / -63 dBFS; 39 / 56
+    of them read changed again at the end (live TX status).
+12. leak_actions.py (leak_actions.json), 1.5 s each after a 1 s tone: vendor-stop values -62.9, our values again
+    -62.7, fc00 on/off + fc20 pulse -63.1, RST_CTRL 0x83080014 = 0x38048 then 0: -78.9 (= -78.6 before the tone),
+    0x83090014 the same: -79.8, START/STOP -78.7.
+13. mt_tone.py now pulses RST_CTRL in its stop. s3-v1 (2 s, 8 s watched after): 5805 back at the floor at once;
+    rx_sanity.py before/after: rms 170/167 -> 227/223, 0% zero words. s3-v2 (6 s): -39..-44 / +24..+20 kHz, -3.6..-4.1 dBFS.
+    s3-heat1..3 (three 6 s back to back): the same. s3-dc0/16/32/64 (I=Q): -4.0..-4.3 dBFS alike.
+14. s3-dac1: DC 256 rotated 0/90/180/270 deg every 0.5 s: bus 8 -4.7 / -6.6 / -9.1 / -7.0 dBFS, twice; fit: a fixed
+    term of ~(+1024, +68) DC units. s3-null1: (0,0) -6, (-1024,-68) -22..-29, (-960,-68) -26.6, (-1088,-68) -27,
+    (-1024,0) -37.4 -> -53.1, (-1024,-136) -23.6 dBFS (bus 8; bus 1 down to -42.3).
+15. Vendor tone, stock mode, monitor 5805: power 0 with TX path 1 and 3, power 4 / 8 / 0x10: nothing (s3-v-p*).
+    With CHNL_FREQ 5805000 first (reads back 0): s3-v-freq (2 s) and s3-v-freq6 (6 s): carrier from ~0.5 s,
+    -39..-44 / +24..+20 kHz, bus 1 -3.9..-4.5, bus 8 -4.4..-5.3 dBFS; after STOPTEST at the floor. bus 8 also showed a
+    line at 5794.71 MHz (+37 dB) in the 2 s run only.
+16. Stock driver back; 5805 quiet (line5805.py -65.8 dBFS = floor at gain 30); wlp2s0 and hci0 up.
+
+Session 4 (owner: go ahead with the on-chip DAC loop):
+17. Program command 3 (firmware/sdr_fw.S `dac`, 2560 code bytes), debugfs `dac` (driver/sdr_stream.c). ILM data read
+    check first (debugfs phy 0x91b800/804/9fc): 7ff57fff 7fa67fd8 7ff57fd8 = the table.
+18. mt_tone.py --dc -1024,0 --dac "STEP 512 -1024 0 PERIOD 100000000", 5805 MHz, receivers at gain 0, XO bus1 -41 / bus8 +22 kHz:
+    s4-dac-d1: period 1024 (250 kS/s), step 0.4 turn (+100 kHz), 3 s: 750016 samples / 3000062 us, end deadline.
+      bus1 +100 -14.3, -100 -47.7, 0 -47.4 dBFS; bus8 -18.2, -51.9, -62.1; ZOH copies at -150 / +350 kHz.
+      Line drifts +63 -> +59 kHz over 3 s on bus1 (the usual ~4 kHz creep).
+    s4-dac-d2: free-running, step 1/16: 5829248 / 2000010 us = 2.9146 MS/s, line at +182 kHz, +-45.5 kHz spurs ~21 dB down.
+    s4-dac-d3: period 128 (2 MS/s asked): 1.6126 MS/s reached (the loop can't pace faster), line at +201.6 kHz.
+    s4-dac-d4: period 256 (1 MS/s), step 1/4 (+250 kHz), 4 s: 4000064 / 4000065 us. bus1 +250 -13.1, -250 -44.3, 0 -46.7,
+      -750 -22.2, +1250 -27.2, +-15.6 kHz -54.7 / -53.4 dBFS; bus8 -15.9, -47.6, -58.5, -26.1, -31.5, -55.5 / -50.8.
+19. rx_sanity.py after: rms 228/224, 0% zero words; sdr_check.py PASS (40/80 MS/s no drops, 160 gapped, retune, gain).
+    sdr-down: 5805 quiet (-67.9 dBFS at gain 30), wlp2s0 and hci0 up.
+
+Session 5 (owner: go ahead with host-fed samples and faster pacing, Opus agents for angles):
+20. SYSRAM map (receive only, BAR0 reads): 0x400000-0x407fff RAM (first 2 KiB structured, then high-entropy leftovers),
+    0x408000-0x40ffff reads 0 and ignores writes (host and MCU). Pattern in 0x403c00-0x407bff (sysram_fill.py) unchanged
+    after rx_sanity, 20 ops, 30 s idle and sdr_check.py; MCU reads 5a5a0000 f89179b1 33bd964f = the pattern.
+21. PLAY (command 4) with mt_tone.py --play, null (-1024, 0), amp 512:
+    s5-play-p1 ssb +100 kHz 1 MS/s 3 s: 3000000 in 3000000 us, end count. bus1 -19.8 / image -52.6 / carrier -50.6;
+      bus8 -21.5 / -54.6 / -55.2 dBFS.
+    s5-play-p2 fm 200k/20k/48.1k: bus1 J0 -60.9, J1 -25.1/-25.4, J2 -26.2/-26.7, J3 -32.8/-33.5; bus8 -62.9, -28.2/-27.9,
+      -30.6/-30.1, -36.3/-37.7 dBFS.
+    s5-play-p3 the same 7 s: 7000000 in 7000000 us, end count. s5-play-p4 ssb +300k at 1.5 MS/s 3 s: 4500000 in 3005861 us.
+22. Opus review applied: play loop stores first after the wait, check + next load in the slack; >16 us late resyncs the
+    deadline (counted, 0 in every run since); period capped at 1 ms; host timeout sets the stop word.
+23. iq_sweep.py (bus 8): s5-iq1 coarse alpha/beta: best alpha -0.04 (-46.5 dBc image); s5-iq2 fine: alpha -0.04 beta +0.01
+    image -53.0..-54.2 dBc, null steps of 4-8 counts worse; s5-iq3: null (-1024, -2) carrier -49.1 dBc.
+24. s5-play-p5 corrected ssb +100k 1 MS/s 3 s: bus1 image -55.7 dBc, carrier -31 dBc (bus-1 artefact?), +-15.6 kHz -42/-47;
+    bus8 image -53.3, carrier -47.2, +-15.6 kHz -35/-29 dBc; ZOH copies -900/+1100 kHz -20/-22 dBc.
+25. rx_sanity after: 0% zero words; sdr-down, 5805 quiet (-67.2 dBFS), wlp2s0 and hci0 up.
+
+Session 6 (owner: follow-up tests for the open items, reviewers from several angles):
+26. Two Opus reviewers (read-only): measurement artefacts, firmware timing. The measurement one showed the ±3-bin Hann
+    max search around an assumed crystal offset reads the line's leakage (simulated); fine_psd.py does it properly.
+27. s6-f0 (corrected SSB +100k, play), s6-f1 (plain carrier, dc 0,0), s6-f2 (dac NCO +100k): bus 8 aligned 65536-pt
+    shapes identical within ~1 dB (±2 kHz -34, ±10 -50, ±16 -49, ±28 -53, ±39 -55 dBc; lines ±1.83 kHz -34 dBc).
+    bus 1 (8192-pt): smooth, -55..-60 dBc (carrier) / -50..-57 (play) at 15-50 kHz, about -61 dBFS absolute both.
+28. s6-f3 amp 512/256/128 (1 s each): carrier bus 8 -60.8/-60.2/-60.3, bus 1 -46.3/-46.1/-46.0 dBFS; tone -13.4/-19.6/
+    -25.6 (bus 8), -10.1/-15.9/-21.9 (bus 1).
+29. s6-n-both / s6-n-c0 null grids (steps files): bus 8 null (-1024, ~-2) at -60.5 dBFS, bus 1 null (-1024, ~-10);
+    with and without the chain-1 writes every point within 0.5 dB.
+30. s6-f4 tones +50/+100/+200/+400 kHz: ±15.625 kHz -49.2/-48.9/-48.9/-46.9 dBc; controls ±12 -55/-56/-54/-54, ±19
+    -51/-51/-52/-51 dBc. No timing spur above the skirt.
+31. Not run: the cycle-counter probe (mfsr $CPU_VER/$PSW/$MSC_CFG, then $PFMC0 only if MSC_CFG bit 2): a trap would hang
+    the program; needs the owner's OK first (CLAUDE.md: tell the owner before risking a reboot).
+
+Session 7 (owner: probe approved, drive autonomously):
+32. PROBE (command 5, debugfs probe) stage 0: CPU_VER 1a400017, PSW 00000009 (POM superuser, GIE interrupts on),
+    MSC_CFG 59294465 (bit 2 PFM present). Stage 1, three runs: 00c35006 00c34ff2 00c35008 cycles per 100000 us
+    = 128.000 MHz core clock, ~1 ppm against TIMER. PFM_CTL reads back 1. No trap.
+33. cplay (PLAY on $PFMC0, header 'PLYC'), tone OFF (play_dry.py, no RF), 2 s each:
+    first version (check in one sample): 1 / 1.5 / 2 / 2.5 MS/s late16 2 / 1.56% / 3.98% / 16.98%, worst ~0.73 us;
+    3 MS/s can't keep up (2.67 max). Housekeeping spread over 4 samples + 2-instruction fast path:
+    1 MS/s 2 of 2M (2 of 7M in 7 s: start only, no interrupts seen), 1.5 MS/s 5, 2 MS/s 11 (worst 1.07 us),
+    2.5 MS/s 23% late (count exact), 2.56 MS/s 35%.
+34. RF, corrected SSB +100 kHz 3 s, bus 8 65536-pt (fine_psd TOP=10):
+    s7-g1 timer 1.5 MS/s (really 1.4971): lines at wanted +-500 kHz -27.5/-27.7 dBc, +-5.8 kHz -28.5/-28.9,
+      +-rate/64 -40/-39 dBc.
+    s7-g2 cycles 1.5 MS/s: nothing above the bus-8 skirt; +-rate/64 -61.5; image -58, carrier -52; ZOH -1400/+1600
+      -22.9/-24.2 dBc (sinc -24.0). 5 late.
+    s7-g3 cycles 2 MS/s: clean; +-31.25 kHz -54; image -57, carrier -54; ZOH -1900/+2100 -25.6/-26.8 (sinc -26.5).
+      433 late of 6M, worst 0.98 us.
+35. +-1.83 kHz lines: plain carrier 3 s, bus 1 continuous at 2.5 MS/s (rate_sel 5; asked 5804.6 MHz, synth landed
+    on 5805.0: the carrier at -40 kHz baseband), 65536-pt 38 Hz bins: no lines; skirt -43 dBc at 1 kHz, -49 at
+    2, -54 at 3. bus 8 at the same time: +-1.83 kHz lines -34.8 dBc. They are bus 8's receiver.
+36. After: rx_sanity 0% zero words, sdr_check PASS, sdr-down (317 rf, 59 mcu restored), 5805 quiet, Wi-Fi/BT up.
+37. Opus review of the cycle-pacing diff: no correctness bugs (ring handshake, q8 wrap, thresholds checked); four
+    minor ones fixed: sample 0 not counted in late stats, elapsed always from TIMER (DVARS +36, set by both
+    commands), so the no-PFM exit and a dac after PLYC report it right; dac clears MB_DAC+56 itself.
+    Tone off after the fixes: probe 00c34ff2; cycles 1 / 1.5 / 2 MS/s late16 1 / 4 / 259, worst 281 / 646 / 1023 ns;
+    elapsed 2000001 us for 2 M samples at 1 MS/s; dac after PLYC 1000000 in 1000000 us; sdr_check PASS.
+
+Session 8 (owner: try the open ideas, target 5-10 MS/s; no RF this round, all tone off):
+38. BENCH (command 6, cycles at 128 MHz, 65536 accesses): data RAM load/store 1.1; SYSRAM store 3.1, load 15.1
+    (load-multiple no faster); DC word store 21.6 (with or without dsb), load 32.2; TIMER read 16.2. DC store
+    + 8 or 20 ALU, + 5 data RAM loads, + mfsr, + 2 jumps: still 21.6 (overlap); DC store + SYSRAM load 40.1.
+    Same 21.6 after receiving at 40/80/160 MS/s. So DC-word stores cap at 5.9 MS/s; 10 MS/s is out of reach
+    this way. Any second store (data RAM too) waits for the DC store (seen in the PLAY trace).
+39. The 4096-byte program cap was only build_fw.py's: the vendor loads 334 KB at 0x91b000 (WIFI_RAM_CODE region 0;
+    region 1 0x02015c00 287 KB data RAM). Program now 7616 bytes, loads fine.
+40. Interpolating PLAY ('PLI' + s, N = 2^s <= 8, cycle-paced; I/Q in two 16-bit lanes of one register): tone off,
+    x8: 4.0 and 4.5 MS/s exact, no resyncs; ceiling 4.63 MS/s (store-bound 21.7 cycles per output plus ~48 per
+    ring word). x4 ceiling 3.80, x2 2.80. Trace (lateness per output, first 4096) at 1 MS/s: all within 4 cycles.
+    Signal bandwidth is still the ring-word rate (x8 at 4.5 MS/s = 562 kS/s); interpolation only moves the copies.
+41. Opus web research: no TX I/Q playback in any public MediaTek source (mt_wifi icap.h, gen4 rftest.h, mt76,
+    mt7921-re "No TX playback path exists", w1700k). Opus firmware RE: MT7922 firmware is encrypted; the MT7961
+    one isn't: TxTone FREQ 1-4 / 5-8 set fc00 [12:8] to +1/+2/+4/+8 / -1..-8 (coarse NCO bins), newer patch
+    pulses fc0c bit 0; fc30..fcb4 is a gain table; ICAP control lives in ROM (unread).
+42. MCU DMA0 read-only: RX1 ring armed by the ROM (0x02109600, 16). PDA at 0x54000800: address 0x0091b000, length
+    = our image, status 0x54000808 0x25 when done (0x28/0x2a while writing).
+43. Host -> data RAM by the PDA works: host writes 0x54000800/804, then mt76_mcu_send_firmware(FW_SCATTER):
+    4 KB at 0x02044000 and 16 KB at 0x02048000 / 0x02050000 / 0x02058000 arrived exact (COPY command readback),
+    program alive. 16 KB queued in 32-51 us.
+44. Re-arming every 4 KB without waiting for 0x25: PDA error (0x808 = 0x0c), FWDL ring full (-ENOMEM after 473 us),
+    then the ROM wrote 0xdead0003 (WF bus death). sdr-down: 26 MCU undo entries failed, stock probe "driver own
+    failed", Bluetooth gone from USB; a PCI bus reset didn't help. Cold boot needed. pda now waits for 0x25.
+
+Session 9 (after the cold boot; nothing was radiated except two ~0.2 s bare null words at 5805 in item 50):
+45. The guard committed in c572329 was wrong: right after a send the status still reads the previous 0x25. Correct:
+    FWDL ring consumed (DMA index = CPU index), then status 0x25. Single transfers: status [31:8] counts the bytes left.
+46. pda_ramp.py with that wait: 1232 laps of 64 KB, ~11000 re-arms, 0 wrong words, 122-157 MB/s.
+47. DPLAY (command 8, header 'PLYD'), 96 KB ring in data RAM, random words, tone off, sum of all words checked:
+    first version (8 KB transfers, 256-sample blocks) 5 MS/s for 7 s: 35000000 words, sum OK, but 36% late, worst 23.7 us.
+48. bench_dma.py: while the PDA writes, a DC store takes ~34 cycles instead of 21.6 (data RAM load 1.13 -> 1.32; ILM as
+    target no better). mrrs_sweep.py: PCIe read request 512/256/128 B makes no difference (restored).
+49. One PDA arm per 8 KB, sent as 256-byte messages spaced to 1.25 x the play rate, blocks of 4096 samples, 0.5 s each:
+    2 / 3 / 4 / 5 / 5.3 MS/s: 0 / 0.024 / 0.049 / 0.098 / 0.106 % later than 125 ns, worst 86 / 281 / 336 / 391 / 398 ns,
+    sums OK. Loop mode ('PLYL', one ring repeated, no transfers): the same, to 5.9 MS/s (0.149 %, worst 422 ns).
+50. First RF attempt at 5 MS/s (tone, QPSK): no samples played. mt_tone.py tunes with a short receive stream, and the
+    program's stream code clears RX enable (bit 2) of MCU DMA0 GLO_CFG 0x54000208 for good, so the PDA got nothing: ring
+    82/85. The "5.8998 MS/s" mt_tone.py printed was the previous run's stored result.
+51. sdr-down with those 3 messages pending: undo fine (0 failed), Bluetooth back, but the stock driver's commands are never
+    consumed (WM ring 2/0, "Failed to get patch semaphore"). PCI bus reset, and WFDMA held in reset across a WFSYS
+    reset: both ran, neither helped. Cold boot needed.
+52. Written, builds, NOT yet run: RX enable switched on before PDA use, PDA blocked after a failure, results zeroed per
+    run, pending messages drained at unload, sdr-down.sh fails when Wi-Fi doesn't return. qpsk.py's demodulator is checked on
+    simulated captures only (15/25 dB: EVM 18.1/5.8 %, expected 17.8/5.6).
+
+Session 10 (after the second cold boot; 5805 MHz, power 0, bursts of 1-3 s):
+53. The item 52 fixes ran: a receive stream before every run, then DPLAY at 2 / 5 / 5.3 MS/s and 3 s at 5 MS/s, sums OK;
+    sdr-down clean (rc 0) five times. The unload drain and the block after a PDA failure have still not been needed.
+54. First bursts at 5 MS/s on air, 256-byte messages: 15000000 of 15000000 samples, but tone sidebands ~98 kHz apart
+    (one per message): the output runs 0.2-0.35 us late during each message (tone_time.py, both receivers). The program's
+    own "late" count can't see it: it times when a store is issued, not when it arrives.
+55. air_sweep.py / air_eval.py, 1 MHz tone, bus 8, delay rms / largest spur 20-900 kHz away. No transfers (loop): 5 MS/s
+    11 ns / -30 dBc, 5.8 MS/s 21 ns / -27. Stream, 256-byte messages: 5 / 4 / 3.5 MS/s 100 / 56 / 45 ns, -15 / -23 / -26;
+    128-byte: 16 / 10 / 11 ns, -35 / -38 / -39. 64-byte: underrun after 54 ms at 4 MS/s (tone off). Default now 128 bytes.
+56. QPSK, 2 samples per symbol, bus 8 (bus 1 had no contiguous stretch), median EVM, wrong symbols: loop 5 MS/s 5.2 %,
+    176 of 204480; loop 5.8: 11.5 %, 713 of 237240. Stream with 128-byte messages: 3.5 MS/s 8.6 %, 0 of 143040; 4: 10.3 %,
+    13 of 163520; 5: 12.3 %, 154 of 204480. 256-byte at 5: 37.5 %, 12063 of 204480.
+57. qpsk.py first assumed exactly 5 MS/s; the period is rounded to 1/256 cycle (4.99969, -61 ppm), which alone gave ~92 % EVM.
+58. All wrong symbols of the loop and 128-byte runs lie within 16 symbols of a 4096-sample block start (even spread: ~1 %):
+    the program's boundary work (two SYSRAM accesses, ~0.4 us).
+59. Block work spread over 8 samples (dp_sample). dplay_edge.py, tone off: 22 sample counts from 1 to 100003, time limit, underrun
+    and a run after it, all sums OK. It also found that a 4-byte PDA transfer never completes (status 0x67); the driver
+    blocked the PDA and sdr-down was clean, twice. The last transfer is now padded to 128 bytes.
+60. On air after that (2 s each, bus 8, s10/sweep3.txt), wrong symbols: stream 4 MS/s 0 of 163520, 5: 0 of 204480, 5.3: 32 of
+    216760; loop 5: 2 of 204480, 5.8: 393 of 237240. Median EVM 9.8 / 11.2 / 12.5 / 9.5 / 12.0 %. EVM varies within a burst
+    (3.5-17 % in the loop run) and between runs (loop at 5: 5.2 % before, 9.5 % now); cause not known.
+
+Session 11, EVM (files s11/; loop = repeated from data RAM, stream = from the PC; 5805 MHz, power 0, seven 2 s bursts):
+61. Suspect 1, the demodulator (no phase tracking while training): real in simulation (25 dB: 5.8 % true, 6.6-29 % with drift),
+    but not the cause: with phase tracking the recordings give the same EVM.
+62. amp_time.py: the received tone switches between two levels at 50.0 Hz on both receivers (correlation 0.96), high/low 1.16 on
+    bus 8 and 1.07 on bus 1. mains.py: the same ratio at +1 and -4 MHz and no clear phase step, so a gain change, not a reflection.
+63. mains2.py: bank by bank the receiver's noise rises as the level drops (correlation -0.91 / -0.82; +15.5 / +9.7 dB). The noise
+    also switches with the transmitter off. mains_rx.py, receive only, MT7922 on the stock driver: 50.00 Hz at 5200, 5500 and
+    5800 MHz on both receivers (10/90 % levels 4-13 dB apart). Source not identified.
+64. evm.py, level tracked over 64 symbols, median EVM bus 8 / bus 1: loop 5 MS/s 4.6, 4.4 / 5.6, 5.2 %; stream 5: 8.4, 8.9 / 9.1,
+    8.9 %; loop 4: 4.6 / 4.2 %; stream 4: 6.1 / 6.4 %. Before tracking bus 8 gave 9.1-11.9 %. Receiver noise: 0.2-0.3 %.
+65. Streamed at 5 MS/s the worst 5 % of symbols hold 55 % of the error (loop 26-36 %, noise alone 20 %): short bursts of error.
+    The first 64 symbols of a 2048-symbol block: 10-11 % at 5 MS/s, 5-6 % at 4.
+
+Session 12, small messages, video (files s12/; nine 2 s bursts at 5805 MHz, power 0):
+66. The driver writes its own FWDL descriptors into one coherent buffer (one register write per message). Tone off: 128, 64 and
+    32-byte messages at 4, 5 and 5.3 MS/s, 64-byte for 3 s, all sums OK; 64-byte ones used to underrun.
+67. QPSK at 5 MS/s, two bursts each, level-tracked EVM bus 8 / bus 1: 128 B 8.3, 8.4 / 9.0, 9.0 %; 64 B 9.0, 9.2 / 9.5, 9.5 %;
+    32 B 6.3, 6.7 / 6.7, 6.7 %; repeated from data RAM (one burst) 4.4 / 5.2 %.
+68. Correction to 60: 12-33 of ~204000 symbols are wrong in every burst (evm.py; qpsk.py's demodulator: 12-20 on bus 8), all but one
+    within 16 symbols of a block start, the repeated waveform included. The 0 of 204480 in 60 was one run.
+69. B/W NTSC as FM (vid.py: 2 MHz sync to white, 2 MHz video), streamed, decoded with fpvDROID's decoder: lock 96.5 % with the
+    sync tip on the carrier, 95.4 % with 30 IRE on it; the second picture is much cleaner. Simulated: 97 % for six settings.
+70. DPLAY without its SYSRAM load (bit 14 of a ring word = parity of its lap): the first version put the tag in mailbox +72, which
+    dac_end takes as an address to copy from. Load from 0x4000, program hung, tone off. The stock driver then says "driver own
+    failed"; rebind, PCI bus reset and a WFSYS reset didn't help. Fixed (+44) and built; tools/fw_emu.py passes 27 cases and
+    catches the broken version. Not run on the card.
+
+Session 13, after the cold boot (files s12/watch-*, rearm-*, cutoffs, videos; 5805 MHz, power 0):
+71. DPLAY with lap tags, tone off: no sample 16+ cycles late at 4 MS/s, 0.002 % at 5 (was 0.067 %); dplay_edge.py 27 cases ok.
+72. On air, wrong symbols bus 8 / bus 1: stream 5 MS/s 0/0 and 0/1, loop 5: 0/1 and 0/0, stream 4: 0/0, 5.3: 0/0 (ran dry after
+    0.45 s), loop 5.8: 20/22. EVM stream 5: 5.0 / 5.9-6.0 %, loop 5: 3.2 / 4.4 %. A third stream burst at 5 was silent.
+73. Silent or cut: 3 of 49 bursts, all register values as in good ones; cut 3.3 ms, 0.4 ms and 282 ms after the carrier came on.
+74. mt_tone.py --revive / --watch (the carrier watched live): see FINDINGS. Vendor d4d0/d4d8 values: 8 drops in 20 bursts, ours 17
+    in 21, in clusters, so no clear difference. No 50 Hz noise at the time, and drops all the same.
+75. Re-arming in DPLAY: three 7 s bursts each with and without; 31-43 and 0 wrong of 204480 (one without was silent throughout).
+    60 starts of 0.3 s: one was off before playing, with re-arming, and came back after 9.8 ms.
+76. Four 7 s videos (zero on the carrier / span: 5: -40 IRE / 2.0 MHz, 6: -40 / 2.4, 7: -15 / 2.0, 8: 30 / 2.0): lock 95.6-96.6 %;
+    8 ran dry after 3.5 s. mt_tone.py's full restart when TX is off before playing has not been needed yet, so it is untested.
+
+Session 14, the feeder (files s13/; tone off throughout, nothing transmitted):
+77. The driver now records how low the ring got and the longest time in each step of feeding (debugfs dplay_stat). Ten 7 s runs at
+    5 MS/s on an idle PC: never under 16381 of 24576 words (3.3 ms of samples left). Eight more with both 8812BUs recording
+    (~320 MB/s to disk, feeder_load.sh): the same. Longest stall 0.83 ms, in "queue", the thread preempted once. None ran dry, so
+    the cause of the three dry runs of item 72 / 76 is not shown; preemption is the only stall seen. The receivers' stream threads
+    run at SCHED_FIFO 10.
+78. Run 1 of the same at real-time priority (chrt -f 10) never got to playing: the short receive stream dplay_dry.py made first did
+    not stop, and every WF register read 0xdead0003 (bus dead; the host's side and the link fine, no download messages pending).
+    276 stream starts this boot and about 5900 in the three before it, no other like it. Cause unknown; whether the priority
+    matters is unknown too (one run). sdr-down: 26 MCU undo entries failed; stock driver "Failed to start patch"; a PCI bus reset
+    and a second load didn't help. Cold boot.
+79. Changed, NOT yet run on the card: mt_tone.py tunes with the TUNE call instead of a receive stream, and feeds at SCHED_FIFO 60
+    (--no-rt: not); dplay_dry.py makes the stream only with STREAM=1. Videos 9-12 (zero at -40, -15, 5, 30 IRE, span 2.0 MHz):
+    simulated at 20 dB, all lock 97.4 %.
+
+Session 15, after the cold boot (files s13/; 5805 MHz, power 0, seven-second videos at 5 MS/s):
+80. Tuning with TUNE works. Feeding at SCHED_FIFO 60, tone off: 2 of 2 runs, never under 18429 words.
+81. Videos 9-12, twice each, all on air for 7 s, none dry. In both runs of video 10 the feeder's sleep woke late (2.3 and 1.0 ms; ring
+    down to 6141 words = 1.2 ms). Both had the feeder on CPU 4, which serves the USB 3 8812BU's interrupts; the other six on CPUs 2, 8.
+82. Tone off, only the USB 3 8812BU recording (the other was unplugged; first noted wrongly as both), FIFO 60, feeder pinned (feeder_load.sh CPU=busy|quiet, quiet_cpu.py; order busy, quiet, quiet,
+    busy, 4 runs each): CPU 4: 2 of 8 ran dry, sleep up to 1.5, 1.6, 3.9 and 30.6 ms late. Quiet CPU (7, then 6): 0 of 8, never under
+    18429 words, sleep at most 0.12 ms. mt_tone.py now pins itself with quiet_cpu.py; that line has not run with the tone on yet.
+83. HDZero goggles, their own recording (goggles_eval.py, goggles-eval.txt, goggles-9-12.png), both passes alike:
+      9 (-40 IRE on the carrier)  held 100 / 95 % of frames, grey steady (0.2-0.3 levels frame to frame)
+     10 (-15)                     held 96 / 98 %, steady, a little less noise and more contrast than 9
+     11 (5)                       stays locked, but the brightness jumps (53 levels frame to frame) and the picture bends slightly
+     12 (30)                      rolls and tears, never held
+    The misses of 9 and 10 are at their starts. Older recordings on the same card: 1 (-40 / 2.0 MHz) and 2 (-40 / 1.5) locked, 4
+    (30 / 2.0) rolled; 3 and 5-8 were not recorded. Our receiver ranks them the other way round (12 cleanest, receiver-9-12.png).
+84. The goggles put the whole picture 12 of 960 columns (~0.7 us) sideways now and then (goggles_jump.py, s13/goggles-jump.txt): two
+    places only, kept for 14 fields or for 2 (+ a multiple of 16) as a rule, in videos 1, 2, 9, 10. Their older recordings of the
+    8812BU's B/W video (262 equal lines) often show the same 2 / 14 rhythm, so neither the MT7922 nor interlacing causes it alone.
+    The re-arming dips repeat every 11 fields, not 16. What the goggles decide it on is unknown.
+85. Made for that, not sent yet (vid.py, all -15 IRE on the carrier): 13 span 2.4 MHz; 14 span 2.7; 15 span 2.4, sync tip -60 IRE;
+    16 span 2.4, no half-line pulses, 2 x 262 lines. All lock in the simulation (25 dB), which doesn't predict the goggles.
+86. Videos 13-16 sent twice (s13/videos-13-16-feeder.txt): 8 of 8 on air for 7 s, ring never under 18429 words, feeder's sleep at most
+    0.13 ms (mt_tone.py's own CPU choice, first time with the tone on). Before the first 15 TX was off (1d4); the full restart
+    brought it back (first time it was needed).
+87. The goggles' recordings (goggles_hold.py, s13/goggles-hold.txt, goggles-13-16.png; its last panel is video 14 when it breaks):
+      span 2.0 (10)            held 97, 96 %   white - black 94, 92   place changes 5.3, 4.6 /s   (session before)
+      span 2.4 (13)            held 98, 66 %                 91, 85                 2.7, 7.1 /s
+      span 2.7 (14)            held 60 % then 0 %, 39 %      86, 91                 7.3, 6.2 /s   (first pass in two files)
+      2.4, sync -60 (15)       held 78, 52 %                 73, 83                 5.5, 5.7 /s   (second pass: first 1.6 s only)
+      2.4, 262 lines (16)      held 78, 95 %                 84, 90                 5.2, 5.5 /s   (second pass: last 3.7 s)
+    Broken fields show white as black on a brighter grey. Passes differ a lot and video 10 was not sent along, so only large
+    differences count. Contrast doesn't follow the span; presumably the goggles set their gain by the sync.
+
+Session 16, link benchmark (bench.py; owner 2026-12-18: goggles video is good enough as a proof of concept, judge TX with our own signal):
+88. bench.py: numbered 2 ms frames with interleaved QPSK / 16 / 64 / 256-QAM, checked from a recording alone. Simulated bit errors match
+    theory at the measured SNR; own limit 42 dB; ~1.1 dB short of the noise put in; a 20 us dropout is found where it was put.
+89. First run (s16/bench-1.txt), 3 s bursts, 5805 MHz, power 0, 8812BU on bus 8, 9 of 10 on air:
+      4 MS/s    28.4, 27.6 dB          64-QAM bit errors 1.0e-3, 1.0e-3
+      5 MS/s    24.7, 24.7, 24.8 dB    3.1e-3 x 3            without re-arming: 24.8, 24.8 dB, 2.4e-3 x 2, the third burst silent
+      5.3 MS/s  23.8, 23.8 dB          4.2e-3 x 2
+    At most 2 of ~1500 frames lost. Repeats within 0.1 dB at 5 and 5.3, 0.8 at 4. Re-arming costs no typical SNR; 448 of 65536 samples
+    are 6 dB worse and hold 9-23 % of the bit errors (all of QPSK's). Without it TX stayed off once in three: keep it.
+
+90. Independent review of the TX code, then the cleanup: program commands 3-7 (DAC, PLAY with PLI, PROBE, BENCH, COPY) and debugfs dac, probe,
+    bench, copy, pda are gone (sdr_fw.S 1443 -> 730 lines, sdr_stream.c 1142 -> 688); results are read from "play". Older scripts here
+    that need them run with the driver at faf3024. Fixed: copy / pda could be aimed at unmapped memory (removed); DPLAY takes 50 kS/s to
+    5.85 MS/s only (slower: the 8 s limit came up to a block late; faster: it fell behind without end); after a command timeout nothing
+    more is sent to the program; a run that fails to start no longer shows the last one's result; dplay_rearm goes back to 0 after each
+    play; mt_tone.py goes on restoring when one register fails. sdr-down.sh switches Bluetooth back on if it was on.
+91. On the card: edge cases 31 of 31 (s16/dplay-edge.txt), tone off 5, 2, 5.3 MS/s 7 s each with correct sums, never under 18429 words;
+    bench 25.0, 25.0 dB at 5 MS/s and 28.7, 28.6 at 4 (s16/bench-2.txt: as before the cleanup); sdr_check.py PASS.
+
+92. MT7921_SDR_TX: one transmit burst as a driver call (int16 I/Q; the driver starts the tone, checks A-die 0x1a4, feeds DPLAY with re-arming,
+    and always puts the registers back and pulses RST_CTRL). Only with mt7921e.sdr_tx=1 (SDR_TX=1 tools/sdr-up.sh), 5805 MHz, lowest power,
+    at most 8 s. On the card: refused when not enabled, at another frequency, out of range, over 8 s, while streaming. Sender killed 1 s
+    into a burst: carrier last seen 2 ms after SIGKILL, then back at the level from before (tx_kill.py).
+93. Against mt_tone.py (s17/bench-3.txt, 3 s bursts): tx 25.0, 25.0, normal priority 25.0, 24.9; mt_tone 25.0, 25.0 dB; 4 MS/s 27.8, 28.3.
+    Lowest ring level at normal priority 8189 words once, else 18429.
+94. TX drops seen in mid burst, for the first time with re-arming on (drops.py, s17/drops.txt): burst 2 (tx) 12 gaps, 123 ms, all in its
+    first 0.17 s; burst 5 (mt_tone) 46 gaps, 402 ms, in its first ~2 s; the other six none. The gaps end at a re-arm (within 0.02 ms):
+    re-arming cures them. They start anywhere in the 13 ms cycle, often ~3.3 ms after a re-arm, so re-arming isn't simply the trigger.
+95. Through wifi-sdr's SoapySDR TX channel (s17/bench-4-soapy.txt): CS16 24.1, 24.2 dB, CF32 24.2, 24.2 at 5 MS/s, 4 of 4 on air, no gaps.
+    0.8 dB under item 93, not compared in one run. soapy_mix.py: TX, RX, TX after RX and all refusals on one open device: pass.
+96. Direct call against Soapy, alternating in one run (s17/bench-5-direct-soapy.txt): 24.12, 24.25, 24.24, 24.27 against 24.25, 24.24, 24.23,
+    24.26 dB: the same, so item 95's 0.8 dB was the conditions. The last two bursts (one of each) had TX gaps, 25 and 15, 248 and 127 ms.
+Session 18 (s18/, wifi_drops.py; 5805 MHz, lowest power):
+97. Not Wi-Fi: nine 6 s tone bursts had no dropout; sixteen 3 s data bursts had 63, all in bursts 7 and 8, none with a frame in the air
+    just after (5791-5797 MHz, 1.6 us steps; an access point on channel 149 is strong here). Frames outside 5790-5810 MHz are not seen.
+98. The dropouts come in a phase at the start of a burst: bursts 7 and 8 were the only two the driver had to start twice (restarts 1), the
+    phase ended after 851 and 446 ms, with at most 48 ms on the air between two dropouts. Same in items 94 and 96. 22 of the 60 listed begin
+    3.2-3.4 ms after a re-arm (chance: 0.9). What ends the phase is unknown.
+Session 19 (s19/, settle.py; driver of branch tx-settle: wait until TX has stayed on for 100 ms; 5805 MHz, lowest power):
+99. Forty 1 s data bursts: 5 bad starts (restarts 70, 4, 1, 45, 1). 4 of those 5 had no dropout in the data; the two worst (70 and 45
+    restarts) were over before it, after ~0.36 and ~0.25 s. Left: 3 dropouts in 2 bursts, 37 ms in 40 s. Burst 14 (restarts 1): one of
+    7.9 ms, 437 ms into the data. Burst 19 (restarts 0, so nothing to see while waiting): 5.8 and 22.9 ms, at 98 and 107 ms.
+    Item 98's driver had 63 in 48 s, 608 ms; different burst lengths and no side-by-side run, so not a measured ratio.
+    The wait helps with bad starts but doesn't stop dropouts that begin later. Not merged.
+Session 20 (receive only, nothing transmitted):
+100. Receiving with the tx-settle driver: 18 ten-second streams at 40 MS/s, both chains (idle, 8 compilers, memory reads): no gaps, no pause over 50 us.
+101. The MAC receiver is on while we transmit: bring-up clears ARB_SCR 0x820e3000 bit 9 (RX off) and sets only bit 8 (TX off). idle_poll.py,
+    5805 MHz, status words every 0.49 ms, receiver on / off in turn, 3 x 8 s each, then 120 s on. Off: no word moved, 3 of 3. On: active in 2 of 3,
+    for the first 144 and 102 ms after switching on, then still; in the 120 s only the first 10 ms. While active 0x83080064 reads 68012fdf at
+    times, the value of the one dropout dumped in s12/watch-4.txt. So a receiver that wakes up is the likely cause of the dropouts;
+    not yet shown on air. Next: rxoff_ab.py.
+102. On air, driver of a170e8a (s20/rxoff-*.txt; rxoff_ab.py, 60 bursts of 0.2 s each way, ABBA, 0.5 s between bursts): receiver on 1 bad start
+    (31 restarts), off 0; no dropout in any data. Too few bad starts to tell.
+103. What wakes the receiver (rx_wake.py, receive only, s20/rx-wake.json, 40 tries each, 0.3 s watched): an RST_CTRL pulse 40, receiver off and on
+    40, a pulse with the receiver off and then on 39, tuning 4, nothing 3. Last movement in the median 62-101 ms after it. The driver pulses
+    RST_CTRL at the end of every burst, so a burst soon after another starts into it; 0.5 s between bursts (item 102) avoids most of that.
+104. The fix: ARB_SCR bit 9 set first in sdr_tx_on, back with the others. It replaces the wait of item 99.
+105. On air, RST_CTRL pulsed right before every burst (PROVOKE=1), ABBA. A (s20/provoked-a.txt, driver of a170e8a, 0.2 s bursts): receiver on
+    10 bad starts in 20, off 0 in 20. B (s20/provoked-b.txt, the fix, 1 s bursts): 40 bursts, no bad start, no dropout. The receiver waking
+    up is the trigger. Not shown: whether it explains every dropout late in a burst (items 94, 99), and how long bursts over 1 s behave.
+
+Session 21 (s21/; 5805 MHz, lowest power; an RST_CTRL pulse before each burst of items 106 and 108):
+106. Is arming TX again still needed? rearm_ab.py, a test build in which it can be left out: six 7.5 s bursts every 13 ms, six without, ABBA, then 30
+    of 0.5 s without. No dropout in any. With it 448 of 65536 samples are 6 dB worse, 5 % of the frames have QPSK errors and the 5 % point of
+    the SNR is 20.0-20.2 dB; without it no QPSK error and 24.1-24.3 dB. It stays as a safety net, every 160 blocks (131 ms) instead of 16;
+    item 110 makes that 1/8 s at any rate.
+107. The review's fixes on the card: both chains again after a 320 MS/s run, a bad gain no longer stops the stream, START at 0 MHz refused, SDR_TX=0 no
+    longer allows transmit, sdr-up.sh refuses a second run, a burst is refused when the receiver is already off (so rxoff_ab.py's "off" arm no
+    longer runs), a sender killed after ~1 s leaves the registers idle. Not provoked: samples whose pages come late, a failing tune, a tone left on.
+108. The final driver: ten provoked 1 s bursts and two of 7.5 s without a dropout; QPSK bit errors 5e-6 (1.1e-4 before).
+109. Receiving right after a burst (rx_after_tx.py, 10 bursts, automatic gain): the first 50-100 ms have up to 4 times the usual level and zero runs of
+    52 samples; the second capture never does. The RST_CTRL pulse wakes the MAC receiver, as in item 103. Not fixed.
+110. After a second look at the fixes: TX is re-armed every 1/8 s at any rate; a signal that comes after the last sample was fed no longer turns
+    "all played" into "stopped" (19 bursts interrupted at different moments: end and samples played always agree); sdr-up.sh also refuses
+    after a start that failed. Two 3 s bursts at 5 MS/s and one of 2 s at 1 MS/s: no dropout. Python's fcntl.ioctl repeats an interrupted call,
+    so a burst interrupted by a signal whose handler returns is sent again from the start. Open, older: a tune that fails during a band
+    change leaves the old band on record, so the next tune there skips the band's registers.
+
+Session 22 (s22/):
+111. A tune that fails during a band change (failtune.py, simulated, 5190 <-> 5995 MHz, at the 3rd, 30th, 90th, 150th A-die write): up to 121 of 2058
+    words wrong; the next tune now sets the whole band up again, back as well as on: 0 wrong in 15 of 16 comparisons, once one word (port 1 0x400,
+    which no table holds). While streaming the stream goes on and the next tune works.
+112. Can the MAC receiver stay off all the time, so that nothing wakes after a burst? No (rxoff_rx.py, receive only, 2437 / 5190 / 5805 / 5995 MHz): one
+    chain then gives frozen samples (the level doesn't change by 0.01 dB), both chains none at all, 4 of 4.
+113. How long receiving is disturbed after the RST_CTRL pulse: rx_wait.py, at most 0.19 s; rx_tail.py, after 40 real bursts, last sign of the
+    receiver 53 ms in the median, 239 ms at the latest. START waiting until 0.2 s after a burst: 1 of 10 still disturbed. Until 0.3 s: 0 of 40.
+114. The tone power field 0x83x0c508 [23:16] (txpower.py, 28 tones of 0.6 s, 5805 MHz, 0 to 8, drift of 1.1 dB taken out): 0.122 +- 0.008 dB per step,
+    8 gives +1.0 dB. 0 is the lowest of 0..8. Not tested: above 8, and whether 128..255 count as negative.
+115. The final driver: ten provoked 1 s bursts without a dropout (with the 0.2 s wait); 40 and 80 MS/s and sweeps across all three bands without a loss.
+
+Session 23 (s23/power.json):
+116. The tone power field from 0 to 80 (txpower.py, 24 tones of 0.6 s, samples at 1/4 of full scale, 5805 MHz, drift taken out): +1.87, 3.84, 5.76, 7.62,
+    9.54 dB at 16, 32, 48, 64, 80: 0.119 dB per step, even. Everything else in the recorder's 20 MHz stayed within 0.3 dB. Not tested: above 80, full-scale
+    samples or modulated signals above setting 0, and whether 128..255 count as negative.
+
+Session 24 (s24/):
+117. 5 MS/s data against the power field (txpower_data.py, a test build with debugfs tx_power; twelve 1 s bursts, 0 to 80 and back, samples at 1/4 of full
+    scale): level +9.4 / +9.5 dB at 80, the spectrum beside the signal (2 to 4.5 MHz off) -15.2 dB against it at every setting (-15.1 to -15.2), SNR
+    22.1 22.0 / 23.4 23.6 / 24.3 24.7 / 24.7 24.9 / 24.8 24.9 / 24.7 24.7 dB at 0 / 16 / 32 / 48 / 64 / 80, 479 of 480 frames in every burst. No dropout, nothing
+    gets worse with power. Not tested: full-scale samples above setting 0.
+
+Session 25 (s25/):
+118. The gain as shipped, MT7921_SDR_TX_GAIN (txgain.py, six 1 s bursts of 5 MS/s data at 1/4 of full scale). sdr_tx.py: no gain asked for, 80, no gain
+    asked for: 0, +10.0, 0.0 dB, so the gain goes back to 0 at open (it also did before the first one, after 80 set by another open). SoapySDR, 5, 9.5,
+    5 dB: +5.6, +9.0, +5.2 dB. SNR 22.1, 24.3, 21.8, 24.4, 24.4, 24.5 dB; beside the signal -15.1 to -15.2 dB each time. 81 and ffffffff: -EINVAL. A module
+    without the ioctl: SoapySDR offers no TX gain, as before. Receive checks (breaks.py, two sweeps) as in 115.
